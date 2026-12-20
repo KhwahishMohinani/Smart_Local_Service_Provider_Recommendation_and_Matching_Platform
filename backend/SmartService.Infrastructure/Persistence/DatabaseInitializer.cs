@@ -11,5 +11,7 @@ public static class DatabaseInitializer
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await dbContext.Database.MigrateAsync();
         await IdentitySeeder.SeedAsync(scope.ServiceProvider);
+        await CatalogueSeeder.SeedAsync(scope.ServiceProvider);
+        await ProviderSeeder.SeedAsync(scope.ServiceProvider);
     }
 }

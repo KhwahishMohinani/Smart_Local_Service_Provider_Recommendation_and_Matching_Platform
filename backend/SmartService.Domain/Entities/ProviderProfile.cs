@@ -1,0 +1,46 @@
+using SmartService.Domain.Enums;
+
+namespace SmartService.Domain.Entities;
+
+public sealed class ProviderProfile
+{
+    public int Id { get; set; }
+
+    public string UserId { get; set; } = string.Empty;
+
+    public string BusinessName { get; set; } = string.Empty;
+
+    public string Description { get; set; } = string.Empty;
+
+    public string Address { get; set; } = string.Empty;
+
+    public decimal Latitude { get; set; }
+
+    public decimal Longitude { get; set; }
+
+    public decimal ServiceRadiusKm { get; set; }
+
+    public VerificationStatus VerificationStatus { get; set; } = VerificationStatus.Draft;
+
+    public decimal AverageRating { get; set; }
+
+    public bool IsAvailable { get; set; } = true;
+
+    public bool IsActive { get; set; } = true;
+
+    public DateTime? RateCardAcceptedAtUtc { get; set; }
+
+    public IdentityDocumentType? IdentityDocumentType { get; set; }
+
+    public string? IdentityDocumentNumber { get; set; }
+
+    public string? IdentityDocumentFileName { get; set; }
+
+    public string? IdentityDocumentContentType { get; set; }
+
+    public string? IdentityDocumentStoredName { get; set; }
+
+    public ICollection<ProviderCategory> CategoryExperiences { get; set; } = new List<ProviderCategory>();
+
+    public ICollection<ProviderService> OfferedServices { get; set; } = new List<ProviderService>();
+}

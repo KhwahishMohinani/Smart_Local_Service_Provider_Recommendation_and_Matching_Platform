@@ -1,5 +1,6 @@
 using SmartService.Application.Auth.Dtos;
 using SmartService.Application.Auth.Exceptions;
+using SmartService.Application.Common.Exceptions;
 using SmartService.Domain.Identity;
 
 namespace SmartService.Application.Auth;

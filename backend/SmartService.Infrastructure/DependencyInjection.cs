@@ -6,6 +6,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using SmartService.Application.Auth;
+using SmartService.Application.Catalogue;
+using SmartService.Application.Providers;
+using SmartService.Infrastructure.Geocoding;
 using SmartService.Infrastructure.Identity;
 using SmartService.Infrastructure.Persistence;
 
@@ -38,7 +41,16 @@ public static class DependencyInjection
         AddJwtAuthentication(services, configuration);
 
         services.AddScoped<IIdentityAccountService, IdentityAccountService>();
+        services.AddScoped<ICatalogueStore, CatalogueStore>();
+        services.AddScoped<IProviderProfileStore, ProviderProfileStore>();
+        services.AddScoped<IIdentityDocumentStore, IdentityDocumentStore>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
+        services.AddHttpClient<IGeocodingService, NominatimGeocodingService>(client =>
+        {
+            client.BaseAddress = new Uri("https://nominatim.openstreetmap.org/");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("SmartLocalService/1.0 (academic project)");
+            client.Timeout = TimeSpan.FromSeconds(10);
+        });
 
         return services;
     }

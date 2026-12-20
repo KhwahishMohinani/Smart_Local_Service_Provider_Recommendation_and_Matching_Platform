@@ -2,7 +2,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SmartService.Application.Providers;
 using SmartService.Infrastructure.Persistence;
+using SmartService.Tests.Providers;
 
 namespace SmartService.Tests.Auth;
 
@@ -18,6 +20,8 @@ public sealed class SmartServiceApiFactory : WebApplicationFactory<Program>, IAs
         await dbContext.Database.EnsureDeletedAsync();
         await dbContext.Database.MigrateAsync();
         await IdentitySeeder.SeedAsync(scope.ServiceProvider);
+        await CatalogueSeeder.SeedAsync(scope.ServiceProvider);
+        await ProviderSeeder.SeedAsync(scope.ServiceProvider);
     }
 
     public new async Task DisposeAsync()
@@ -32,5 +36,16 @@ public sealed class SmartServiceApiFactory : WebApplicationFactory<Program>, IAs
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:DefaultConnection", ConnectionString);
+        builder.ConfigureServices(services =>
+        {
+            var geocodingDescriptor = services.SingleOrDefault(
+                descriptor => descriptor.ServiceType == typeof(IGeocodingService));
+            if (geocodingDescriptor is not null)
+            {
+                services.Remove(geocodingDescriptor);
+            }
+
+            services.AddSingleton<IGeocodingService, FakeGeocodingService>();
+        });
     }
 }
