@@ -3,12 +3,6 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { PasswordField } from '../components/PasswordField'
 
-const DEMO_ACCOUNTS = [
-  { label: 'Admin', email: 'admin@company.com' },
-  { label: 'Provider', email: 'provider@company.com' },
-  { label: 'Customer', email: 'customer@company.com' },
-]
-
 export function LoginPage() {
   const { isAuthenticated, login } = useAuth()
   const navigate = useNavigate()
@@ -34,12 +28,6 @@ export function LoginPage() {
     } finally {
       setIsSubmitting(false)
     }
-  }
-
-  function fillDemoAccount(demoEmail: string) {
-    setEmail(demoEmail)
-    setPassword('P@55word12345')
-    setError('')
   }
 
   return (
@@ -81,22 +69,6 @@ export function LoginPage() {
         <p className="switch-auth">
           Need an account? <Link to="/register">Create one</Link>
         </p>
-
-        <div className="demo-accounts">
-          <p>Demo accounts</p>
-          <div className="demo-account-list">
-            {DEMO_ACCOUNTS.map((account) => (
-              <button
-                key={account.email}
-                type="button"
-                className="demo-account"
-                onClick={() => fillDemoAccount(account.email)}
-              >
-                {account.label}
-              </button>
-            ))}
-          </div>
-        </div>
       </section>
     </main>
   )

@@ -89,7 +89,6 @@ h1 {
 
 .lede,
 .switch-auth,
-.demo-accounts p,
 .dashboard-card p {
   color: var(--muted);
 }
@@ -125,8 +124,7 @@ h1 {
 }
 
 .auth-form button[type="submit"],
-.secondary-button,
-.demo-account {
+.secondary-button {
   border: 0;
   border-radius: 999px;
   cursor: pointer;
@@ -186,19 +184,6 @@ h1 {
   font-weight: 700;
 }
 
-.demo-accounts {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--line);
-}
-
-.demo-account-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.demo-account,
 .secondary-button {
   background: #efe4d4;
   color: var(--ink);
