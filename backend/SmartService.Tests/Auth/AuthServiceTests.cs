@@ -1,0 +1,142 @@
+using SmartService.Application.Auth;
+using SmartService.Application.Auth.Dtos;
+using SmartService.Application.Auth.Exceptions;
+using SmartService.Domain.Identity;
+
+namespace SmartService.Tests.Auth;
+
+public sealed class AuthServiceTests
+{
+    private readonly FakeIdentityAccountService _identityAccountService = new();
+    private readonly AuthService _authService;
+
+    public AuthServiceTests()
+    {
+        _authService = new AuthService(_identityAccountService, new FakeJwtTokenGenerator());
+    }
+
+    [Fact]
+    public async Task LoginAsync_ReturnsToken_WhenCredentialsAreValid()
+    {
+        _identityAccountService.AddUser(CreateUser("user-1", "Demo Customer", "customer@company.com", UserRoleNames.Customer));
+
+        var response = await _authService.LoginAsync(
+            new LoginRequest("customer@company.com", "P@55word12345"),
+            CancellationToken.None);
+
+        Assert.Equal("customer@company.com", response.Email);
+        Assert.Equal(UserRoleNames.Customer, response.Role);
+        Assert.False(string.IsNullOrWhiteSpace(response.Token));
+    }
+
+    [Fact]
+    public async Task LoginAsync_Throws_WhenPasswordIsWrong()
+    {
+        _identityAccountService.AddUser(CreateUser("user-1", "Demo Customer", "customer@company.com", UserRoleNames.Customer));
+
+        var exception = await Assert.ThrowsAsync<AuthenticationFailedException>(() =>
+            _authService.LoginAsync(new LoginRequest("customer@company.com", "wrong-password"), CancellationToken.None));
+
+        Assert.Equal("Invalid email or password.", exception.Message);
+    }
+
+    [Fact]
+    public async Task LoginAsync_Throws_WhenAccountIsInactive()
+    {
+        _identityAccountService.AddUser(CreateUser(
+            "user-1",
+            "Demo Customer",
+            "customer@company.com",
+            UserRoleNames.Customer,
+            isActive: false));
+
+        var exception = await Assert.ThrowsAsync<AuthenticationFailedException>(() =>
+            _authService.LoginAsync(new LoginRequest("customer@company.com", "P@55word12345"), CancellationToken.None));
+
+        Assert.Equal("This account is inactive.", exception.Message);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_Throws_WhenRoleIsAdmin()
+    {
+        var exception = await Assert.ThrowsAsync<RegistrationFailedException>(() =>
+            _authService.RegisterAsync(
+                new RegisterRequest("New Admin", "new-admin@company.com", "P@55word12345", UserRoleNames.Admin),
+                CancellationToken.None));
+
+        Assert.Contains("Customer or Provider", exception.Message);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_CreatesCustomer_WhenRequestIsValid()
+    {
+        var response = await _authService.RegisterAsync(
+            new RegisterRequest("Aarav Sharma", "aarav@example.com", "P@55word12345", UserRoleNames.Customer),
+            CancellationToken.None);
+
+        Assert.Equal("aarav@example.com", response.Email);
+        Assert.Equal(UserRoleNames.Customer, response.Role);
+        Assert.Equal("Aarav Sharma", response.FullName);
+    }
+
+    private static AuthenticatedUser CreateUser(
+        string id,
+        string fullName,
+        string email,
+        string role,
+        bool isActive = true)
+    {
+        return new AuthenticatedUser(id, fullName, email, role, isActive);
+    }
+
+    private sealed class FakeJwtTokenGenerator : IJwtTokenGenerator
+    {
+        public AccessToken Generate(AuthenticatedUser user)
+        {
+            return new AccessToken($"token-for-{user.Id}", DateTime.UtcNow.AddHours(1));
+        }
+    }
+
+    private sealed class FakeIdentityAccountService : IIdentityAccountService
+    {
+        private readonly Dictionary<string, AuthenticatedUser> _usersByEmail = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _passwordsByUserId = new();
+
+        public void AddUser(AuthenticatedUser user, string password = "P@55word12345")
+        {
+            _usersByEmail[user.Email] = user;
+            _passwordsByUserId[user.Id] = password;
+        }
+
+        public Task<AuthenticatedUser?> FindByEmailAsync(string email, CancellationToken cancellationToken)
+        {
+            _usersByEmail.TryGetValue(email, out var user);
+            return Task.FromResult(user);
+        }
+
+        public Task<AuthenticatedUser?> FindByIdAsync(string userId, CancellationToken cancellationToken)
+        {
+            var user = _usersByEmail.Values.FirstOrDefault(account => account.Id == userId);
+            return Task.FromResult(user);
+        }
+
+        public Task<bool> CheckPasswordAsync(string userId, string password, CancellationToken cancellationToken)
+        {
+            var matches = _passwordsByUserId.TryGetValue(userId, out var storedPassword)
+                && storedPassword == password;
+            return Task.FromResult(matches);
+        }
+
+        public Task<IdentityOperationResult> CreateUserAsync(
+            string fullName,
+            string email,
+            string password,
+            string role,
+            CancellationToken cancellationToken)
+        {
+            var user = new AuthenticatedUser(Guid.NewGuid().ToString(), fullName, email, role, true);
+            AddUser(user, password);
+            return Task.FromResult(new IdentityOperationResult(true, []));
+        }
+    }
+}

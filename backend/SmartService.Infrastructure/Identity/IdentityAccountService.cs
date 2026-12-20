@@ -1,0 +1,86 @@
+using Microsoft.AspNetCore.Identity;
+using SmartService.Application.Auth;
+using SmartService.Domain.Identity;
+
+namespace SmartService.Infrastructure.Identity;
+
+public sealed class IdentityAccountService : IIdentityAccountService
+{
+    private readonly UserManager<ApplicationUser> _userManager;
+
+    public IdentityAccountService(UserManager<ApplicationUser> userManager)
+    {
+        _userManager = userManager;
+    }
+
+    public async Task<AuthenticatedUser?> FindByEmailAsync(string email, CancellationToken cancellationToken)
+    {
+        var user = await _userManager.FindByEmailAsync(email);
+        return user is null ? null : await MapUserAsync(user);
+    }
+
+    public async Task<AuthenticatedUser?> FindByIdAsync(string userId, CancellationToken cancellationToken)
+    {
+        var user = await _userManager.FindByIdAsync(userId);
+        return user is null ? null : await MapUserAsync(user);
+    }
+
+    public async Task<bool> CheckPasswordAsync(
+        string userId,
+        string password,
+        CancellationToken cancellationToken)
+    {
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user is null)
+        {
+            return false;
+        }
+
+        return await _userManager.CheckPasswordAsync(user, password);
+    }
+
+    public async Task<IdentityOperationResult> CreateUserAsync(
+        string fullName,
+        string email,
+        string password,
+        string role,
+        CancellationToken cancellationToken)
+    {
+        var user = new ApplicationUser
+        {
+            UserName = email,
+            Email = email,
+            FullName = fullName,
+            EmailConfirmed = true,
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+
+        var createResult = await _userManager.CreateAsync(user, password);
+        if (!createResult.Succeeded)
+        {
+            return new IdentityOperationResult(false, createResult.Errors.Select(error => error.Description).ToArray());
+        }
+
+        var roleResult = await _userManager.AddToRoleAsync(user, role);
+        if (!roleResult.Succeeded)
+        {
+            return new IdentityOperationResult(false, roleResult.Errors.Select(error => error.Description).ToArray());
+        }
+
+        return new IdentityOperationResult(true, []);
+    }
+
+    private async Task<AuthenticatedUser> MapUserAsync(ApplicationUser user)
+    {
+        var roles = await _userManager.GetRolesAsync(user);
+        var role = roles.FirstOrDefault() ?? UserRoleNames.Customer;
+
+        return new AuthenticatedUser(
+            user.Id,
+            user.FullName,
+            user.Email ?? string.Empty,
+            role,
+            user.IsActive);
+    }
+}
