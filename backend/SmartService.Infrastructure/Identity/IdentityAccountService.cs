@@ -42,6 +42,7 @@ public sealed class IdentityAccountService : IIdentityAccountService
     public async Task<IdentityOperationResult> CreateUserAsync(
         string fullName,
         string email,
+        string mobileNumber,
         string password,
         string role,
         CancellationToken cancellationToken)
@@ -50,6 +51,7 @@ public sealed class IdentityAccountService : IIdentityAccountService
         {
             UserName = email,
             Email = email,
+            PhoneNumber = mobileNumber,
             FullName = fullName,
             EmailConfirmed = true,
             IsActive = true,

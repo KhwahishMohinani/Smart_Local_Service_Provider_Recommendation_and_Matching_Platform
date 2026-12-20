@@ -24,6 +24,7 @@ export interface LoginRequest {
 export interface RegisterRequest {
   fullName: string
   email: string
+  mobileNumber: string
   password: string
   role: Exclude<UserRole, 'Admin'>
 }

@@ -179,6 +179,19 @@ h1 {
   color: var(--error);
 }
 
+.field-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.required-mark {
+  margin-left: 4px;
+  color: var(--error);
+}
+
 .switch-auth a {
   color: var(--accent-dark);
   font-weight: 700;

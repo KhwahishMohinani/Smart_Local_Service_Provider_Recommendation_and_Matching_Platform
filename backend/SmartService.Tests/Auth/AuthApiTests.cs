@@ -79,7 +79,17 @@ public sealed class AuthApiTests : IClassFixture<SmartServiceApiFactory>
     {
         var response = await _client.PostAsJsonAsync(
             "/api/auth/register",
-            new RegisterRequest("Another Admin", "another-admin@company.com", "P@55word12345", UserRoleNames.Admin));
+            new RegisterRequest("Another Admin", "another-admin@company.com", "9876543210", "P@55word12345", UserRoleNames.Admin));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Register_ReturnsBadRequest_WhenMobileNumberIsMissing()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest("Aarav Sharma", "aarav-missing-mobile@example.com", "", "P@55word12345", UserRoleNames.Customer));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }

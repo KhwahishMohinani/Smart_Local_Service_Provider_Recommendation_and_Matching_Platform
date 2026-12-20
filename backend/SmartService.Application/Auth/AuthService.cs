@@ -32,6 +32,7 @@ public sealed class AuthService : IAuthService
         var createResult = await _identityAccountService.CreateUserAsync(
             request.FullName.Trim(),
             request.Email.Trim(),
+            NormalizeMobileNumber(request.MobileNumber),
             request.Password,
             request.Role,
             cancellationToken);
@@ -127,9 +128,28 @@ public sealed class AuthService : IAuthService
             throw new RequestValidationException("Email and password are required.");
         }
 
+        NormalizeMobileNumber(request.MobileNumber);
+
         if (!UserRoleNames.CanSelfRegister(request.Role))
         {
             throw new RegistrationFailedException("Accounts can only be registered as Customer or Provider.");
         }
+    }
+
+    private static string NormalizeMobileNumber(string? mobileNumber)
+    {
+        if (string.IsNullOrWhiteSpace(mobileNumber))
+        {
+            throw new RequestValidationException("Mobile number is required.");
+        }
+
+        var trimmed = mobileNumber.Trim();
+        var digits = new string(trimmed.Where(char.IsDigit).ToArray());
+        if (digits.Length is < 10 or > 15)
+        {
+            throw new RequestValidationException("Enter a valid mobile number.");
+        }
+
+        return trimmed.StartsWith('+') ? $"+{digits}" : digits;
     }
 }

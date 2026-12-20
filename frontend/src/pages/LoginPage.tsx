@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { PasswordField } from '../components/PasswordField'
+import { RequiredLabel } from '../components/RequiredLabel'
 
 export function LoginPage() {
   const { isAuthenticated, login } = useAuth()
@@ -39,7 +40,7 @@ export function LoginPage() {
 
         <form className="auth-form" onSubmit={handleSubmit}>
           <label>
-            Email
+            <RequiredLabel>Email</RequiredLabel>
             <input
               type="email"
               name="email"

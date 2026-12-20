@@ -1,4 +1,5 @@
-import { useId, useState, type ChangeEvent } from 'react'
+import { useId, useState, type ChangeEvent, type FocusEvent } from 'react'
+import { RequiredLabel } from './RequiredLabel'
 
 interface PasswordFieldProps {
   label: string
@@ -6,8 +7,13 @@ interface PasswordFieldProps {
   value: string
   autoComplete: string
   onChange: (value: string) => void
+  onBlur?: (event: FocusEvent<HTMLInputElement>) => void
   required?: boolean
   minLength?: number
+  pattern?: string
+  title?: string
+  error?: string
+  hint?: string
 }
 
 export function PasswordField({
@@ -16,8 +22,13 @@ export function PasswordField({
   value,
   autoComplete,
   onChange,
+  onBlur,
   required = false,
   minLength,
+  pattern,
+  title,
+  error,
+  hint,
 }: PasswordFieldProps) {
   const inputId = useId()
   const [isVisible, setIsVisible] = useState(false)
@@ -32,7 +43,7 @@ export function PasswordField({
 
   return (
     <label htmlFor={inputId}>
-      {label}
+      {required ? <RequiredLabel>{label}</RequiredLabel> : label}
       <span className="password-field">
         <input
           id={inputId}
@@ -41,8 +52,12 @@ export function PasswordField({
           autoComplete={autoComplete}
           value={value}
           onChange={handleChange}
+          onBlur={onBlur}
           required={required}
           minLength={minLength}
+          pattern={pattern}
+          title={title}
+          aria-invalid={error ? true : undefined}
         />
         <button
           type="button"
@@ -54,6 +69,8 @@ export function PasswordField({
           {isVisible ? <EyeOffIcon /> : <EyeIcon />}
         </button>
       </span>
+      {hint ? <span className="field-hint">{hint}</span> : null}
+      {error ? <span className="form-error">{error}</span> : null}
     </label>
   )
 }

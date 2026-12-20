@@ -61,7 +61,7 @@ public sealed class AuthServiceTests
     {
         var exception = await Assert.ThrowsAsync<RegistrationFailedException>(() =>
             _authService.RegisterAsync(
-                new RegisterRequest("New Admin", "new-admin@company.com", "P@55word12345", UserRoleNames.Admin),
+                new RegisterRequest("New Admin", "new-admin@company.com", "9876543210", "P@55word12345", UserRoleNames.Admin),
                 CancellationToken.None));
 
         Assert.Contains("Customer or Provider", exception.Message);
@@ -71,12 +71,23 @@ public sealed class AuthServiceTests
     public async Task RegisterAsync_CreatesCustomer_WhenRequestIsValid()
     {
         var response = await _authService.RegisterAsync(
-            new RegisterRequest("Aarav Sharma", "aarav@example.com", "P@55word12345", UserRoleNames.Customer),
+            new RegisterRequest("Aarav Sharma", "aarav@example.com", "9876543210", "P@55word12345", UserRoleNames.Customer),
             CancellationToken.None);
 
         Assert.Equal("aarav@example.com", response.Email);
         Assert.Equal(UserRoleNames.Customer, response.Role);
         Assert.Equal("Aarav Sharma", response.FullName);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_Throws_WhenMobileNumberIsMissing()
+    {
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            _authService.RegisterAsync(
+                new RegisterRequest("Aarav Sharma", "aarav@example.com", " ", "P@55word12345", UserRoleNames.Customer),
+                CancellationToken.None));
+
+        Assert.Equal("Mobile number is required.", exception.Message);
     }
 
     private static AuthenticatedUser CreateUser(
@@ -130,6 +141,7 @@ public sealed class AuthServiceTests
         public Task<IdentityOperationResult> CreateUserAsync(
             string fullName,
             string email,
+            string mobileNumber,
             string password,
             string role,
             CancellationToken cancellationToken)

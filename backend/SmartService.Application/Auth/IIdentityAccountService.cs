@@ -11,6 +11,7 @@ public interface IIdentityAccountService
     Task<IdentityOperationResult> CreateUserAsync(
         string fullName,
         string email,
+        string mobileNumber,
         string password,
         string role,
         CancellationToken cancellationToken);
