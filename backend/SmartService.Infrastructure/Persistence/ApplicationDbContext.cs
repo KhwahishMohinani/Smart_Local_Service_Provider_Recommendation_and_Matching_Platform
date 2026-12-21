@@ -22,12 +22,15 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<ProviderService> ProviderServices => Set<ProviderService>();
 
+    public DbSet<ServiceRequest> ServiceRequests => Set<ServiceRequest>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
         ConfigureUsers(builder);
         ConfigureCatalogue(builder);
         ConfigureProviders(builder);
+        ConfigureServiceRequests(builder);
     }
 
     private static void ConfigureUsers(ModelBuilder builder)
@@ -169,6 +172,44 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.HasOne(offeredService => offeredService.Service)
                 .WithMany(service => service.ProviderServices)
                 .HasForeignKey(offeredService => offeredService.ServiceId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+
+    private static void ConfigureServiceRequests(ModelBuilder builder)
+    {
+        builder.Entity<ServiceRequest>(entity =>
+        {
+            entity.Property(serviceRequest => serviceRequest.CustomerUserId)
+                .HasMaxLength(450)
+                .IsRequired();
+
+            entity.Property(serviceRequest => serviceRequest.Description)
+                .HasMaxLength(1000)
+                .IsRequired();
+
+            entity.Property(serviceRequest => serviceRequest.Address)
+                .HasMaxLength(250)
+                .IsRequired();
+
+            entity.Property(serviceRequest => serviceRequest.Latitude)
+                .HasPrecision(9, 6);
+
+            entity.Property(serviceRequest => serviceRequest.Longitude)
+                .HasPrecision(9, 6);
+
+            entity.Property(serviceRequest => serviceRequest.Budget)
+                .HasPrecision(10, 2);
+
+            entity.Property(serviceRequest => serviceRequest.Status)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.HasIndex(serviceRequest => serviceRequest.CustomerUserId);
+
+            entity.HasOne(serviceRequest => serviceRequest.Service)
+                .WithMany()
+                .HasForeignKey(serviceRequest => serviceRequest.ServiceId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }

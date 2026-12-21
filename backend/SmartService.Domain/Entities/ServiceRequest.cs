@@ -1,0 +1,32 @@
+using SmartService.Domain.Enums;
+
+namespace SmartService.Domain.Entities;
+
+public sealed class ServiceRequest
+{
+    public int Id { get; set; }
+
+    public string CustomerUserId { get; set; } = string.Empty;
+
+    public int ServiceId { get; set; }
+
+    public string Description { get; set; } = string.Empty;
+
+    public string Address { get; set; } = string.Empty;
+
+    public decimal Latitude { get; set; }
+
+    public decimal Longitude { get; set; }
+
+    public DateOnly PreferredDate { get; set; }
+
+    public TimeOnly PreferredTime { get; set; }
+
+    public decimal? Budget { get; set; }
+
+    public ServiceRequestStatus Status { get; set; } = ServiceRequestStatus.Open;
+
+    public DateTime CreatedAtUtc { get; set; }
+
+    public Service Service { get; set; } = null!;
+}

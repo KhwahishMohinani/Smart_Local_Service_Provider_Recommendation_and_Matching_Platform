@@ -179,7 +179,7 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProviderId", "CategoryId")
                         .IsUnique();
 
-                    b.ToTable("ProviderCategories", (string)null);
+                    b.ToTable("ProviderCategories");
                 });
 
             modelBuilder.Entity("SmartService.Domain.Entities.ProviderProfile", b =>
@@ -265,7 +265,7 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId")
                         .IsUnique();
 
-                    b.ToTable("ProviderProfiles", (string)null);
+                    b.ToTable("ProviderProfiles");
                 });
 
             modelBuilder.Entity("SmartService.Domain.Entities.ProviderService", b =>
@@ -296,7 +296,7 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProviderId", "ServiceId")
                         .IsUnique();
 
-                    b.ToTable("ProviderServices", (string)null);
+                    b.ToTable("ProviderServices");
                 });
 
             modelBuilder.Entity("SmartService.Domain.Entities.Service", b =>
@@ -333,7 +333,7 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[IsActive] = 1");
 
-                    b.ToTable("Services", (string)null);
+                    b.ToTable("Services");
                 });
 
             modelBuilder.Entity("SmartService.Domain.Entities.ServiceCategory", b =>
@@ -362,7 +362,68 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.HasIndex("Name")
                         .IsUnique();
 
-                    b.ToTable("ServiceCategories", (string)null);
+                    b.ToTable("ServiceCategories");
+                });
+
+            modelBuilder.Entity("SmartService.Domain.Entities.ServiceRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
+
+                    b.Property<decimal?>("Budget")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CustomerUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<decimal>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<decimal>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<DateOnly>("PreferredDate")
+                        .HasColumnType("date");
+
+                    b.Property<TimeOnly>("PreferredTime")
+                        .HasColumnType("time");
+
+                    b.Property<int>("ServiceId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerUserId");
+
+                    b.HasIndex("ServiceId");
+
+                    b.ToTable("ServiceRequests");
                 });
 
             modelBuilder.Entity("SmartService.Infrastructure.Identity.ApplicationUser", b =>
@@ -541,6 +602,17 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("SmartService.Domain.Entities.ServiceRequest", b =>
+                {
+                    b.HasOne("SmartService.Domain.Entities.Service", "Service")
+                        .WithMany()
+                        .HasForeignKey("ServiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Service");
                 });
 
             modelBuilder.Entity("SmartService.Domain.Entities.ProviderProfile", b =>

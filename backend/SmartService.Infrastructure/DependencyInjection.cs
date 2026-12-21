@@ -8,6 +8,7 @@ using Microsoft.IdentityModel.Tokens;
 using SmartService.Application.Auth;
 using SmartService.Application.Catalogue;
 using SmartService.Application.Providers;
+using SmartService.Application.ServiceRequests;
 using SmartService.Infrastructure.Geocoding;
 using SmartService.Infrastructure.Identity;
 using SmartService.Infrastructure.Persistence;
@@ -43,6 +44,7 @@ public static class DependencyInjection
         services.AddScoped<IIdentityAccountService, IdentityAccountService>();
         services.AddScoped<ICatalogueStore, CatalogueStore>();
         services.AddScoped<IProviderProfileStore, ProviderProfileStore>();
+        services.AddScoped<IServiceRequestStore, ServiceRequestStore>();
         services.AddScoped<IIdentityDocumentStore, IdentityDocumentStore>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddHttpClient<IGeocodingService, NominatimGeocodingService>(client =>
