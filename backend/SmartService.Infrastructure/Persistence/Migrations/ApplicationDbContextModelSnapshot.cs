@@ -179,7 +179,7 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProviderId", "CategoryId")
                         .IsUnique();
 
-                    b.ToTable("ProviderCategories");
+                    b.ToTable("ProviderCategories", (string)null);
                 });
 
             modelBuilder.Entity("SmartService.Domain.Entities.ProviderProfile", b =>
@@ -265,7 +265,7 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId")
                         .IsUnique();
 
-                    b.ToTable("ProviderProfiles");
+                    b.ToTable("ProviderProfiles", (string)null);
                 });
 
             modelBuilder.Entity("SmartService.Domain.Entities.ProviderService", b =>
@@ -296,7 +296,7 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProviderId", "ServiceId")
                         .IsUnique();
 
-                    b.ToTable("ProviderServices");
+                    b.ToTable("ProviderServices", (string)null);
                 });
 
             modelBuilder.Entity("SmartService.Domain.Entities.Service", b =>
@@ -322,10 +322,6 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
-                    b.Property<decimal>("KitDeduction")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -337,7 +333,7 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[IsActive] = 1");
 
-                    b.ToTable("Services");
+                    b.ToTable("Services", (string)null);
                 });
 
             modelBuilder.Entity("SmartService.Domain.Entities.ServiceCategory", b =>
@@ -366,7 +362,7 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.HasIndex("Name")
                         .IsUnique();
 
-                    b.ToTable("ServiceCategories");
+                    b.ToTable("ServiceCategories", (string)null);
                 });
 
             modelBuilder.Entity("SmartService.Infrastructure.Identity.ApplicationUser", b =>

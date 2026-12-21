@@ -8,7 +8,6 @@ public sealed record CatalogueServiceResponse(
     string CategoryName,
     bool IsActive,
     decimal CustomerPrice,
-    decimal KitDeduction,
     decimal CommissionPercent,
     decimal CommissionAmount,
     decimal PartnerTakeHome);

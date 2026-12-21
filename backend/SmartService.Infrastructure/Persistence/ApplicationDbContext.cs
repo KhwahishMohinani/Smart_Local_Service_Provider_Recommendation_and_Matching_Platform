@@ -70,9 +70,6 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(service => service.CustomerPrice)
                 .HasPrecision(10, 2);
 
-            entity.Property(service => service.KitDeduction)
-                .HasPrecision(10, 2);
-
             entity.HasIndex(service => new { service.CategoryId, service.Name })
                 .IsUnique()
                 .HasFilter("[IsActive] = 1");

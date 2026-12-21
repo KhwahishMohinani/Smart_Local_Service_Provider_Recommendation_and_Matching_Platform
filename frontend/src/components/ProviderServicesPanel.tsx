@@ -183,7 +183,7 @@ export function ProviderServicesPanel({
       <section className="profile-section">
         <h2>Your earnings and rate card</h2>
         <p className="field-hint">
-          Customers pay the published price. Platform commission is 20%. Kit deduction applies only when a service uses a standard kit.
+          Customers pay the published price. Platform commission is 20%.
         </p>
         {profile.services.length === 0 ? (
           <p>Add at least one service to preview your rate card.</p>
@@ -195,7 +195,6 @@ export function ProviderServicesPanel({
                   <th>Service</th>
                   <th>Customer price</th>
                   <th>Commission (20%)</th>
-                  <th>Kit deduction</th>
                   <th>Take-home</th>
                 </tr>
               </thead>
@@ -207,7 +206,6 @@ export function ProviderServicesPanel({
                     </td>
                     <td>₹{formatInr(service.customerPrice)}</td>
                     <td>-₹{formatInr(service.commissionAmount)}</td>
-                    <td>-₹{formatInr(service.kitDeduction)}</td>
                     <td>₹{formatInr(service.partnerTakeHome)}</td>
                   </tr>
                 ))}

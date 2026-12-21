@@ -16,7 +16,6 @@ const emptyServiceForm = {
   name: '',
   description: '',
   customerPrice: '',
-  kitDeduction: '0',
 }
 
 export function AdminCatalogueServiceFormPage() {
@@ -79,7 +78,6 @@ export function AdminCatalogueServiceFormPage() {
             name: service.name,
             description: service.description,
             customerPrice: String(service.customerPrice),
-            kitDeduction: String(service.kitDeduction),
           })
           return
         }
@@ -163,7 +161,7 @@ export function AdminCatalogueServiceFormPage() {
           <h1>{isEdit ? 'Edit service' : 'Add service'}</h1>
           <p>
             {isEdit
-              ? 'Update the published job, price, and kit deduction providers can offer.'
+              ? 'Update the published job and price providers can offer.'
               : 'Publish a catalogue job with the customer price providers will offer.'}
           </p>
         </div>
@@ -223,16 +221,6 @@ export function AdminCatalogueServiceFormPage() {
                 required
               />
             </label>
-            <label>
-              Kit deduction (INR)
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                value={serviceForm.kitDeduction}
-                onChange={(event) => setServiceForm((current) => ({ ...current, kitDeduction: event.target.value }))}
-              />
-            </label>
             <div className="action-row">
               <button type="submit" disabled={isSaving || activeCategories.length === 0}>
                 {isSaving ? 'Saving...' : isEdit ? 'Save service' : 'Add service'}
@@ -261,6 +249,5 @@ function toServiceRequest(form: typeof emptyServiceForm): CatalogueServiceReques
     name: form.name,
     description: form.description,
     customerPrice: Number(form.customerPrice),
-    kitDeduction: Number(form.kitDeduction),
   }
 }

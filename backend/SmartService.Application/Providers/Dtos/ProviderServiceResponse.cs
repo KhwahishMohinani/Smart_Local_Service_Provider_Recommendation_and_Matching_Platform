@@ -9,5 +9,4 @@ public sealed record ProviderServiceResponse(
     decimal CustomerPrice,
     decimal CommissionPercent,
     decimal CommissionAmount,
-    decimal KitDeduction,
     decimal PartnerTakeHome);

@@ -15,7 +15,6 @@ export interface ProviderOfferedService {
   customerPrice: number
   commissionPercent: number
   commissionAmount: number
-  kitDeduction: number
   partnerTakeHome: number
 }
 

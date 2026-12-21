@@ -12,8 +12,6 @@ public sealed class Service
 
     public decimal CustomerPrice { get; set; }
 
-    public decimal KitDeduction { get; set; }
-
     public bool IsActive { get; set; } = true;
 
     public ServiceCategory Category { get; set; } = null!;

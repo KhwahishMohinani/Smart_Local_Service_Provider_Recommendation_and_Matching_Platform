@@ -56,7 +56,7 @@ public sealed class CatalogueService : ICatalogueService
         CancellationToken cancellationToken)
     {
         var name = RequireName(request.Name, "Service name is required.");
-        ValidateRateCard(request.CustomerPrice, request.KitDeduction);
+        ValidateRateCard(request.CustomerPrice);
 
         var category = await _catalogueStore.FindCategoryByIdAsync(request.CategoryId, cancellationToken)
             ?? throw new ResourceNotFoundException("The selected category was not found.");
@@ -77,7 +77,6 @@ public sealed class CatalogueService : ICatalogueService
             Name = name,
             Description = NormalizeOptionalText(request.Description),
             CustomerPrice = request.CustomerPrice,
-            KitDeduction = request.KitDeduction,
             IsActive = true,
             Category = category
         };
@@ -94,7 +93,7 @@ public sealed class CatalogueService : ICatalogueService
     {
         var service = await FindActiveServiceAsync(serviceId, cancellationToken);
         var name = RequireName(request.Name, "Service name is required.");
-        ValidateRateCard(request.CustomerPrice, request.KitDeduction);
+        ValidateRateCard(request.CustomerPrice);
 
         var category = await _catalogueStore.FindCategoryByIdAsync(request.CategoryId, cancellationToken)
             ?? throw new ResourceNotFoundException("The selected category was not found.");
@@ -114,7 +113,6 @@ public sealed class CatalogueService : ICatalogueService
         service.Name = name;
         service.Description = NormalizeOptionalText(request.Description);
         service.CustomerPrice = request.CustomerPrice;
-        service.KitDeduction = request.KitDeduction;
 
         await _catalogueStore.SaveChangesAsync(cancellationToken);
         return MapService(service);
@@ -145,7 +143,7 @@ public sealed class CatalogueService : ICatalogueService
 
     private static CatalogueServiceResponse MapService(Service service)
     {
-        var rateCard = RateCardCalculator.Calculate(service.CustomerPrice, service.KitDeduction);
+        var rateCard = RateCardCalculator.Calculate(service.CustomerPrice);
         return new CatalogueServiceResponse(
             service.Id,
             service.Name,
@@ -154,28 +152,22 @@ public sealed class CatalogueService : ICatalogueService
             service.Category.Name,
             service.IsActive,
             rateCard.CustomerPrice,
-            rateCard.KitDeduction,
             rateCard.CommissionPercent,
             rateCard.CommissionAmount,
             rateCard.PartnerTakeHome);
     }
 
-    private static void ValidateRateCard(decimal customerPrice, decimal kitDeduction)
+    private static void ValidateRateCard(decimal customerPrice)
     {
         if (customerPrice <= 0)
         {
             throw new RequestValidationException("Customer price must be greater than zero.");
         }
 
-        if (kitDeduction < 0)
-        {
-            throw new RequestValidationException("Kit deduction cannot be negative.");
-        }
-
-        var rateCard = RateCardCalculator.Calculate(customerPrice, kitDeduction);
+        var rateCard = RateCardCalculator.Calculate(customerPrice);
         if (rateCard.PartnerTakeHome <= 0)
         {
-            throw new RequestValidationException("Partner take-home must be greater than zero after commission and kit deduction.");
+            throw new RequestValidationException("Partner take-home must be greater than zero after commission.");
         }
     }
 

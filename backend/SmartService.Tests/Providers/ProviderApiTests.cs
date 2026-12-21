@@ -150,8 +150,7 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
             acRepair.Id,
             $"AC Deep Service {Guid.NewGuid():N}",
             "Deep clean indoor and outdoor units.",
-            1299m,
-            0m));
+            1299m));
         var response = await _client.SendAsync(createRequest);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -177,8 +176,7 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
             acRepair.Id,
             serviceName,
             "Clean indoor coils.",
-            799m,
-            0m));
+            799m));
         var createResponse = await _client.SendAsync(createRequest);
         Assert.Equal(HttpStatusCode.OK, createResponse.StatusCode);
         var created = await createResponse.Content.ReadFromJsonAsync<CatalogueServiceResponse>(JsonOptions);
@@ -192,8 +190,7 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
             acRepair.Id,
             serviceName,
             "Clean indoor and outdoor coils.",
-            899m,
-            0m));
+            899m));
         var updateResponse = await _client.SendAsync(updateRequest);
         Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
         var updated = await updateResponse.Content.ReadFromJsonAsync<CatalogueServiceResponse>(JsonOptions);

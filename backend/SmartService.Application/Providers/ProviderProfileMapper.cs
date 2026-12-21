@@ -55,9 +55,7 @@ internal static class ProviderProfileMapper
 
     private static ProviderServiceResponse ToServiceResponse(ProviderService offeredService)
     {
-        var rateCard = RateCardCalculator.Calculate(
-            offeredService.IndicativePrice,
-            offeredService.Service.KitDeduction);
+        var rateCard = RateCardCalculator.Calculate(offeredService.IndicativePrice);
 
         return new ProviderServiceResponse(
             offeredService.Id,
@@ -68,7 +66,6 @@ internal static class ProviderProfileMapper
             rateCard.CustomerPrice,
             rateCard.CommissionPercent,
             rateCard.CommissionAmount,
-            rateCard.KitDeduction,
             rateCard.PartnerTakeHome);
     }
 }

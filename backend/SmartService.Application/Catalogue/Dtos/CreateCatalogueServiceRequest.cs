@@ -4,5 +4,4 @@ public sealed record CreateCatalogueServiceRequest(
     int CategoryId,
     string Name,
     string Description,
-    decimal CustomerPrice,
-    decimal KitDeduction);
+    decimal CustomerPrice);

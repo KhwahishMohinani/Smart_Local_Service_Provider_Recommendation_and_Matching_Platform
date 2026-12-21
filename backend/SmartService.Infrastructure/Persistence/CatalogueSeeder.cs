@@ -26,8 +26,7 @@ public static class CatalogueSeeder
             {
                 CategoryName = category.Name,
                 service.Name,
-                service.CustomerPrice,
-                service.KitDeduction
+                service.CustomerPrice
             }))
             .ToDictionary(item => $"{item.CategoryName}|{item.Name}", StringComparer.OrdinalIgnoreCase);
 
@@ -46,7 +45,6 @@ public static class CatalogueSeeder
             }
 
             service.CustomerPrice = publishedPrice.CustomerPrice;
-            service.KitDeduction = publishedPrice.KitDeduction;
             hasChanges = true;
         }
 
@@ -61,39 +59,39 @@ public static class CatalogueSeeder
         yield return CreateCategory(
             "Plumbing",
             "Water, drainage, and fixture repairs.",
-            ("Tap Leakage", "Repair dripping or leaking taps.", 299m, 0m),
-            ("Pipe Blockage", "Clear blocked household pipes.", 399m, 0m));
+            ("Tap Leakage", "Repair dripping or leaking taps.", 299m),
+            ("Pipe Blockage", "Clear blocked household pipes.", 399m));
 
         yield return CreateCategory(
             "Electrical",
             "Home electrical installation and repair.",
-            ("Switch Repair", "Repair faulty switches and sockets.", 249m, 0m),
-            ("Fan Installation", "Install or replace ceiling fans.", 349m, 0m));
+            ("Switch Repair", "Repair faulty switches and sockets.", 249m),
+            ("Fan Installation", "Install or replace ceiling fans.", 349m));
 
         yield return CreateCategory(
             "AC Repair",
             "Air conditioner diagnosis, service, and installation.",
-            ("AC Not Cooling", "Diagnose and repair poor cooling.", 499m, 0m),
-            ("AC Gas Refilling", "Refill refrigerant for AC units.", 899m, 0m),
-            ("AC Installation", "Install a new AC unit.", 1499m, 0m));
+            ("AC Not Cooling", "Diagnose and repair poor cooling.", 499m),
+            ("AC Gas Refilling", "Refill refrigerant for AC units.", 899m),
+            ("AC Installation", "Install a new AC unit.", 1499m));
 
         yield return CreateCategory(
             "Appliance Repair",
             "Repair of common household appliances.",
-            ("Washing Machine Repair", "Repair washing machine faults.", 449m, 0m),
-            ("Refrigerator Repair", "Repair refrigerator cooling issues.", 499m, 0m));
+            ("Washing Machine Repair", "Repair washing machine faults.", 449m),
+            ("Refrigerator Repair", "Repair refrigerator cooling issues.", 499m));
 
         yield return CreateCategory(
             "Cleaning",
             "Home and office cleaning services.",
-            ("Home Deep Cleaning", "Deep clean rooms, kitchen, and bathrooms.", 1499m, 0m),
-            ("Sofa Cleaning", "Clean fabric or leather sofas.", 799m, 0m));
+            ("Home Deep Cleaning", "Deep clean rooms, kitchen, and bathrooms.", 1499m),
+            ("Sofa Cleaning", "Clean fabric or leather sofas.", 799m));
     }
 
     private static ServiceCategory CreateCategory(
         string name,
         string description,
-        params (string Name, string Description, decimal CustomerPrice, decimal KitDeduction)[] services)
+        params (string Name, string Description, decimal CustomerPrice)[] services)
     {
         return new ServiceCategory
         {
@@ -106,7 +104,6 @@ public static class CatalogueSeeder
                     Name = service.Name,
                     Description = service.Description,
                     CustomerPrice = service.CustomerPrice,
-                    KitDeduction = service.KitDeduction,
                     IsActive = true
                 })
                 .ToList()

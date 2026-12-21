@@ -15,7 +15,6 @@ export interface CatalogueService {
   categoryName: string
   isActive: boolean
   customerPrice: number
-  kitDeduction: number
   commissionPercent: number
   commissionAmount: number
   partnerTakeHome: number
@@ -26,7 +25,6 @@ export interface CatalogueServiceRequest {
   name: string
   description: string
   customerPrice: number
-  kitDeduction: number
 }
 
 export function getCatalogueCategories(token: string): Promise<ServiceCategory[]> {
