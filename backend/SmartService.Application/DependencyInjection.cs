@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SmartService.Application.Auth;
 using SmartService.Application.Catalogue;
 using SmartService.Application.Providers;
+using SmartService.Application.Recommendations;
 using SmartService.Application.ServiceRequests;
 
 namespace SmartService.Application;
@@ -15,6 +16,7 @@ public static class DependencyInjection
         services.AddScoped<IProviderProfileService, ProviderProfileService>();
         services.AddScoped<IProviderVerificationService, ProviderVerificationService>();
         services.AddScoped<IServiceRequestService, ServiceRequestService>();
+        services.AddScoped<IRecommendationService, RecommendationService>();
         return services;
     }
 }

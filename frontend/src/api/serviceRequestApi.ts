@@ -25,6 +25,27 @@ export interface SaveServiceRequest {
   budget: number | null
 }
 
+export interface RecommendedProvider {
+  providerId: number
+  businessName: string
+  description: string
+  distanceKm: number
+  serviceRadiusKm: number
+  averageRating: number
+  hasRating: boolean
+  experienceYears: number
+  price: number
+  matchScore: number
+  reasons: string[]
+}
+
+export function getServiceRequestRecommendations(
+  token: string,
+  requestId: number,
+): Promise<RecommendedProvider[]> {
+  return sendJson(`/api/service-requests/${requestId}/recommendations`, { token })
+}
+
 export function getOwnServiceRequests(token: string): Promise<ServiceRequest[]> {
   return sendJson('/api/service-requests', { token })
 }

@@ -11,6 +11,7 @@ import { AdminCataloguePage } from './pages/AdminCataloguePage'
 import { AdminCatalogueServiceFormPage } from './pages/AdminCatalogueServiceFormPage'
 import { AdminProviderDetailPage } from './pages/AdminProviderDetailPage'
 import { AdminProvidersPage } from './pages/AdminProvidersPage'
+import { CustomerRecommendationsPage } from './pages/CustomerRecommendationsPage'
 import { CustomerRequestFormPage } from './pages/CustomerRequestFormPage'
 import { CustomerRequestsPage } from './pages/CustomerRequestsPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -50,6 +51,7 @@ export default function App() {
                 <Route path="/requests" element={<CustomerRequestsPage />} />
                 <Route path="/requests/new" element={<CustomerRequestFormPage />} />
                 <Route path="/requests/:requestId/edit" element={<CustomerRequestFormPage />} />
+                <Route path="/requests/:requestId/recommendations" element={<CustomerRecommendationsPage />} />
               </Route>
             </Route>
           </Route>
