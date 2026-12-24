@@ -6,6 +6,9 @@
 # Uploaded identity documents
 **/App_Data/
 
+# Local skills folder (not committed)
+skills/
+
 # User-specific files
 *.rsuser
 *.suo
