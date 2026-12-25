@@ -91,6 +91,67 @@ public sealed class AuthServiceTests
         Assert.Equal("Mobile number is required.", exception.Message);
     }
 
+    [Theory]
+    [InlineData("abc9876543210")]
+    [InlineData("98765-43210")]
+    [InlineData("12345")]
+    public async Task RegisterAsync_Throws_WhenMobileNumberIsInvalid(string mobileNumber)
+    {
+        await Assert.ThrowsAsync<RequestValidationException>(() =>
+            _authService.RegisterAsync(
+                new RegisterRequest("Aarav Sharma", "aarav@example.com", mobileNumber, "P@55word12345", UserRoleNames.Customer),
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RegisterAsync_Throws_WhenFullNameIsTooLong()
+    {
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            _authService.RegisterAsync(
+                new RegisterRequest(
+                    new string('a', UserConstraints.FullNameMaxLength + 1),
+                    "aarav@example.com",
+                    "9876543210",
+                    "P@55word12345",
+                    UserRoleNames.Customer),
+                CancellationToken.None));
+
+        Assert.Contains(UserConstraints.FullNameMaxLength.ToString(), exception.Message);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_UsesTrimmedEmail_ForLookupAndCreation()
+    {
+        var response = await _authService.RegisterAsync(
+            new RegisterRequest("Aarav Sharma", "  aarav@example.com ", "9876543210", "P@55word12345", UserRoleNames.Customer),
+            CancellationToken.None);
+
+        Assert.Equal("aarav@example.com", response.Email);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_Throws_WhenTrimmedEmailAlreadyExists()
+    {
+        _identityAccountService.AddUser(CreateUser("user-1", "Existing", "aarav@example.com", UserRoleNames.Customer));
+
+        await Assert.ThrowsAsync<RegistrationFailedException>(() =>
+            _authService.RegisterAsync(
+                new RegisterRequest("Aarav Sharma", " aarav@example.com", "9876543210", "P@55word12345", UserRoleNames.Customer),
+                CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task LoginAsync_Throws_WhenAccountIsLockedOut()
+    {
+        _identityAccountService.AddUser(CreateUser("user-1", "Demo Customer", "customer@company.com", UserRoleNames.Customer));
+        _identityAccountService.LockOut("user-1");
+
+        var exception = await Assert.ThrowsAsync<AuthenticationFailedException>(() =>
+            _authService.LoginAsync(new LoginRequest("customer@company.com", "P@55word12345"), CancellationToken.None));
+
+        Assert.Contains("locked", exception.Message);
+    }
+
     private static AuthenticatedUser CreateUser(
         string id,
         string fullName,
@@ -113,6 +174,7 @@ public sealed class AuthServiceTests
     {
         private readonly Dictionary<string, AuthenticatedUser> _usersByEmail = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> _passwordsByUserId = new();
+        private readonly HashSet<string> _lockedOutUserIds = new();
 
         public void AddUser(AuthenticatedUser user, string password = "P@55word12345")
         {
@@ -132,11 +194,21 @@ public sealed class AuthServiceTests
             return Task.FromResult(user);
         }
 
-        public Task<bool> CheckPasswordAsync(string userId, string password, CancellationToken cancellationToken)
+        public void LockOut(string userId)
         {
+            _lockedOutUserIds.Add(userId);
+        }
+
+        public Task<PasswordCheckResult> CheckPasswordAsync(string userId, string password, CancellationToken cancellationToken)
+        {
+            if (_lockedOutUserIds.Contains(userId))
+            {
+                return Task.FromResult(PasswordCheckResult.LockedOut);
+            }
+
             var matches = _passwordsByUserId.TryGetValue(userId, out var storedPassword)
                 && storedPassword == password;
-            return Task.FromResult(matches);
+            return Task.FromResult(matches ? PasswordCheckResult.Succeeded : PasswordCheckResult.Failed);
         }
 
         public Task<IdentityOperationResult> CreateUserAsync(
