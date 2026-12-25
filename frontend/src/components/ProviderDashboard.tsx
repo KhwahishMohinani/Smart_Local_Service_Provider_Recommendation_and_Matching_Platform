@@ -95,7 +95,7 @@ export function ProviderDashboard() {
               <Link className="primary-link" to="/offers">
                 Incoming requests
               </Link>
-              <Link className="secondary-link" to="/availability">
+              <Link className="secondary-link" to="/availability/weekly">
                 Set availability
               </Link>
             </div>

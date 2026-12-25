@@ -1,3 +1,4 @@
+using System.Globalization;
 using SmartService.Application.Availability.Dtos;
 using SmartService.Application.Common.Exceptions;
 using SmartService.Application.Common.Time;
@@ -69,11 +70,26 @@ public sealed class ProviderAvailabilityService : IProviderAvailabilityService
         }
 
         var profile = await GetRequiredProfileAsync(userId, cancellationToken);
+        var startsAt = DateTime.SpecifyKind(request.StartsAt, DateTimeKind.Unspecified);
+        var endsAt = DateTime.SpecifyKind(request.EndsAt, DateTimeKind.Unspecified);
+
+        var clashes = await _availabilityStore.FindActiveBookingSlotsAsync(
+            profile.Id,
+            startsAt,
+            endsAt,
+            cancellationToken);
+        if (clashes.Count > 0)
+        {
+            var slots = string.Join(", ", clashes.Select(slot => slot.ToString("d MMM HH:mm", CultureInfo.InvariantCulture)));
+            throw new RequestValidationException(
+                $"You have {clashes.Count} job(s) during this time ({slots}). Cancel or reschedule them before adding time off.");
+        }
+
         profile.TimeOff.Add(new ProviderTimeOff
         {
             ProviderProfileId = profile.Id,
-            StartsAt = DateTime.SpecifyKind(request.StartsAt, DateTimeKind.Unspecified),
-            EndsAt = DateTime.SpecifyKind(request.EndsAt, DateTimeKind.Unspecified),
+            StartsAt = startsAt,
+            EndsAt = endsAt,
             Reason = reason
         });
 

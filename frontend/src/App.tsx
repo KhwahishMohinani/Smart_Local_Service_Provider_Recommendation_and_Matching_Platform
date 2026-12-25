@@ -52,7 +52,15 @@ export default function App() {
                 <Route path="/services" element={<ProviderServicesPage />} />
                 <Route path="/offers" element={<ProviderOffersPage />} />
                 <Route path="/jobs" element={<ProviderBookingsPage />} />
-                <Route path="/availability" element={<ProviderAvailabilityPage />} />
+                <Route path="/availability" element={<Navigate to="/availability/weekly" replace />} />
+                <Route
+                  path="/availability/weekly"
+                  element={<ProviderAvailabilityPage key="weekly" section="weekly" />}
+                />
+                <Route
+                  path="/availability/time-off"
+                  element={<ProviderAvailabilityPage key="time-off" section="time-off" />}
+                />
               </Route>
               <Route element={<CustomerRoute />}>
                 <Route path="/requests" element={<CustomerRequestsPage />} />

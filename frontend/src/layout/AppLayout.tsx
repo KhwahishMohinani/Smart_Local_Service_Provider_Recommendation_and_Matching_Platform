@@ -1,9 +1,11 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 
 interface NavItem {
   to: string
   label: string
+  children?: NavItem[]
 }
 
 export function AppLayout() {
@@ -24,16 +26,20 @@ export function AppLayout() {
         </div>
 
         <nav className="sidebar-nav" aria-label="Workspace">
-          {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/requests'}
-              className={({ isActive }) => (isActive ? 'sidebar-link sidebar-link-active' : 'sidebar-link')}
-            >
-              {item.label}
-            </NavLink>
-          ))}
+          {navItems.map((item) =>
+            item.children ? (
+              <NavGroup key={item.to} item={item} />
+            ) : (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/requests'}
+                className={({ isActive }) => (isActive ? 'sidebar-link sidebar-link-active' : 'sidebar-link')}
+              >
+                {item.label}
+              </NavLink>
+            ),
+          )}
         </nav>
 
         <button type="button" className="secondary-button sidebar-logout" onClick={logout}>
@@ -52,13 +58,55 @@ export function AppLayout() {
   )
 }
 
+function NavGroup({ item }: { item: NavItem }) {
+  const { pathname } = useLocation()
+  const isInSection = pathname === item.to || pathname.startsWith(`${item.to}/`)
+  // Open while the current page is inside the group, unless the user toggled it by hand.
+  const [manualOpen, setManualOpen] = useState<boolean | null>(null)
+  const isOpen = manualOpen ?? isInSection
+
+  return (
+    <div className="sidebar-group">
+      <button
+        type="button"
+        className="sidebar-link sidebar-group-toggle"
+        aria-expanded={isOpen}
+        onClick={() => setManualOpen(!isOpen)}
+      >
+        {item.label}
+        <span className={isOpen ? 'sidebar-chevron sidebar-chevron-open' : 'sidebar-chevron'} aria-hidden="true" />
+      </button>
+      {isOpen ? (
+        <div className="sidebar-subnav">
+          {item.children?.map((child) => (
+            <NavLink
+              key={child.to}
+              to={child.to}
+              className={({ isActive }) => (isActive ? 'sidebar-sublink sidebar-sublink-active' : 'sidebar-sublink')}
+            >
+              {child.label}
+            </NavLink>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function getNavItems(role: string): NavItem[] {
   if (role === 'Provider') {
     return [
       { to: '/dashboard', label: 'Dashboard' },
       { to: '/offers', label: 'Incoming requests' },
       { to: '/jobs', label: 'My jobs' },
-      { to: '/availability', label: 'Availability' },
+      {
+        to: '/availability',
+        label: 'Availability',
+        children: [
+          { to: '/availability/weekly', label: 'Weekly availability' },
+          { to: '/availability/time-off', label: 'Time off' },
+        ],
+      },
       { to: '/profile', label: 'My Profile' },
     ]
   }

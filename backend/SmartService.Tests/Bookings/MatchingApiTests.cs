@@ -200,6 +200,52 @@ public sealed class MatchingApiTests : IClassFixture<SmartServiceApiFactory>
     }
 
     [Fact]
+    public async Task TimeOff_OverlappingAnAcceptedJob_IsRejected_ButTouchingItsEdgesIsAllowed()
+    {
+        _api.PinClock(dayOffset: 25, hour: 7, minute: 0);
+        var request = await _api.CreateRequestAsync(Customer, "AC Not Cooling", dayOffset: 25, hour: 12);
+        await _api.AcceptSuccessfullyAsync(CoolAir, (await _api.GetOfferAsync(CoolAir, request.Id)).OfferId);
+        var day = BookingApiClient.PlatformDate(25);
+
+        var overlapping = await AddTimeOffAsync(day.ToDateTime(new TimeOnly(11, 0)), day.ToDateTime(new TimeOnly(14, 0)));
+        var endsAtJobStart = await AddTimeOffAsync(day.ToDateTime(new TimeOnly(9, 0)), day.ToDateTime(new TimeOnly(12, 0)));
+        var startsAtJobEnd = await AddTimeOffAsync(day.ToDateTime(new TimeOnly(13, 0)), day.ToDateTime(new TimeOnly(15, 0)));
+
+        Assert.Equal(HttpStatusCode.BadRequest, overlapping.StatusCode);
+        var message = await ReadMessageAsync(overlapping);
+        Assert.Contains("You have 1 job(s) during this time", message);
+        Assert.Contains("12:00", message);
+        Assert.Equal(HttpStatusCode.OK, endsAtJobStart.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, startsAtJobEnd.StatusCode);
+    }
+
+    [Fact]
+    public async Task AcceptingAnOffer_AfterTheProviderAddedTimeOffForThatSlot_IsRejected_AndPassedOn()
+    {
+        _api.PinClock(dayOffset: 26, hour: 7, minute: 0);
+        var request = await _api.CreateRequestAsync(Customer, "AC Not Cooling", dayOffset: 26, hour: 12);
+        var offer = await _api.GetOfferAsync(CoolAir, request.Id);
+        var day = BookingApiClient.PlatformDate(26);
+        var timeOff = await AddTimeOffAsync(day.ToDateTime(new TimeOnly(11, 0)), day.ToDateTime(new TimeOnly(14, 0)));
+        Assert.Equal(HttpStatusCode.OK, timeOff.StatusCode);
+
+        var accept = await _api.AcceptAsync(CoolAir, offer.OfferId);
+
+        Assert.Equal(HttpStatusCode.BadRequest, accept.StatusCode);
+        Assert.Contains("no longer in your availability", await ReadMessageAsync(accept));
+        Assert.Equal(0, await _api.CountActiveBookingsAsync(request.Id));
+        Assert.Null(await _api.FindOfferAsync(CoolAir, request.Id));
+        Assert.NotEqual("Booked", (await _api.GetRequestAsync(Customer, request.Id)).Status);
+    }
+
+    private Task<HttpResponseMessage> AddTimeOffAsync(DateTime startsAt, DateTime endsAt) =>
+        _api.SendAsync(
+            HttpMethod.Post,
+            "/api/providers/me/availability/time-off",
+            CoolAir,
+            new SmartService.Application.Availability.Dtos.AddTimeOffRequest(startsAt, endsAt, "Test"));
+
+    [Fact]
     public async Task CancellingARequestWhileMatching_WithdrawsTheLiveOffer()
     {
         _api.PinClock(dayOffset: 12, hour: 7, minute: 0);

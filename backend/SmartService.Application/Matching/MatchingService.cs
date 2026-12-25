@@ -125,6 +125,19 @@ public sealed class MatchingService : IMatchingService
         var now = _clock.UtcNow;
         var slotStart = SlotStart(serviceRequest);
 
+        // The provider's hours or time off may have changed since the offer was made.
+        // An already-expired offer falls through so it is reported as no longer available.
+        if (offer.ExpiresAtUtc > now)
+        {
+            var current = await _matchingStore.FindProviderWithAvailabilityAsync(provider.Id, cancellationToken);
+            if (current is null || !await _availabilityChecker.IsFreeAsync(current, slotStart, cancellationToken))
+            {
+                await PassOfferOnAsync(offer.Id, serviceRequest.Id, cancellationToken);
+                throw new RequestValidationException(
+                    "This slot is no longer in your availability, so this request was passed to another provider.");
+            }
+        }
+
         await using (var transaction = await _matchingStore.BeginTransactionAsync(cancellationToken))
         {
             if (!await _matchingStore.TryCloseOfferAsync(
@@ -173,19 +186,24 @@ public sealed class MatchingService : IMatchingService
 
         // The provider accepted another request for the same hour first. The rollback put this
         // offer back to Offered, so close it as declined and move on to the next provider.
+        await PassOfferOnAsync(offer.Id, serviceRequest.Id, cancellationToken);
+
+        throw new RequestValidationException(
+            "You already have a booking at this time, so this request was passed to another provider.");
+    }
+
+    private async Task PassOfferOnAsync(int offerId, int serviceRequestId, CancellationToken cancellationToken)
+    {
         _matchingStore.ResetTracking();
         if (await _matchingStore.TryCloseOfferAsync(
-                offer.Id,
+                offerId,
                 RequestOfferStatus.Declined,
                 _clock.UtcNow,
                 OfferExpiryGuard.Any,
                 cancellationToken))
         {
-            await ResumeMatchingAsync(serviceRequest.Id, cancellationToken);
+            await ResumeMatchingAsync(serviceRequestId, cancellationToken);
         }
-
-        throw new RequestValidationException(
-            "You already have a booking at this time, so this request was passed to another provider.");
     }
 
     public async Task DeclineOfferAsync(string providerUserId, int offerId, CancellationToken cancellationToken)

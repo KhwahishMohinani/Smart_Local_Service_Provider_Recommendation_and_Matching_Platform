@@ -122,7 +122,7 @@ export function ProviderOffersPage() {
         {liveOffers.length === 0 ? (
           <p className="field-hint">
             No requests are waiting for you. Requests only arrive for times inside your{' '}
-            <Link to="/availability">working hours</Link>.
+            <Link to="/availability/weekly">working hours</Link>.
           </p>
         ) : (
           <ul className="item-list">

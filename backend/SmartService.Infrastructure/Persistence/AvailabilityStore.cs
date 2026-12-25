@@ -44,6 +44,23 @@ public sealed class AvailabilityStore : IAvailabilityStore
             cancellationToken);
     }
 
+    public async Task<IReadOnlyList<DateTime>> FindActiveBookingSlotsAsync(
+        int providerProfileId,
+        DateTime from,
+        DateTime to,
+        CancellationToken cancellationToken)
+    {
+        return await _dbContext.Bookings
+            .AsNoTracking()
+            .Where(booking => booking.ProviderProfileId == providerProfileId
+                && booking.SlotStart < to
+                && from < booking.SlotEnd
+                && (booking.Status == BookingStatus.Accepted || booking.Status == BookingStatus.InProgress))
+            .OrderBy(booking => booking.SlotStart)
+            .Select(booking => booking.SlotStart)
+            .ToListAsync(cancellationToken);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         return _dbContext.SaveChangesAsync(cancellationToken);

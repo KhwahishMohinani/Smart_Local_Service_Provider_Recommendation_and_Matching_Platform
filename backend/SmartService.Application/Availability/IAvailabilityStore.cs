@@ -12,5 +12,11 @@ public interface IAvailabilityStore
 
     Task<bool> HasActiveBookingAsync(int providerProfileId, DateTime slotStart, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<DateTime>> FindActiveBookingSlotsAsync(
+        int providerProfileId,
+        DateTime from,
+        DateTime to,
+        CancellationToken cancellationToken);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
