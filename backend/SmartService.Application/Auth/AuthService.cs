@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using SmartService.Application.Auth.Dtos;
 using SmartService.Application.Auth.Exceptions;
 using SmartService.Application.Common.Exceptions;
@@ -5,7 +6,7 @@ using SmartService.Domain.Identity;
 
 namespace SmartService.Application.Auth;
 
-public sealed class AuthService : IAuthService
+public sealed partial class AuthService : IAuthService
 {
     private readonly IIdentityAccountService _identityAccountService;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
@@ -24,7 +25,9 @@ public sealed class AuthService : IAuthService
     {
         ValidateRegistration(request);
 
-        var existingUser = await _identityAccountService.FindByEmailAsync(request.Email, cancellationToken);
+        var email = request.Email.Trim();
+
+        var existingUser = await _identityAccountService.FindByEmailAsync(email, cancellationToken);
         if (existingUser is not null)
         {
             throw new RegistrationFailedException("An account with this email already exists.");
@@ -32,8 +35,8 @@ public sealed class AuthService : IAuthService
 
         var createResult = await _identityAccountService.CreateUserAsync(
             request.FullName.Trim(),
-            request.Email.Trim(),
-            NormalizeMobileNumber(request.MobileNumber),
+            email,
+            request.MobileNumber.Trim(),
             request.Password,
             request.Role,
             cancellationToken);
@@ -43,7 +46,7 @@ public sealed class AuthService : IAuthService
             throw new RegistrationFailedException(createResult.Errors);
         }
 
-        var createdUser = await _identityAccountService.FindByEmailAsync(request.Email, cancellationToken)
+        var createdUser = await _identityAccountService.FindByEmailAsync(email, cancellationToken)
             ?? throw new RegistrationFailedException("The account was created but could not be loaded.");
 
         return CreateAuthResponse(createdUser);
@@ -61,12 +64,18 @@ public sealed class AuthService : IAuthService
             throw new AuthenticationFailedException("Invalid email or password.");
         }
 
-        var passwordMatches = await _identityAccountService.CheckPasswordAsync(
+        var passwordCheck = await _identityAccountService.CheckPasswordAsync(
             user.Id,
             request.Password,
             cancellationToken);
 
-        if (!passwordMatches)
+        if (passwordCheck == PasswordCheckResult.LockedOut)
+        {
+            throw new AuthenticationFailedException(
+                "This account is temporarily locked after too many failed sign-in attempts. Try again later.");
+        }
+
+        if (passwordCheck != PasswordCheckResult.Succeeded)
         {
             throw new AuthenticationFailedException("Invalid email or password.");
         }
@@ -124,12 +133,18 @@ public sealed class AuthService : IAuthService
             throw new RequestValidationException("Full name is required.");
         }
 
+        if (request.FullName.Trim().Length > UserConstraints.FullNameMaxLength)
+        {
+            throw new RequestValidationException(
+                $"Full name must be {UserConstraints.FullNameMaxLength} characters or fewer.");
+        }
+
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
         {
             throw new RequestValidationException("Email and password are required.");
         }
 
-        NormalizeMobileNumber(request.MobileNumber);
+        ValidateMobileNumber(request.MobileNumber);
 
         if (!UserRoleNames.CanSelfRegister(request.Role))
         {
@@ -137,20 +152,19 @@ public sealed class AuthService : IAuthService
         }
     }
 
-    private static string NormalizeMobileNumber(string? mobileNumber)
+    private static void ValidateMobileNumber(string? mobileNumber)
     {
         if (string.IsNullOrWhiteSpace(mobileNumber))
         {
             throw new RequestValidationException("Mobile number is required.");
         }
 
-        var trimmed = mobileNumber.Trim();
-        var digits = new string(trimmed.Where(char.IsDigit).ToArray());
-        if (digits.Length is < 10 or > 15)
+        if (!MobileNumberPattern().IsMatch(mobileNumber.Trim()))
         {
-            throw new RequestValidationException("Enter a valid mobile number.");
+            throw new RequestValidationException("Enter a valid mobile number with 10 to 15 digits.");
         }
-
-        return trimmed.StartsWith('+') ? $"+{digits}" : digits;
     }
+
+    [GeneratedRegex(@"^\+?[0-9]{10,15}$")]
+    private static partial Regex MobileNumberPattern();
 }

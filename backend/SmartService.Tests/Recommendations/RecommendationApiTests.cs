@@ -129,8 +129,7 @@ public sealed class RecommendationApiTests : IClassFixture<SmartServiceApiFactor
             "Need someone to take a look.",
             "Ratanada, Jodhpur",
             DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
-            new TimeOnly(10, 0),
-            1000m));
+            new TimeOnly(10, 0)));
         var response = await _client.SendAsync(request);
         var created = await response.Content.ReadFromJsonAsync<ServiceRequestResponse>(JsonOptions);
 

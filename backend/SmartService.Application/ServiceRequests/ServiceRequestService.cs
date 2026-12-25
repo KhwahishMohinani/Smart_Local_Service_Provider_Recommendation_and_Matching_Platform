@@ -12,18 +12,24 @@ public sealed class ServiceRequestService : IServiceRequestService
     private const int MaxDescriptionLength = 1000;
     private const int MaxAddressLength = 250;
 
+    // Preferred dates and times are customer wall-clock values in the business time zone (IST).
+    private static readonly TimeZoneInfo BusinessTimeZone = FindBusinessTimeZone();
+
     private readonly IServiceRequestStore _serviceRequestStore;
     private readonly ICatalogueStore _catalogueStore;
     private readonly IGeocodingService _geocodingService;
+    private readonly TimeProvider _timeProvider;
 
     public ServiceRequestService(
         IServiceRequestStore serviceRequestStore,
         ICatalogueStore catalogueStore,
-        IGeocodingService geocodingService)
+        IGeocodingService geocodingService,
+        TimeProvider timeProvider)
     {
         _serviceRequestStore = serviceRequestStore;
         _catalogueStore = catalogueStore;
         _geocodingService = geocodingService;
+        _timeProvider = timeProvider;
     }
 
     public async Task<IReadOnlyList<ServiceRequestResponse>> GetOwnRequestsAsync(
@@ -62,15 +68,14 @@ public sealed class ServiceRequestService : IServiceRequestService
             ServiceId = service.Id,
             Service = service,
             Status = ServiceRequestStatus.Open,
-            CreatedAtUtc = DateTime.UtcNow
+            CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime
         };
         ApplyRequestChanges(serviceRequest, request, coordinates);
 
         await _serviceRequestStore.AddAsync(serviceRequest, cancellationToken);
         await _serviceRequestStore.SaveChangesAsync(cancellationToken);
 
-        var savedRequest = await GetRequiredOwnRequestAsync(customerUserId, serviceRequest.Id, cancellationToken);
-        return ServiceRequestMapper.ToResponse(savedRequest);
+        return ServiceRequestMapper.ToResponse(serviceRequest);
     }
 
     public async Task<ServiceRequestResponse> UpdateOwnRequestAsync(
@@ -157,10 +162,9 @@ public sealed class ServiceRequestService : IServiceRequestService
         serviceRequest.Longitude = coordinates.Longitude;
         serviceRequest.PreferredDate = request.PreferredDate;
         serviceRequest.PreferredTime = request.PreferredTime;
-        serviceRequest.Budget = request.Budget;
     }
 
-    private static void ValidateSaveRequest(SaveServiceRequestRequest request)
+    private void ValidateSaveRequest(SaveServiceRequestRequest request)
     {
         if (request.ServiceId <= 0)
         {
@@ -187,17 +191,12 @@ public sealed class ServiceRequestService : IServiceRequestService
             throw new RequestValidationException("Service address is too long.");
         }
 
-        if (request.Budget is <= 0)
-        {
-            throw new RequestValidationException("Budget must be greater than zero.");
-        }
-
         EnsurePreferredSlotIsUpcoming(request.PreferredDate, request.PreferredTime);
     }
 
-    private static void EnsurePreferredSlotIsUpcoming(DateOnly preferredDate, TimeOnly preferredTime)
+    private void EnsurePreferredSlotIsUpcoming(DateOnly preferredDate, TimeOnly preferredTime)
     {
-        var now = DateTime.Now;
+        var now = TimeZoneInfo.ConvertTime(_timeProvider.GetUtcNow(), BusinessTimeZone).DateTime;
         var today = DateOnly.FromDateTime(now);
         var currentTime = TimeOnly.FromDateTime(now);
 
@@ -225,6 +224,18 @@ public sealed class ServiceRequestService : IServiceRequestService
         if (string.IsNullOrWhiteSpace(customerUserId))
         {
             throw new ForbiddenAccessException("The current customer could not be identified.");
+        }
+    }
+
+    private static TimeZoneInfo FindBusinessTimeZone()
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata");
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
         }
     }
 }

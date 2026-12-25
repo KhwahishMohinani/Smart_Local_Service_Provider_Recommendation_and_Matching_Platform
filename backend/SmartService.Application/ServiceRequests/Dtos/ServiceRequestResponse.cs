@@ -11,6 +11,5 @@ public sealed record ServiceRequestResponse(
     string Address,
     DateOnly PreferredDate,
     TimeOnly PreferredTime,
-    decimal? Budget,
     string Status,
     DateTime CreatedAtUtc);

@@ -7,7 +7,8 @@ import {
   type ServiceRequest,
 } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
-import { formatInr, formatPreferredSlot } from '../customers/formatServiceRequest'
+import { formatPreferredSlot } from '../customers/formatServiceRequest'
+import { formatInr } from '../shared/formatInr'
 
 export function CustomerRecommendationsPage() {
   const { token } = useAuth()

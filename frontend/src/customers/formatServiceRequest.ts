@@ -1,4 +1,4 @@
-export { formatInr } from '../shared/formatInr'
+import type { ServiceRequestStatus } from '../api/serviceRequestApi'
 
 export function formatPreferredSlot(preferredDate: string, preferredTime: string): string {
   const date = new Date(`${preferredDate}T${normalizeTime(preferredTime)}`)
@@ -19,7 +19,7 @@ export function toTimeInputValue(preferredTime: string): string {
   return normalizeTime(preferredTime).slice(0, 5)
 }
 
-export function isOpenRequest(status: string): boolean {
+export function isOpenRequest(status: ServiceRequestStatus): boolean {
   return status === 'Open'
 }
 

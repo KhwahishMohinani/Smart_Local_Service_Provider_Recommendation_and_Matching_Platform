@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { cancelServiceRequest, getOwnServiceRequests, type ServiceRequest } from '../api/serviceRequestApi'
+import { cancelServiceRequest, type ServiceRequest } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../components/DataTable'
 import { StatusPill } from '../components/StatusPill'
-import { formatInr, formatPreferredSlot, isOpenRequest } from '../customers/formatServiceRequest'
+import { formatPreferredSlot, isOpenRequest } from '../customers/formatServiceRequest'
+import { useOwnServiceRequests } from '../customers/useOwnServiceRequests'
+import { formatInr } from '../shared/formatInr'
 
 interface RequestsLocationState {
   statusMessage?: string
@@ -15,48 +17,14 @@ export function CustomerRequestsPage() {
   const { token } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const [requests, setRequests] = useState<ServiceRequest[]>([])
+  const { requests, error: loadError, isLoading, refresh } = useOwnServiceRequests(token)
   const [requestPendingCancel, setRequestPendingCancel] = useState<ServiceRequest | null>(null)
-  const [error, setError] = useState('')
+  const [cancelError, setCancelError] = useState('')
   const [statusMessage, setStatusMessage] = useState(
     (location.state as RequestsLocationState | null)?.statusMessage ?? '',
   )
-  const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
-
-  useEffect(() => {
-    if (!token) {
-      return
-    }
-
-    let isMounted = true
-
-    async function loadRequests() {
-      if (!token) {
-        return
-      }
-
-      try {
-        const loadedRequests = await getOwnServiceRequests(token)
-        if (isMounted) {
-          setRequests(loadedRequests)
-        }
-      } catch (loadError) {
-        if (isMounted) {
-          setError(loadError instanceof Error ? loadError.message : 'Unable to load your requests.')
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadRequests()
-    return () => {
-      isMounted = false
-    }
-  }, [token])
+  const error = cancelError || loadError
 
   if (!token) {
     return null
@@ -67,17 +35,17 @@ export function CustomerRequestsPage() {
       return
     }
 
-    setError('')
+    setCancelError('')
     setStatusMessage('')
     setIsSaving(true)
 
     try {
       await cancelServiceRequest(token, requestPendingCancel.id)
-      setRequests(await getOwnServiceRequests(token))
+      await refresh()
       setStatusMessage('Request cancelled.')
       setRequestPendingCancel(null)
-    } catch (cancelError) {
-      setError(cancelError instanceof Error ? cancelError.message : 'The request could not be cancelled.')
+    } catch (caughtError) {
+      setCancelError(caughtError instanceof Error ? caughtError.message : 'The request could not be cancelled.')
     } finally {
       setIsSaving(false)
     }
@@ -103,10 +71,10 @@ export function CustomerRequestsPage() {
       render: (request) => formatPreferredSlot(request.preferredDate, request.preferredTime),
     },
     {
-      key: 'budget',
-      header: 'Budget',
+      key: 'price',
+      header: 'Price',
       align: 'right',
-      render: (request) => (request.budget === null ? '—' : `₹${formatInr(request.budget)}`),
+      render: (request) => `₹${formatInr(request.customerPrice)}`,
     },
     {
       key: 'status',
@@ -141,7 +109,7 @@ export function CustomerRequestsPage() {
           columns={columns}
           rows={requests}
           getRowId={(request) => request.id}
-          emptyMessage="You have not submitted a service request yet."
+          emptyMessage={error ? '' : 'You have not submitted a service request yet.'}
           actionsLabel={(request) => `Actions for ${request.serviceName}`}
           getRowActions={(request) =>
             isOpenRequest(request.status)

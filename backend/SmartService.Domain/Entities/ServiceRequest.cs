@@ -22,8 +22,6 @@ public sealed class ServiceRequest
 
     public TimeOnly PreferredTime { get; set; }
 
-    public decimal? Budget { get; set; }
-
     public ServiceRequestStatus Status { get; set; } = ServiceRequestStatus.Open;
 
     public DateTime CreatedAtUtc { get; set; }

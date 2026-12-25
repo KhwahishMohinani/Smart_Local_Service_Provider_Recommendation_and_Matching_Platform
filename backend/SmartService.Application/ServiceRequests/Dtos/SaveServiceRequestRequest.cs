@@ -5,5 +5,4 @@ public sealed record SaveServiceRequestRequest(
     string Description,
     string Address,
     DateOnly PreferredDate,
-    TimeOnly PreferredTime,
-    decimal? Budget);
+    TimeOnly PreferredTime);

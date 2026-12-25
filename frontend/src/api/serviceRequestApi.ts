@@ -1,5 +1,7 @@
 import { sendJson } from './http'
 
+export type ServiceRequestStatus = 'Open' | 'Cancelled'
+
 export interface ServiceRequest {
   id: number
   serviceId: number
@@ -11,8 +13,7 @@ export interface ServiceRequest {
   address: string
   preferredDate: string
   preferredTime: string
-  budget: number | null
-  status: string
+  status: ServiceRequestStatus
   createdAtUtc: string
 }
 
@@ -22,7 +23,6 @@ export interface SaveServiceRequest {
   address: string
   preferredDate: string
   preferredTime: string
-  budget: number | null
 }
 
 export interface RecommendedProvider {
