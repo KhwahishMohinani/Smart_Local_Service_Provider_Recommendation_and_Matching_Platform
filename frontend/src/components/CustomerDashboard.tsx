@@ -1,54 +1,17 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getOwnServiceRequests, type ServiceRequest } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
 import {
-  formatInr,
   formatPreferredSlot,
   isActiveRequest,
   isChangeableRequest,
 } from '../customers/formatServiceRequest'
+import { useOwnServiceRequests } from '../customers/useOwnServiceRequests'
+import { formatInr } from '../shared/formatInr'
 import { StatusPill } from './StatusPill'
 
 export function CustomerDashboard() {
   const { user, token } = useAuth()
-  const [requests, setRequests] = useState<ServiceRequest[]>([])
-  const [error, setError] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
-
-  useEffect(() => {
-    if (!token) {
-      return
-    }
-
-    let isMounted = true
-
-    async function loadRequests() {
-      if (!token) {
-        return
-      }
-
-      try {
-        const loadedRequests = await getOwnServiceRequests(token)
-        if (isMounted) {
-          setRequests(loadedRequests)
-        }
-      } catch (loadError) {
-        if (isMounted) {
-          setError(loadError instanceof Error ? loadError.message : 'Unable to load your requests.')
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadRequests()
-    return () => {
-      isMounted = false
-    }
-  }, [token])
+  const { requests, error, isLoading } = useOwnServiceRequests(token)
 
   if (!user || !token) {
     return null
@@ -80,7 +43,7 @@ export function CustomerDashboard() {
         </div>
 
         {isLoading ? <p>Loading requests...</p> : null}
-        {!isLoading && activeRequests.length === 0 ? (
+        {!isLoading && !error && activeRequests.length === 0 ? (
           <p className="field-hint">You have no active requests yet.</p>
         ) : null}
         <ul className="item-list">
@@ -95,10 +58,7 @@ export function CustomerDashboard() {
                   <p>
                     {request.address} · {formatPreferredSlot(request.preferredDate, request.preferredTime)}
                   </p>
-                  <p>
-                    Published price ₹{formatInr(request.customerPrice)}
-                    {request.budget !== null ? ` · Budget ₹${formatInr(request.budget)}` : ''}
-                  </p>
+                  <p>Price ₹{formatInr(request.customerPrice)}</p>
                   {request.matchedProvider ? <p>Matched with {request.matchedProvider.businessName}</p> : null}
                 </div>
                 <StatusPill status={request.status} />

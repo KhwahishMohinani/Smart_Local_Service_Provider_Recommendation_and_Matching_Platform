@@ -9,10 +9,9 @@ public static class IdentitySeeder
 {
     public const string DemoPassword = "P@55word12345";
 
-    public static async Task SeedAsync(IServiceProvider services)
+    public static async Task SeedRolesAsync(IServiceProvider services)
     {
         var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
-        var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
 
         foreach (var roleName in UserRoleNames.All)
         {
@@ -21,6 +20,11 @@ public static class IdentitySeeder
                 await roleManager.CreateAsync(new IdentityRole(roleName));
             }
         }
+    }
+
+    public static async Task SeedDemoUsersAsync(IServiceProvider services)
+    {
+        var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
 
         await EnsureUserAsync(userManager, "Platform Admin", "admin@company.com", UserRoleNames.Admin);
         await EnsureUserAsync(userManager, "Demo Provider", "provider@company.com", UserRoleNames.Provider);

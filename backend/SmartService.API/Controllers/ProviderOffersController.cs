@@ -1,6 +1,6 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SmartService.API.Extensions;
 using SmartService.Application.Bookings.Dtos;
 using SmartService.Application.Matching;
 using SmartService.Application.Matching.Dtos;
@@ -24,28 +24,21 @@ public sealed class ProviderOffersController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<ProviderOfferResponse>>> GetOwnOffers(
         CancellationToken cancellationToken)
     {
-        var offers = await _matchingService.GetOwnOffersAsync(GetCurrentUserId(), cancellationToken);
+        var offers = await _matchingService.GetOwnOffersAsync(User.GetUserId(), cancellationToken);
         return Ok(offers);
     }
 
     [HttpPost("{offerId:int}/accept")]
     public async Task<ActionResult<BookingResponse>> AcceptOffer(int offerId, CancellationToken cancellationToken)
     {
-        var booking = await _matchingService.AcceptOfferAsync(GetCurrentUserId(), offerId, cancellationToken);
+        var booking = await _matchingService.AcceptOfferAsync(User.GetUserId(), offerId, cancellationToken);
         return Ok(booking);
     }
 
     [HttpPost("{offerId:int}/decline")]
     public async Task<IActionResult> DeclineOffer(int offerId, CancellationToken cancellationToken)
     {
-        await _matchingService.DeclineOfferAsync(GetCurrentUserId(), offerId, cancellationToken);
+        await _matchingService.DeclineOfferAsync(User.GetUserId(), offerId, cancellationToken);
         return NoContent();
-    }
-
-    private string GetCurrentUserId()
-    {
-        return User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? User.FindFirstValue("sub")
-            ?? string.Empty;
     }
 }

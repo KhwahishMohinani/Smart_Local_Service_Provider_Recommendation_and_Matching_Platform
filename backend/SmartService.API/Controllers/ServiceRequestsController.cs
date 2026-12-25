@@ -1,6 +1,6 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SmartService.API.Extensions;
 using SmartService.Application.ServiceRequests;
 using SmartService.Application.ServiceRequests.Dtos;
 using SmartService.Domain.Identity;
@@ -23,7 +23,7 @@ public sealed class ServiceRequestsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<ServiceRequestResponse>>> GetOwnRequests(
         CancellationToken cancellationToken)
     {
-        var requests = await _serviceRequestService.GetOwnRequestsAsync(GetCurrentUserId(), cancellationToken);
+        var requests = await _serviceRequestService.GetOwnRequestsAsync(User.GetUserId(), cancellationToken);
         return Ok(requests);
     }
 
@@ -33,7 +33,7 @@ public sealed class ServiceRequestsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var request = await _serviceRequestService.GetOwnRequestAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             requestId,
             cancellationToken);
         return Ok(request);
@@ -45,7 +45,7 @@ public sealed class ServiceRequestsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var created = await _serviceRequestService.CreateOwnRequestAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             request,
             cancellationToken);
         return Ok(created);
@@ -58,7 +58,7 @@ public sealed class ServiceRequestsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var updated = await _serviceRequestService.UpdateOwnRequestAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             requestId,
             request,
             cancellationToken);
@@ -71,16 +71,9 @@ public sealed class ServiceRequestsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var cancelled = await _serviceRequestService.CancelOwnRequestAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             requestId,
             cancellationToken);
         return Ok(cancelled);
-    }
-
-    private string GetCurrentUserId()
-    {
-        return User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? User.FindFirstValue("sub")
-            ?? string.Empty;
     }
 }

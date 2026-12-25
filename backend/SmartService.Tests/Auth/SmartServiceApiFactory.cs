@@ -23,13 +23,16 @@ public sealed class SmartServiceApiFactory : WebApplicationFactory<Program>, IAs
     public static TimeZoneInfo PlatformTimeZone { get; } =
         TimeZoneInfo.FindSystemTimeZoneById(PlatformClock.DefaultTimeZoneId);
 
+    public const string TestSigningKey = "test-only-signing-key-that-is-long-enough-for-hmac-sha256";
+
     public async Task InitializeAsync()
     {
         using var scope = Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await dbContext.Database.EnsureDeletedAsync();
         await dbContext.Database.MigrateAsync();
-        await IdentitySeeder.SeedAsync(scope.ServiceProvider);
+        await IdentitySeeder.SeedRolesAsync(scope.ServiceProvider);
+        await IdentitySeeder.SeedDemoUsersAsync(scope.ServiceProvider);
         await CatalogueSeeder.SeedAsync(scope.ServiceProvider);
         await ProviderSeeder.SeedAsync(scope.ServiceProvider);
     }
@@ -46,6 +49,7 @@ public sealed class SmartServiceApiFactory : WebApplicationFactory<Program>, IAs
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:DefaultConnection", ConnectionString);
+        builder.UseSetting("Jwt:SigningKey", TestSigningKey);
         builder.ConfigureServices(services =>
         {
             ReplaceSingleton<IGeocodingService>(services, new FakeGeocodingService());

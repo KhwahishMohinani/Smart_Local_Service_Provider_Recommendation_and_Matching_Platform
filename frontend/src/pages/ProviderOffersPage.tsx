@@ -7,7 +7,8 @@ import {
   type ProviderOffer,
 } from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
-import { formatInr, formatPreferredSlot } from '../customers/formatServiceRequest'
+import { formatPreferredSlot } from '../customers/formatServiceRequest'
+import { formatInr } from '../shared/formatInr'
 
 const OFFERS_REFRESH_MS = 30_000
 

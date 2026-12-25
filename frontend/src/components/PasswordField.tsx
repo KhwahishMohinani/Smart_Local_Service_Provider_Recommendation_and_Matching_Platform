@@ -9,9 +9,6 @@ interface PasswordFieldProps {
   onChange: (value: string) => void
   onBlur?: (event: FocusEvent<HTMLInputElement>) => void
   required?: boolean
-  minLength?: number
-  pattern?: string
-  title?: string
   error?: string
   hint?: string
 }
@@ -24,9 +21,6 @@ export function PasswordField({
   onChange,
   onBlur,
   required = false,
-  minLength,
-  pattern,
-  title,
   error,
   hint,
 }: PasswordFieldProps) {
@@ -54,9 +48,6 @@ export function PasswordField({
           onChange={handleChange}
           onBlur={onBlur}
           required={required}
-          minLength={minLength}
-          pattern={pattern}
-          title={title}
           aria-invalid={error ? true : undefined}
         />
         <button

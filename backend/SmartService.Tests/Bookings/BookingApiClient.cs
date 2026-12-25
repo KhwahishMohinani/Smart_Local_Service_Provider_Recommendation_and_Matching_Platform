@@ -83,8 +83,7 @@ public sealed class BookingApiClient
             "Need someone to take a look.",
             "Ratanada, Jodhpur",
             PlatformDate(dayOffset),
-            new TimeOnly(hour, 0),
-            null);
+            new TimeOnly(hour, 0));
     }
 
     public async Task<ServiceRequestResponse> GetRequestAsync(string customerEmail, int requestId)

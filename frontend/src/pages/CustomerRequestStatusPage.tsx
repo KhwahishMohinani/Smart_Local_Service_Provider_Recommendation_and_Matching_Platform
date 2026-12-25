@@ -3,12 +3,8 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { getOwnServiceRequest, type ServiceRequest } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
 import { StatusPill } from '../components/StatusPill'
-import {
-  formatInr,
-  formatPreferredSlot,
-  isChangeableRequest,
-  isExpiredRequest,
-} from '../customers/formatServiceRequest'
+import { formatPreferredSlot, isChangeableRequest, isExpiredRequest } from '../customers/formatServiceRequest'
+import { formatInr } from '../shared/formatInr'
 
 const MATCHING_REFRESH_MS = 15_000
 

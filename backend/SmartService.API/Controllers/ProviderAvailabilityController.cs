@@ -1,6 +1,6 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SmartService.API.Extensions;
 using SmartService.Application.Availability;
 using SmartService.Application.Availability.Dtos;
 using SmartService.Domain.Identity;
@@ -23,7 +23,7 @@ public sealed class ProviderAvailabilityController : ControllerBase
     public async Task<ActionResult<ProviderAvailabilityResponse>> GetOwnAvailability(
         CancellationToken cancellationToken)
     {
-        var availability = await _availabilityService.GetOwnAvailabilityAsync(GetCurrentUserId(), cancellationToken);
+        var availability = await _availabilityService.GetOwnAvailabilityAsync(User.GetUserId(), cancellationToken);
         return Ok(availability);
     }
 
@@ -33,7 +33,7 @@ public sealed class ProviderAvailabilityController : ControllerBase
         CancellationToken cancellationToken)
     {
         var availability = await _availabilityService.SaveOwnWorkingHoursAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             request,
             cancellationToken);
         return Ok(availability);
@@ -45,7 +45,7 @@ public sealed class ProviderAvailabilityController : ControllerBase
         CancellationToken cancellationToken)
     {
         var availability = await _availabilityService.AddOwnTimeOffAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             request,
             cancellationToken);
         return Ok(availability);
@@ -57,16 +57,9 @@ public sealed class ProviderAvailabilityController : ControllerBase
         CancellationToken cancellationToken)
     {
         var availability = await _availabilityService.RemoveOwnTimeOffAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             timeOffId,
             cancellationToken);
         return Ok(availability);
-    }
-
-    private string GetCurrentUserId()
-    {
-        return User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? User.FindFirstValue("sub")
-            ?? string.Empty;
     }
 }

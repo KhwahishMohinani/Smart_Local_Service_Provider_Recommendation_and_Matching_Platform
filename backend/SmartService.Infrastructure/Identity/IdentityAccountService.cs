@@ -1,16 +1,19 @@
 using Microsoft.AspNetCore.Identity;
 using SmartService.Application.Auth;
 using SmartService.Domain.Identity;
+using SmartService.Infrastructure.Persistence;
 
 namespace SmartService.Infrastructure.Identity;
 
 public sealed class IdentityAccountService : IIdentityAccountService
 {
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly ApplicationDbContext _dbContext;
 
-    public IdentityAccountService(UserManager<ApplicationUser> userManager)
+    public IdentityAccountService(UserManager<ApplicationUser> userManager, ApplicationDbContext dbContext)
     {
         _userManager = userManager;
+        _dbContext = dbContext;
     }
 
     public async Task<AuthenticatedUser?> FindByEmailAsync(string email, CancellationToken cancellationToken)
@@ -25,7 +28,7 @@ public sealed class IdentityAccountService : IIdentityAccountService
         return user is null ? null : await MapUserAsync(user);
     }
 
-    public async Task<bool> CheckPasswordAsync(
+    public async Task<PasswordCheckResult> CheckPasswordAsync(
         string userId,
         string password,
         CancellationToken cancellationToken)
@@ -33,10 +36,24 @@ public sealed class IdentityAccountService : IIdentityAccountService
         var user = await _userManager.FindByIdAsync(userId);
         if (user is null)
         {
-            return false;
+            return PasswordCheckResult.Failed;
         }
 
-        return await _userManager.CheckPasswordAsync(user, password);
+        if (await _userManager.IsLockedOutAsync(user))
+        {
+            return PasswordCheckResult.LockedOut;
+        }
+
+        if (!await _userManager.CheckPasswordAsync(user, password))
+        {
+            await _userManager.AccessFailedAsync(user);
+            return await _userManager.IsLockedOutAsync(user)
+                ? PasswordCheckResult.LockedOut
+                : PasswordCheckResult.Failed;
+        }
+
+        await _userManager.ResetAccessFailedCountAsync(user);
+        return PasswordCheckResult.Succeeded;
     }
 
     public async Task<IdentityOperationResult> CreateUserAsync(
@@ -58,18 +75,30 @@ public sealed class IdentityAccountService : IIdentityAccountService
             CreatedAtUtc = DateTime.UtcNow
         };
 
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+
         var createResult = await _userManager.CreateAsync(user, password);
         if (!createResult.Succeeded)
         {
             return new IdentityOperationResult(false, createResult.Errors.Select(error => error.Description).ToArray());
         }
 
-        var roleResult = await _userManager.AddToRoleAsync(user, role);
+        IdentityResult roleResult;
+        try
+        {
+            roleResult = await _userManager.AddToRoleAsync(user, role);
+        }
+        catch (InvalidOperationException exception)
+        {
+            roleResult = IdentityResult.Failed(new IdentityError { Description = exception.Message });
+        }
+
         if (!roleResult.Succeeded)
         {
             return new IdentityOperationResult(false, roleResult.Errors.Select(error => error.Description).ToArray());
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return new IdentityOperationResult(true, []);
     }
 

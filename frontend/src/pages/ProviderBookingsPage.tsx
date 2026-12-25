@@ -5,7 +5,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../components/DataTable'
 import type { RowAction } from '../components/RowActionsMenu'
 import { StatusPill } from '../components/StatusPill'
-import { formatInr, formatLocalDateTime } from '../customers/formatServiceRequest'
+import { formatLocalDateTime } from '../customers/formatServiceRequest'
+import { formatInr } from '../shared/formatInr'
 
 export function ProviderBookingsPage() {
   const { token } = useAuth()

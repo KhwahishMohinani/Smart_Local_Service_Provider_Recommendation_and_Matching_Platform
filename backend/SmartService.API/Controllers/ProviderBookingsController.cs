@@ -1,6 +1,6 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SmartService.API.Extensions;
 using SmartService.Application.Bookings;
 using SmartService.Application.Bookings.Dtos;
 using SmartService.Domain.Identity;
@@ -23,7 +23,7 @@ public sealed class ProviderBookingsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<BookingResponse>>> GetOwnBookings(
         CancellationToken cancellationToken)
     {
-        var bookings = await _bookingService.GetProviderBookingsAsync(GetCurrentUserId(), cancellationToken);
+        var bookings = await _bookingService.GetProviderBookingsAsync(User.GetUserId(), cancellationToken);
         return Ok(bookings);
     }
 
@@ -34,17 +34,10 @@ public sealed class ProviderBookingsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var booking = await _bookingService.UpdateProviderBookingStatusAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             bookingId,
             request,
             cancellationToken);
         return Ok(booking);
-    }
-
-    private string GetCurrentUserId()
-    {
-        return User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? User.FindFirstValue("sub")
-            ?? string.Empty;
     }
 }

@@ -35,7 +35,6 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal("Matching", created.Status);
         Assert.Null(created.MatchedProvider);
         Assert.Equal("AC is running but not cooling.", created.Description);
-        Assert.Equal(1000m, created.Budget);
         Assert.Equal(899m, created.CustomerPrice);
     }
 
@@ -61,8 +60,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
             "AC is running but not cooling.",
             "Ratanada, Jodhpur",
             DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
-            new TimeOnly(10, 30),
-            null));
+            new TimeOnly(10, 30)));
         var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -92,8 +90,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
             "AC is running but not cooling.",
             "Ratanada, Jodhpur",
             DateOnly.FromDateTime(nextWholeHour),
-            TimeOnly.FromDateTime(nextWholeHour),
-            null));
+            TimeOnly.FromDateTime(nextWholeHour)));
         var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -165,8 +162,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
             "Need a new split AC installed.",
             "Sardarpura, Jodhpur",
             DateOnly.FromDateTime(DateTime.Today.AddDays(2)),
-            new TimeOnly(11, 0),
-            1600m));
+            new TimeOnly(11, 0)));
         var updateResponse = await _client.SendAsync(updateRequest);
         var updated = await updateResponse.Content.ReadFromJsonAsync<ServiceRequestResponse>(JsonOptions);
 
@@ -175,7 +171,6 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal(updatedService.Id, updated.ServiceId);
         Assert.Equal("Need a new split AC installed.", updated.Description);
         Assert.Equal("Sardarpura, Jodhpur", updated.Address);
-        Assert.Equal(1600m, updated.Budget);
         Assert.Equal("Matching", updated.Status);
     }
 
@@ -235,28 +230,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
             "Kitchen sink is blocked.",
             "Ratanada, Jodhpur",
             DateOnly.FromDateTime(DateTime.Today.AddDays(-1)),
-            new TimeOnly(10, 0),
-            400m));
-        var response = await _client.SendAsync(request);
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task CreateOwnRequest_ReturnsBadRequest_WhenBudgetIsNotPositive()
-    {
-        var service = await GetCatalogueServiceAsync("Sofa Cleaning");
-        using var request = await CreateAuthorizedRequestAsync(
-            HttpMethod.Post,
-            "/api/service-requests",
-            "customer@company.com");
-        request.Content = JsonContent.Create(new SaveServiceRequestRequest(
-            service.Id,
-            "Sofa needs cleaning.",
-            "Ratanada, Jodhpur",
-            DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
-            new TimeOnly(10, 0),
-            0m));
+            new TimeOnly(10, 0)));
         var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -325,7 +299,6 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
             description,
             "Ratanada, Jodhpur",
             DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
-            new TimeOnly(10, 0),
-            1000m);
+            new TimeOnly(10, 0));
     }
 }

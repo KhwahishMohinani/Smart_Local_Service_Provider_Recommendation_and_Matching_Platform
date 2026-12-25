@@ -1,5 +1,7 @@
 import { sendJson } from './http'
 
+export type ServiceRequestStatus = 'Matching' | 'NoProviderFound' | 'Booked' | 'Cancelled' | 'Expired'
+
 export interface MatchedProvider {
   bookingId: number
   businessName: string
@@ -19,8 +21,7 @@ export interface ServiceRequest {
   address: string
   preferredDate: string
   preferredTime: string
-  budget: number | null
-  status: string
+  status: ServiceRequestStatus
   createdAtUtc: string
   matchedProvider: MatchedProvider | null
 }
@@ -31,7 +32,6 @@ export interface SaveServiceRequest {
   address: string
   preferredDate: string
   preferredTime: string
-  budget: number | null
 }
 
 export function getOwnServiceRequests(token: string): Promise<ServiceRequest[]> {

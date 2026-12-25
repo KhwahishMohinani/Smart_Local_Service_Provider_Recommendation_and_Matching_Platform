@@ -1,4 +1,4 @@
-export { formatInr } from '../shared/formatInr'
+import type { ServiceRequestStatus } from '../api/serviceRequestApi'
 
 export function formatPreferredSlot(preferredDate: string, preferredTime: string): string {
   const date = new Date(`${preferredDate}T${normalizeTime(preferredTime)}`)
@@ -30,18 +30,18 @@ export function toTimeInputValue(preferredTime: string): string {
 /**
  * The request can still be edited or cancelled: nobody has accepted it yet.
  */
-export function isChangeableRequest(status: string): boolean {
+export function isChangeableRequest(status: ServiceRequestStatus): boolean {
   return status === 'Matching' || status === 'NoProviderFound'
 }
 
 /**
  * The slot passed before any provider accepted, so the customer can only start a new request.
  */
-export function isExpiredRequest(status: string): boolean {
+export function isExpiredRequest(status: ServiceRequestStatus): boolean {
   return status === 'Expired'
 }
 
-export function isActiveRequest(status: string): boolean {
+export function isActiveRequest(status: ServiceRequestStatus): boolean {
   return status === 'Matching' || status === 'NoProviderFound' || status === 'Booked'
 }
 

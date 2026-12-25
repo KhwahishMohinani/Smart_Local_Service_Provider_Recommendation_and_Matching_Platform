@@ -4,7 +4,8 @@ import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../components/DataTable'
 import { StatusPill } from '../components/StatusPill'
-import { formatInr, formatLocalDateTime } from '../customers/formatServiceRequest'
+import { formatLocalDateTime } from '../customers/formatServiceRequest'
+import { formatInr } from '../shared/formatInr'
 
 export function CustomerBookingsPage() {
   const { token } = useAuth()

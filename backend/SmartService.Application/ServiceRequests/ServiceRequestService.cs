@@ -78,8 +78,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         await _serviceRequestStore.SaveChangesAsync(cancellationToken);
         await _matchingService.StartMatchingAsync(serviceRequest, cancellationToken);
 
-        var savedRequest = await GetRequiredOwnRequestAsync(customerUserId, serviceRequest.Id, cancellationToken);
-        return ServiceRequestMapper.ToResponse(savedRequest);
+        return ServiceRequestMapper.ToResponse(serviceRequest);
     }
 
     public async Task<ServiceRequestResponse> UpdateOwnRequestAsync(
@@ -172,7 +171,6 @@ public sealed class ServiceRequestService : IServiceRequestService
         serviceRequest.Longitude = coordinates.Longitude;
         serviceRequest.PreferredDate = request.PreferredDate;
         serviceRequest.PreferredTime = request.PreferredTime;
-        serviceRequest.Budget = request.Budget;
     }
 
     private void ValidateSaveRequest(SaveServiceRequestRequest request)
@@ -200,11 +198,6 @@ public sealed class ServiceRequestService : IServiceRequestService
         if (request.Address.Trim().Length > MaxAddressLength)
         {
             throw new RequestValidationException("Service address is too long.");
-        }
-
-        if (request.Budget is <= 0)
-        {
-            throw new RequestValidationException("Budget must be greater than zero.");
         }
 
         EnsurePreferredSlotIsUpcoming(request.PreferredDate, request.PreferredTime);

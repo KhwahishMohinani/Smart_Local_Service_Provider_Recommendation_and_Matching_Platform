@@ -2,6 +2,7 @@ import type { AuthResponse, UserRole } from '../api/authApi'
 
 const TOKEN_KEY = 'smartservice.token'
 const USER_KEY = 'smartservice.user'
+const EXPIRES_AT_KEY = 'smartservice.expiresAtUtc'
 
 export interface SessionUser {
   userId: string
@@ -10,36 +11,59 @@ export interface SessionUser {
   role: UserRole
 }
 
-export function saveSession(auth: AuthResponse): void {
-  localStorage.setItem(TOKEN_KEY, auth.token)
-  localStorage.setItem(
-    USER_KEY,
-    JSON.stringify({
-      userId: auth.userId,
-      fullName: auth.fullName,
-      email: auth.email,
-      role: auth.role,
-    } satisfies SessionUser),
-  )
+export interface Session {
+  token: string
+  user: SessionUser
+  expiresAtUtc: string
+}
+
+export function toSessionUser(user: SessionUser): SessionUser {
+  return {
+    userId: user.userId,
+    fullName: user.fullName,
+    email: user.email,
+    role: user.role,
+  }
+}
+
+export function toSession(auth: AuthResponse): Session {
+  return { token: auth.token, user: toSessionUser(auth), expiresAtUtc: auth.expiresAtUtc }
+}
+
+export function isSessionExpired(session: Session): boolean {
+  const expiresAt = Date.parse(session.expiresAtUtc)
+  return Number.isNaN(expiresAt) || expiresAt <= Date.now()
+}
+
+export function saveSession(session: Session): void {
+  localStorage.setItem(TOKEN_KEY, session.token)
+  localStorage.setItem(USER_KEY, JSON.stringify(session.user))
+  localStorage.setItem(EXPIRES_AT_KEY, session.expiresAtUtc)
 }
 
 export function clearSession(): void {
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem(USER_KEY)
+  localStorage.removeItem(EXPIRES_AT_KEY)
 }
 
-export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY)
-}
-
-export function getStoredUser(): SessionUser | null {
+export function getStoredSession(): Session | null {
+  const token = localStorage.getItem(TOKEN_KEY)
   const rawUser = localStorage.getItem(USER_KEY)
-  if (!rawUser) {
+  const expiresAtUtc = localStorage.getItem(EXPIRES_AT_KEY)
+  if (!token || !rawUser || !expiresAtUtc) {
+    clearSession()
     return null
   }
 
   try {
-    return JSON.parse(rawUser) as SessionUser
+    const session: Session = { token, user: JSON.parse(rawUser) as SessionUser, expiresAtUtc }
+    if (isSessionExpired(session)) {
+      clearSession()
+      return null
+    }
+
+    return session
   } catch {
     clearSession()
     return null
