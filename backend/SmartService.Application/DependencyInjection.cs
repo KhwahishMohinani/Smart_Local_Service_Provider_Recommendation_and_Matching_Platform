@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartService.Application.Auth;
 using SmartService.Application.Catalogue;
 using SmartService.Application.Providers;
@@ -10,6 +11,7 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ICatalogueService, CatalogueService>();
         services.AddScoped<IProviderProfileService, ProviderProfileService>();

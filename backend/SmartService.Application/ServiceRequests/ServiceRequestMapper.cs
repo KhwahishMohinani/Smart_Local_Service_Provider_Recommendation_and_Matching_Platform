@@ -18,7 +18,6 @@ internal static class ServiceRequestMapper
             serviceRequest.Address,
             serviceRequest.PreferredDate,
             serviceRequest.PreferredTime,
-            serviceRequest.Budget,
             serviceRequest.Status.ToString(),
             serviceRequest.CreatedAtUtc);
     }

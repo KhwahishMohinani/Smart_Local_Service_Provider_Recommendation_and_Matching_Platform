@@ -198,9 +198,6 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(serviceRequest => serviceRequest.Longitude)
                 .HasPrecision(9, 6);
 
-            entity.Property(serviceRequest => serviceRequest.Budget)
-                .HasPrecision(10, 2);
-
             entity.Property(serviceRequest => serviceRequest.Status)
                 .HasConversion<string>()
                 .HasMaxLength(32);

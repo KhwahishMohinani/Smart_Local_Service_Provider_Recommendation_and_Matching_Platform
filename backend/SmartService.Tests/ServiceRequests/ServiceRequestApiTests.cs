@@ -2,8 +2,14 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartService.Application.Auth.Dtos;
+using SmartService.Application.Catalogue;
 using SmartService.Application.Catalogue.Dtos;
+using SmartService.Application.Providers;
+using SmartService.Application.ServiceRequests;
 using SmartService.Application.ServiceRequests.Dtos;
 using SmartService.Domain.Identity;
 using SmartService.Tests.Auth;
@@ -12,6 +18,7 @@ namespace SmartService.Tests.ServiceRequests;
 
 public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactory>
 {
+    private readonly SmartServiceApiFactory _factory;
     private readonly HttpClient _client;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -20,6 +27,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
 
     public ServiceRequestApiTests(SmartServiceApiFactory factory)
     {
+        _factory = factory;
         _client = factory.CreateClient();
     }
 
@@ -34,7 +42,6 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal("AC Repair", created.CategoryName);
         Assert.Equal("Open", created.Status);
         Assert.Equal("AC is running but not cooling.", created.Description);
-        Assert.Equal(1000m, created.Budget);
         Assert.Equal(899m, created.CustomerPrice);
     }
 
@@ -103,8 +110,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
             "Need a new split AC installed.",
             "Sardarpura, Jodhpur",
             DateOnly.FromDateTime(DateTime.Today.AddDays(2)),
-            new TimeOnly(11, 30),
-            1600m));
+            new TimeOnly(11, 30)));
         var updateResponse = await _client.SendAsync(updateRequest);
         var updated = await updateResponse.Content.ReadFromJsonAsync<ServiceRequestResponse>(JsonOptions);
 
@@ -113,7 +119,6 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal(updatedService.Id, updated.ServiceId);
         Assert.Equal("Need a new split AC installed.", updated.Description);
         Assert.Equal("Sardarpura, Jodhpur", updated.Address);
-        Assert.Equal(1600m, updated.Budget);
         Assert.Equal("Open", updated.Status);
     }
 
@@ -173,31 +178,57 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
             "Kitchen sink is blocked.",
             "Ratanada, Jodhpur",
             DateOnly.FromDateTime(DateTime.Today.AddDays(-1)),
-            new TimeOnly(10, 0),
-            400m));
+            new TimeOnly(10, 0)));
         var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact]
-    public async Task CreateOwnRequest_ReturnsBadRequest_WhenBudgetIsNotPositive()
+    [Theory]
+    [InlineData(0, 30, HttpStatusCode.BadRequest)]
+    [InlineData(2, 0, HttpStatusCode.OK)]
+    public async Task CreateOwnRequest_ChecksPreferredSlotInIndianTime(
+        int preferredHour,
+        int preferredMinute,
+        HttpStatusCode expectedStatus)
     {
-        var service = await GetCatalogueServiceAsync("Sofa Cleaning");
-        using var request = await CreateAuthorizedRequestAsync(
-            HttpMethod.Post,
-            "/api/service-requests",
-            "customer@company.com");
+        // 20:00 UTC on 10 Jan is 01:30 IST on 11 Jan, so 00:30 IST that day has already passed.
+        var clock = new FixedTimeProvider(new DateTimeOffset(2027, 1, 10, 20, 0, 0, TimeSpan.Zero));
+        using var client = CreateClientWithServiceRequestClock(clock);
+        var service = await GetCatalogueServiceAsync("Fan Installation");
+
+        var token = await LoginAsync("customer@company.com");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/service-requests");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Content = JsonContent.Create(new SaveServiceRequestRequest(
             service.Id,
-            "Sofa needs cleaning.",
+            "Ceiling fan is making noise.",
             "Ratanada, Jodhpur",
-            DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
-            new TimeOnly(10, 0),
-            0m));
-        var response = await _client.SendAsync(request);
+            new DateOnly(2027, 1, 11),
+            new TimeOnly(preferredHour, preferredMinute)));
+        var response = await client.SendAsync(request);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(expectedStatus, response.StatusCode);
+    }
+
+    private HttpClient CreateClientWithServiceRequestClock(TimeProvider clock)
+    {
+        return _factory
+            .WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IServiceRequestService>();
+                services.AddScoped<IServiceRequestService>(provider => new ServiceRequestService(
+                    provider.GetRequiredService<IServiceRequestStore>(),
+                    provider.GetRequiredService<ICatalogueStore>(),
+                    provider.GetRequiredService<IGeocodingService>(),
+                    clock));
+            }))
+            .CreateClient();
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
     }
 
     private async Task<ServiceRequestResponse> CreateCustomerRequestAsync(
@@ -263,7 +294,6 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
             description,
             "Ratanada, Jodhpur",
             DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
-            new TimeOnly(10, 0),
-            1000m);
+            new TimeOnly(10, 0));
     }
 }

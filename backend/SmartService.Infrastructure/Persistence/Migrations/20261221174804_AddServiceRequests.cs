@@ -25,7 +25,6 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     Longitude = table.Column<decimal>(type: "decimal(9,6)", precision: 9, scale: 6, nullable: false),
                     PreferredDate = table.Column<DateOnly>(type: "date", nullable: false),
                     PreferredTime = table.Column<TimeOnly>(type: "time", nullable: false),
-                    Budget = table.Column<decimal>(type: "decimal(10,2)", precision: 10, scale: 2, nullable: true),
                     Status = table.Column<string>(type: "nvarchar(32)", maxLength: 32, nullable: false),
                     CreatedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false)
                 },
