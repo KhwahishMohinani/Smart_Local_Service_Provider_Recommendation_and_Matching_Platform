@@ -103,6 +103,33 @@ public sealed class RecommendationServiceTests
     }
 
     [Fact]
+    public async Task GetRecommendationsAsync_ReturnsCurrentCataloguePrice_NotThePriceCopiedWhenTheProviderJoined()
+    {
+        _requestStore.Add(CreateRequest(2, customerPrice: 999m));
+        _recommendationStore.Add(CreateProvider(1, "Stale Price", price: 899m));
+
+        var result = await _service.GetRecommendationsAsync(CustomerId, 2, CancellationToken.None);
+
+        Assert.Equal(999m, Assert.Single(result).Price);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task GetRecommendationsAsync_Throws_WhenServiceOrCategoryWasRemoved(
+        bool serviceIsActive,
+        bool categoryIsActive)
+    {
+        _requestStore.Add(CreateRequest(2, serviceIsActive: serviceIsActive, categoryIsActive: categoryIsActive));
+        _recommendationStore.Add(CreateProvider(1, "Still Listed"));
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            _service.GetRecommendationsAsync(CustomerId, 2, CancellationToken.None));
+
+        Assert.Equal("The selected service is not available.", exception.Message);
+    }
+
+    [Fact]
     public async Task GetRecommendationsAsync_ReturnsEmpty_WhenNoProviderQualifies()
     {
         var result = await _service.GetRecommendationsAsync(CustomerId, 1, CancellationToken.None);
@@ -135,7 +162,12 @@ public sealed class RecommendationServiceTests
             _service.GetRecommendationsAsync(string.Empty, 1, CancellationToken.None));
     }
 
-    private static ServiceRequest CreateRequest(int id, ServiceRequestStatus status = ServiceRequestStatus.Open)
+    private static ServiceRequest CreateRequest(
+        int id,
+        ServiceRequestStatus status = ServiceRequestStatus.Open,
+        decimal customerPrice = 899m,
+        bool serviceIsActive = true,
+        bool categoryIsActive = true)
     {
         return new ServiceRequest
         {
@@ -146,8 +178,10 @@ public sealed class RecommendationServiceTests
             {
                 Id = ServiceId,
                 CategoryId = CategoryId,
+                Category = new ServiceCategory { Id = CategoryId, Name = "AC Repair", IsActive = categoryIsActive },
                 Name = "AC Gas Refilling",
-                CustomerPrice = 899m
+                CustomerPrice = customerPrice,
+                IsActive = serviceIsActive
             },
             Latitude = CustomerLatitude,
             Longitude = CustomerLongitude,

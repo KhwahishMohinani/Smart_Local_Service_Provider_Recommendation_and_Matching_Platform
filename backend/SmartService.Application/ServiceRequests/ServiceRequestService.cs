@@ -36,7 +36,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         string customerUserId,
         CancellationToken cancellationToken)
     {
-        EnsureCustomerIsIdentified(customerUserId);
+        ServiceRequestGuard.EnsureCustomerIsIdentified(customerUserId);
 
         var requests = await _serviceRequestStore.ListByCustomerAsync(customerUserId, cancellationToken);
         return requests.Select(ServiceRequestMapper.ToResponse).ToArray();
@@ -47,7 +47,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         int requestId,
         CancellationToken cancellationToken)
     {
-        var serviceRequest = await GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
+        var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
         return ServiceRequestMapper.ToResponse(serviceRequest);
     }
 
@@ -56,7 +56,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         SaveServiceRequestRequest request,
         CancellationToken cancellationToken)
     {
-        EnsureCustomerIsIdentified(customerUserId);
+        ServiceRequestGuard.EnsureCustomerIsIdentified(customerUserId);
         ValidateSaveRequest(request);
 
         var service = await GetAvailableServiceAsync(request.ServiceId, cancellationToken);
@@ -86,7 +86,7 @@ public sealed class ServiceRequestService : IServiceRequestService
     {
         ValidateSaveRequest(request);
 
-        var serviceRequest = await GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
+        var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
         EnsureRequestIsOpen(serviceRequest);
 
         var service = await GetAvailableServiceAsync(request.ServiceId, cancellationToken);
@@ -105,7 +105,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         int requestId,
         CancellationToken cancellationToken)
     {
-        var serviceRequest = await GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
+        var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
         EnsureRequestIsOpen(serviceRequest);
 
         serviceRequest.Status = ServiceRequestStatus.Cancelled;
@@ -113,27 +113,12 @@ public sealed class ServiceRequestService : IServiceRequestService
         return ServiceRequestMapper.ToResponse(serviceRequest);
     }
 
-    private async Task<ServiceRequest> GetRequiredOwnRequestAsync(
-        string customerUserId,
-        int requestId,
-        CancellationToken cancellationToken)
-    {
-        EnsureCustomerIsIdentified(customerUserId);
-
-        return await _serviceRequestStore.FindByIdForCustomerAsync(requestId, customerUserId, cancellationToken)
-            ?? throw new ResourceNotFoundException("The service request was not found.");
-    }
-
     private async Task<Service> GetAvailableServiceAsync(int serviceId, CancellationToken cancellationToken)
     {
         var service = await _catalogueStore.FindServiceByIdAsync(serviceId, cancellationToken)
             ?? throw new ResourceNotFoundException("The selected service was not found.");
 
-        if (!service.IsActive || !service.Category.IsActive)
-        {
-            throw new RequestValidationException("The selected service is not available.");
-        }
-
+        ServiceRequestGuard.EnsureServiceIsAvailable(service);
         return service;
     }
 
@@ -213,18 +198,7 @@ public sealed class ServiceRequestService : IServiceRequestService
 
     private static void EnsureRequestIsOpen(ServiceRequest serviceRequest)
     {
-        if (serviceRequest.Status != ServiceRequestStatus.Open)
-        {
-            throw new RequestValidationException("Only an open request can be changed.");
-        }
-    }
-
-    private static void EnsureCustomerIsIdentified(string customerUserId)
-    {
-        if (string.IsNullOrWhiteSpace(customerUserId))
-        {
-            throw new ForbiddenAccessException("The current customer could not be identified.");
-        }
+        ServiceRequestGuard.EnsureRequestIsOpen(serviceRequest, "Only an open request can be changed.");
     }
 
     private static TimeZoneInfo FindBusinessTimeZone()

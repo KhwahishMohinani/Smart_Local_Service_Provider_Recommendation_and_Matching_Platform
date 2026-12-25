@@ -1,61 +1,37 @@
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import {
-  getOwnServiceRequest,
-  getServiceRequestRecommendations,
-  type RecommendedProvider,
-  type ServiceRequest,
-} from '../api/serviceRequestApi'
+import { getOwnServiceRequest, getServiceRequestRecommendations } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
 import { formatPreferredSlot } from '../customers/formatServiceRequest'
 import { formatInr } from '../shared/formatInr'
+import { useAsyncData } from '../shared/useAsyncData'
 
 export function CustomerRecommendationsPage() {
   const { token } = useAuth()
   const { requestId } = useParams()
-  const [request, setRequest] = useState<ServiceRequest | null>(null)
-  const [providers, setProviders] = useState<RecommendedProvider[]>([])
-  const [error, setError] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
 
-  useEffect(() => {
-    const id = Number(requestId)
-    if (!token || !Number.isInteger(id) || id <= 0) {
-      return
+  const loadRecommendations = useMemo(() => {
+    if (!token) {
+      return null
     }
 
-    let isMounted = true
-
-    async function loadRecommendations() {
-      if (!token) {
-        return
+    return async () => {
+      const id = Number(requestId)
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new Error('The service request was not found.')
       }
 
-      try {
-        const [loadedRequest, loadedProviders] = await Promise.all([
-          getOwnServiceRequest(token, id),
-          getServiceRequestRecommendations(token, id),
-        ])
-        if (isMounted) {
-          setRequest(loadedRequest)
-          setProviders(loadedProviders)
-        }
-      } catch (loadError) {
-        if (isMounted) {
-          setError(loadError instanceof Error ? loadError.message : 'Unable to load recommendations.')
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadRecommendations()
-    return () => {
-      isMounted = false
+      const [request, providers] = await Promise.all([
+        getOwnServiceRequest(token, id),
+        getServiceRequestRecommendations(token, id),
+      ])
+      return { request, providers }
     }
   }, [token, requestId])
+
+  const { data, error, isLoading } = useAsyncData(loadRecommendations, 'Unable to load recommendations.')
+  const request = data?.request ?? null
+  const providers = data?.providers ?? []
 
   if (!token) {
     return null

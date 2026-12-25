@@ -5,20 +5,11 @@ namespace SmartService.Tests.Recommendations;
 public sealed class RecommendationScoreCalculatorTests
 {
     [Fact]
-    public void WeightsWithoutRepeatHires_SumToOne()
+    public void DefaultWeights_SumToOne()
     {
-        var weights = RecommendationWeights.WithoutRepeatHires;
+        var weights = RecommendationWeights.Default;
 
-        Assert.Equal(1.0, weights.Distance + weights.Rating + weights.Experience + weights.RepeatHire, 6);
-        Assert.Equal(0, weights.RepeatHire);
-    }
-
-    [Fact]
-    public void WeightsWithRepeatHires_SumToOne()
-    {
-        var weights = RecommendationWeights.WithRepeatHires;
-
-        Assert.Equal(1.0, weights.Distance + weights.Rating + weights.Experience + weights.RepeatHire, 6);
+        Assert.Equal(1.0, weights.Distance + weights.Rating + weights.Experience, 6);
     }
 
     [Theory]
@@ -60,38 +51,16 @@ public sealed class RecommendationScoreCalculatorTests
         Assert.Equal(expected, RecommendationScoreCalculator.ExperienceScore(years), 6);
     }
 
-    [Theory]
-    [InlineData(0, 0.0)]
-    [InlineData(1, 1.0 / 3)]
-    [InlineData(3, 1.0)]
-    [InlineData(10, 1.0)]
-    public void RepeatHireScore_IsCappedAtThreeHires(int hires, double expected)
-    {
-        Assert.Equal(expected, RecommendationScoreCalculator.RepeatHireScore(hires), 6);
-    }
-
     [Fact]
     public void Score_RanksNearbyExperiencedProviderAboveDistantNewcomer()
     {
-        var weights = RecommendationWeights.WithoutRepeatHires;
-        var nearby = new RecommendationSignals(1, 15, 4.5m, 8, 0);
-        var distant = new RecommendationSignals(14, 15, 0m, 1, 0);
+        var weights = RecommendationWeights.Default;
+        var nearby = new RecommendationSignals(1, 15, 4.5m, 8);
+        var distant = new RecommendationSignals(14, 15, 0m, 1);
 
         Assert.True(
             RecommendationScoreCalculator.Score(nearby, weights)
             > RecommendationScoreCalculator.Score(distant, weights));
-    }
-
-    [Fact]
-    public void Score_ReordersProviders_WhenRepeatHiresAreWeighted()
-    {
-        var weights = RecommendationWeights.WithRepeatHires;
-        var slightlyCloser = new RecommendationSignals(4, 15, 4m, 5, 0);
-        var previouslyHired = new RecommendationSignals(5, 15, 4m, 5, 3);
-
-        Assert.True(
-            RecommendationScoreCalculator.Score(previouslyHired, weights)
-            > RecommendationScoreCalculator.Score(slightlyCloser, weights));
     }
 
     [Fact]
