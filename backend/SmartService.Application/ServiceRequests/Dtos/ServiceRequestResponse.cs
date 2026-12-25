@@ -1,0 +1,15 @@
+namespace SmartService.Application.ServiceRequests.Dtos;
+
+public sealed record ServiceRequestResponse(
+    int Id,
+    int ServiceId,
+    string ServiceName,
+    int CategoryId,
+    string CategoryName,
+    decimal CustomerPrice,
+    string Description,
+    string Address,
+    DateOnly PreferredDate,
+    TimeOnly PreferredTime,
+    string Status,
+    DateTime CreatedAtUtc);

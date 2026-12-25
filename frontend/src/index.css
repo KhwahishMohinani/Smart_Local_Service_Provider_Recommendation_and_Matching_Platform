@@ -762,6 +762,14 @@ h1 {
   background: #efe4d4;
 }
 
+.status-pill-open {
+  background: #dcead8;
+}
+
+.status-pill-cancelled {
+  background: #f0d4d0;
+}
+
 .row-actions {
   position: relative;
   display: inline-flex;
