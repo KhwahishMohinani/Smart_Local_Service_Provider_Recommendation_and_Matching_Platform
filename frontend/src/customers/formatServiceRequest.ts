@@ -1,3 +1,5 @@
+export { formatInr } from '../shared/formatInr'
+
 export function formatPreferredSlot(preferredDate: string, preferredTime: string): string {
   const date = new Date(`${preferredDate}T${normalizeTime(preferredTime)}`)
   if (Number.isNaN(date.getTime())) {
@@ -15,10 +17,6 @@ export function formatPreferredSlot(preferredDate: string, preferredTime: string
 
 export function toTimeInputValue(preferredTime: string): string {
   return normalizeTime(preferredTime).slice(0, 5)
-}
-
-export function formatInr(amount: number): string {
-  return amount.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 }
 
 export function isOpenRequest(status: string): boolean {
