@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartService.API.Extensions;
+using SmartService.Application.Recommendations;
+using SmartService.Application.Recommendations.Dtos;
 using SmartService.Application.ServiceRequests;
 using SmartService.Application.ServiceRequests.Dtos;
 using SmartService.Domain.Identity;
@@ -13,10 +15,14 @@ namespace SmartService.API.Controllers;
 public sealed class ServiceRequestsController : ControllerBase
 {
     private readonly IServiceRequestService _serviceRequestService;
+    private readonly IRecommendationService _recommendationService;
 
-    public ServiceRequestsController(IServiceRequestService serviceRequestService)
+    public ServiceRequestsController(
+        IServiceRequestService serviceRequestService,
+        IRecommendationService recommendationService)
     {
         _serviceRequestService = serviceRequestService;
+        _recommendationService = recommendationService;
     }
 
     [HttpGet]
@@ -37,6 +43,18 @@ public sealed class ServiceRequestsController : ControllerBase
             requestId,
             cancellationToken);
         return Ok(request);
+    }
+
+    [HttpGet("{requestId:int}/recommendations")]
+    public async Task<ActionResult<IReadOnlyList<RecommendedProviderResponse>>> GetRecommendations(
+        int requestId,
+        CancellationToken cancellationToken)
+    {
+        var recommendations = await _recommendationService.GetRecommendationsAsync(
+            User.GetUserId(),
+            requestId,
+            cancellationToken);
+        return Ok(recommendations);
     }
 
     [HttpPost]

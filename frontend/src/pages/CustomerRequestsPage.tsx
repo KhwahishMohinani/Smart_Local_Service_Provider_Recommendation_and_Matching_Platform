@@ -115,6 +115,11 @@ export function CustomerRequestsPage() {
             isOpenRequest(request.status)
               ? [
                   {
+                    id: 'recommendations',
+                    label: 'View recommendations',
+                    onSelect: () => navigate(`/requests/${request.id}/recommendations`),
+                  },
+                  {
                     id: 'edit',
                     label: 'Edit',
                     onSelect: () => navigate(`/requests/${request.id}/edit`),

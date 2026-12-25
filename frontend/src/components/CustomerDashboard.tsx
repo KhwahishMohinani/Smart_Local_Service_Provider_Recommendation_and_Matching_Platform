@@ -58,6 +58,8 @@ export function CustomerDashboard() {
                 </div>
                 <StatusPill status={request.status} />
               </div>
+              <Link to={`/requests/${request.id}/recommendations`}>View recommendations</Link>
+              {' · '}
               <Link to={`/requests/${request.id}/edit`}>Edit request</Link>
             </li>
           ))}
