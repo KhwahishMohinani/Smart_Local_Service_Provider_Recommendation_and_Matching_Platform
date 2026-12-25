@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using SmartService.Domain.Identity;
 using SmartService.Infrastructure.Identity;
 
 namespace SmartService.Infrastructure.Persistence;
@@ -18,7 +19,7 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<ApplicationUser>(entity =>
         {
             entity.Property(user => user.FullName)
-                .HasMaxLength(150)
+                .HasMaxLength(UserConstraints.FullNameMaxLength)
                 .IsRequired();
 
             entity.Property(user => user.IsActive)

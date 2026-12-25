@@ -11,13 +11,16 @@ public sealed class SmartServiceApiFactory : WebApplicationFactory<Program>, IAs
     private const string ConnectionString =
         "Server=(localdb)\\MSSQLLocalDB;Database=SmartServiceAuthTests;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=true";
 
+    public const string TestSigningKey = "test-only-signing-key-that-is-long-enough-for-hmac-sha256";
+
     public async Task InitializeAsync()
     {
         using var scope = Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await dbContext.Database.EnsureDeletedAsync();
         await dbContext.Database.MigrateAsync();
-        await IdentitySeeder.SeedAsync(scope.ServiceProvider);
+        await IdentitySeeder.SeedRolesAsync(scope.ServiceProvider);
+        await IdentitySeeder.SeedDemoUsersAsync(scope.ServiceProvider);
     }
 
     public new async Task DisposeAsync()
@@ -32,5 +35,6 @@ public sealed class SmartServiceApiFactory : WebApplicationFactory<Program>, IAs
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:DefaultConnection", ConnectionString);
+        builder.UseSetting("Jwt:SigningKey", TestSigningKey);
     }
 }
