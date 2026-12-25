@@ -6,7 +6,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using SmartService.Application.Auth;
+using SmartService.Application.Availability;
+using SmartService.Application.Bookings;
 using SmartService.Application.Catalogue;
+using SmartService.Application.Matching;
 using SmartService.Application.Providers;
 using SmartService.Application.Recommendations;
 using SmartService.Application.ServiceRequests;
@@ -47,6 +50,9 @@ public static class DependencyInjection
         services.AddScoped<IProviderProfileStore, ProviderProfileStore>();
         services.AddScoped<IServiceRequestStore, ServiceRequestStore>();
         services.AddScoped<IRecommendationStore, RecommendationStore>();
+        services.AddScoped<IAvailabilityStore, AvailabilityStore>();
+        services.AddScoped<IMatchingStore, MatchingStore>();
+        services.AddScoped<IBookingStore, BookingStore>();
         services.AddScoped<IIdentityDocumentStore, IdentityDocumentStore>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddHttpClient<IGeocodingService, NominatimGeocodingService>(client =>

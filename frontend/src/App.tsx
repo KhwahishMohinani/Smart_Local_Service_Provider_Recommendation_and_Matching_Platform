@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
 import { AdminRoute } from './auth/AdminRoute'
 import { CustomerRoute } from './auth/CustomerRoute'
@@ -11,11 +11,15 @@ import { AdminCataloguePage } from './pages/AdminCataloguePage'
 import { AdminCatalogueServiceFormPage } from './pages/AdminCatalogueServiceFormPage'
 import { AdminProviderDetailPage } from './pages/AdminProviderDetailPage'
 import { AdminProvidersPage } from './pages/AdminProvidersPage'
-import { CustomerRecommendationsPage } from './pages/CustomerRecommendationsPage'
+import { CustomerBookingsPage } from './pages/CustomerBookingsPage'
 import { CustomerRequestFormPage } from './pages/CustomerRequestFormPage'
+import { CustomerRequestStatusPage } from './pages/CustomerRequestStatusPage'
 import { CustomerRequestsPage } from './pages/CustomerRequestsPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
+import { ProviderAvailabilityPage } from './pages/ProviderAvailabilityPage'
+import { ProviderBookingsPage } from './pages/ProviderBookingsPage'
+import { ProviderOffersPage } from './pages/ProviderOffersPage'
 import { ProviderProfilePage } from './pages/ProviderProfilePage'
 import { ProviderServicesPage } from './pages/ProviderServicesPage'
 import { RegisterPage } from './pages/RegisterPage'
@@ -46,12 +50,17 @@ export default function App() {
                   <Route path=":section" element={<ProviderProfilePage />} />
                 </Route>
                 <Route path="/services" element={<ProviderServicesPage />} />
+                <Route path="/offers" element={<ProviderOffersPage />} />
+                <Route path="/jobs" element={<ProviderBookingsPage />} />
+                <Route path="/availability" element={<ProviderAvailabilityPage />} />
               </Route>
               <Route element={<CustomerRoute />}>
                 <Route path="/requests" element={<CustomerRequestsPage />} />
                 <Route path="/requests/new" element={<CustomerRequestFormPage />} />
+                <Route path="/requests/:requestId" element={<CustomerRequestStatusPage />} />
                 <Route path="/requests/:requestId/edit" element={<CustomerRequestFormPage />} />
-                <Route path="/requests/:requestId/recommendations" element={<CustomerRecommendationsPage />} />
+                <Route path="/requests/:requestId/recommendations" element={<RecommendationsRedirect />} />
+                <Route path="/bookings" element={<CustomerBookingsPage />} />
               </Route>
             </Route>
           </Route>
@@ -60,4 +69,9 @@ export default function App() {
       </BrowserRouter>
     </AuthProvider>
   )
+}
+
+function RecommendationsRedirect() {
+  const { requestId } = useParams()
+  return <Navigate to={`/requests/${requestId}`} replace />
 }

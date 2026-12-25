@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getOwnServiceRequests, type ServiceRequest } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
-import { formatInr, formatPreferredSlot, isOpenRequest } from '../customers/formatServiceRequest'
+import {
+  formatInr,
+  formatPreferredSlot,
+  isActiveRequest,
+  isChangeableRequest,
+} from '../customers/formatServiceRequest'
 import { StatusPill } from './StatusPill'
 
 export function CustomerDashboard() {
@@ -49,14 +54,14 @@ export function CustomerDashboard() {
     return null
   }
 
-  const openRequests = requests.filter((request) => isOpenRequest(request.status))
+  const activeRequests = requests.filter((request) => isActiveRequest(request.status))
 
   return (
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
           <h1>Welcome, {user.fullName}</h1>
-          <p>Request a service, then come back here to review or update an open request.</p>
+          <p>Request a service and we will match you with a verified provider nearby.</p>
         </div>
         <Link className="primary-link" to="/requests/new">
           Request a service
@@ -67,7 +72,7 @@ export function CustomerDashboard() {
         <div className="section-heading">
           <div>
             <p className="role-pill">Customer</p>
-            <h2>Your open requests</h2>
+            <h2>Your active requests</h2>
           </div>
           <Link className="secondary-link" to="/requests">
             View all requests
@@ -75,11 +80,11 @@ export function CustomerDashboard() {
         </div>
 
         {isLoading ? <p>Loading requests...</p> : null}
-        {!isLoading && openRequests.length === 0 ? (
-          <p className="field-hint">You have no open requests yet.</p>
+        {!isLoading && activeRequests.length === 0 ? (
+          <p className="field-hint">You have no active requests yet.</p>
         ) : null}
         <ul className="item-list">
-          {openRequests.map((request) => (
+          {activeRequests.map((request) => (
             <li key={request.id}>
               <div className="section-heading">
                 <div>
@@ -94,12 +99,17 @@ export function CustomerDashboard() {
                     Published price ₹{formatInr(request.customerPrice)}
                     {request.budget !== null ? ` · Budget ₹${formatInr(request.budget)}` : ''}
                   </p>
+                  {request.matchedProvider ? <p>Matched with {request.matchedProvider.businessName}</p> : null}
                 </div>
                 <StatusPill status={request.status} />
               </div>
-              <Link to={`/requests/${request.id}/recommendations`}>View recommendations</Link>
-              {' · '}
-              <Link to={`/requests/${request.id}/edit`}>Edit request</Link>
+              <Link to={`/requests/${request.id}`}>View status</Link>
+              {isChangeableRequest(request.status) ? (
+                <>
+                  {' · '}
+                  <Link to={`/requests/${request.id}/edit`}>Edit request</Link>
+                </>
+              ) : null}
             </li>
           ))}
         </ul>

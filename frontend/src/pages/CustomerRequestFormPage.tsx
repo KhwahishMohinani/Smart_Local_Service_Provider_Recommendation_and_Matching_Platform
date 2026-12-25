@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { getCatalogueCategories, getCatalogueServices, type CatalogueService, type ServiceCategory } from '../api/catalogueApi'
 import {
   createServiceRequest,
@@ -9,7 +9,15 @@ import {
 } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
 import { RequiredLabel } from '../components/RequiredLabel'
-import { formatInr, isOpenRequest, toTimeInputValue } from '../customers/formatServiceRequest'
+import { formatInr, isChangeableRequest, toTimeInputValue } from '../customers/formatServiceRequest'
+
+const MAX_BOOKING_DAYS_AHEAD = 4
+
+const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`)
+
+function toHourOption(time: string): string {
+  return HOUR_OPTIONS.includes(time) ? time : ''
+}
 
 interface RequestFormState {
   categoryId: string
@@ -35,8 +43,11 @@ export function CustomerRequestFormPage() {
   const { token } = useAuth()
   const navigate = useNavigate()
   const { requestId } = useParams()
+  const [searchParams] = useSearchParams()
   const isEdit = requestId !== undefined
   const parsedRequestId = Number(requestId)
+  const copyFromId = Number(searchParams.get('copyFrom'))
+  const isCopy = !isEdit && Number.isInteger(copyFromId) && copyFromId > 0
   const [categories, setCategories] = useState<ServiceCategory[]>([])
   const [catalogueServices, setCatalogueServices] = useState<CatalogueService[]>([])
   const [requestForm, setRequestForm] = useState<RequestFormState>(emptyRequestForm)
@@ -73,10 +84,11 @@ export function CustomerRequestFormPage() {
       }
 
       try {
-        const [loadedCategories, loadedServices, existingRequest] = await Promise.all([
+        const [loadedCategories, loadedServices, existingRequest, sourceRequest] = await Promise.all([
           getCatalogueCategories(token),
           getCatalogueServices(token),
           isEdit ? getOwnServiceRequest(token, parsedRequestId) : Promise.resolve(null),
+          isCopy ? getOwnServiceRequest(token, copyFromId).catch(() => null) : Promise.resolve(null),
         ])
 
         if (!isMounted) {
@@ -87,9 +99,9 @@ export function CustomerRequestFormPage() {
         setCatalogueServices(loadedServices)
 
         if (existingRequest) {
-          if (!isOpenRequest(existingRequest.status)) {
+          if (!isChangeableRequest(existingRequest.status)) {
             setIsUnavailable(true)
-            setError('Only an open request can be edited.')
+            setError('This request can no longer be edited.')
             return
           }
 
@@ -99,8 +111,21 @@ export function CustomerRequestFormPage() {
             description: existingRequest.description,
             address: existingRequest.address,
             preferredDate: existingRequest.preferredDate,
-            preferredTime: toTimeInputValue(existingRequest.preferredTime),
+            preferredTime: toHourOption(toTimeInputValue(existingRequest.preferredTime)),
             budget: existingRequest.budget === null ? '' : String(existingRequest.budget),
+          })
+          return
+        }
+
+        if (sourceRequest) {
+          setRequestForm({
+            categoryId: String(sourceRequest.categoryId),
+            serviceId: String(sourceRequest.serviceId),
+            description: sourceRequest.description,
+            address: sourceRequest.address,
+            preferredDate: tomorrowDateValue(),
+            preferredTime: '',
+            budget: sourceRequest.budget === null ? '' : String(sourceRequest.budget),
           })
           return
         }
@@ -131,7 +156,7 @@ export function CustomerRequestFormPage() {
     return () => {
       isMounted = false
     }
-  }, [isEdit, parsedRequestId, token])
+  }, [copyFromId, isCopy, isEdit, parsedRequestId, token])
 
   if (!token) {
     return null
@@ -157,10 +182,10 @@ export function CustomerRequestFormPage() {
       const request = toSaveRequest(requestForm)
       if (isEdit) {
         await updateServiceRequest(token, parsedRequestId, request)
-        navigate('/requests', { state: { statusMessage: 'Request updated.' } })
+        navigate(`/requests/${parsedRequestId}`, { state: { statusMessage: 'Request updated.', wasRematched: true } })
       } else {
-        await createServiceRequest(token, request)
-        navigate('/requests', { state: { statusMessage: 'Request submitted.' } })
+        const created = await createServiceRequest(token, request)
+        navigate(`/requests/${created.id}`, { state: { statusMessage: 'Request submitted.' } })
       }
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'The request could not be completed.')
@@ -279,6 +304,7 @@ export function CustomerRequestFormPage() {
                 <input
                   type="date"
                   min={todayDateValue()}
+                  max={lastBookableDateValue()}
                   value={requestForm.preferredDate}
                   onChange={(event) =>
                     setRequestForm((current) => ({ ...current, preferredDate: event.target.value }))
@@ -288,16 +314,26 @@ export function CustomerRequestFormPage() {
               </label>
               <label>
                 <RequiredLabel>Preferred time</RequiredLabel>
-                <input
-                  type="time"
+                <select
                   value={requestForm.preferredTime}
                   onChange={(event) =>
                     setRequestForm((current) => ({ ...current, preferredTime: event.target.value }))
                   }
                   required
-                />
+                >
+                  <option value="">Choose a time</option>
+                  {HOUR_OPTIONS.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
               </label>
             </div>
+            <span className="field-hint">
+              Each booking is a one-hour slot. You can book up to {MAX_BOOKING_DAYS_AHEAD} days ahead; choose a slot at
+              least 2 hours 15 minutes from now so a provider has time to confirm.
+            </span>
 
             <label>
               Budget (INR, optional)
@@ -346,6 +382,12 @@ function toSaveRequest(form: RequestFormState): SaveServiceRequest {
 
 function todayDateValue(): string {
   return toDateInputValue(new Date())
+}
+
+function lastBookableDateValue(): string {
+  const lastDay = new Date()
+  lastDay.setDate(lastDay.getDate() + MAX_BOOKING_DAYS_AHEAD)
+  return toDateInputValue(lastDay)
 }
 
 function tomorrowDateValue(): string {

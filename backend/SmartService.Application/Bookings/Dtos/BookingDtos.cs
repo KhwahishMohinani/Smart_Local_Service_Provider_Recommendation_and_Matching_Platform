@@ -1,0 +1,29 @@
+namespace SmartService.Application.Bookings.Dtos;
+
+public sealed record BookingStatusChangeResponse(
+    string? FromStatus,
+    string ToStatus,
+    string ChangedBy,
+    DateTime ChangedAtUtc);
+
+public sealed record BookingResponse(
+    int Id,
+    int ServiceRequestId,
+    string ServiceName,
+    string CategoryName,
+    string Description,
+    string Address,
+    DateTime SlotStart,
+    DateTime SlotEnd,
+    decimal Price,
+    string Status,
+    int ProviderProfileId,
+    string ProviderBusinessName,
+    string CustomerName,
+    int MatchScore,
+    IReadOnlyList<string> MatchReasons,
+    DateTime CreatedAtUtc,
+    DateTime UpdatedAtUtc,
+    IReadOnlyList<BookingStatusChangeResponse> History);
+
+public sealed record UpdateBookingStatusRequest(string Status);

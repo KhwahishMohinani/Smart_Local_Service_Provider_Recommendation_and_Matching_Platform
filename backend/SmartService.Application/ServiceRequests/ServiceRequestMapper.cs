@@ -1,5 +1,7 @@
+using SmartService.Application.Bookings;
 using SmartService.Application.ServiceRequests.Dtos;
 using SmartService.Domain.Entities;
+using SmartService.Domain.Enums;
 
 namespace SmartService.Application.ServiceRequests;
 
@@ -20,6 +22,31 @@ internal static class ServiceRequestMapper
             serviceRequest.PreferredTime,
             serviceRequest.Budget,
             serviceRequest.Status.ToString(),
-            serviceRequest.CreatedAtUtc);
+            serviceRequest.CreatedAtUtc,
+            ToMatchedProvider(serviceRequest));
+    }
+
+    private static MatchedProviderResponse? ToMatchedProvider(ServiceRequest serviceRequest)
+    {
+        if (serviceRequest.Status != ServiceRequestStatus.Booked)
+        {
+            return null;
+        }
+
+        var booking = serviceRequest.Bookings
+            .Where(candidate => candidate.Status != BookingStatus.Cancelled)
+            .OrderByDescending(candidate => candidate.CreatedAtUtc)
+            .FirstOrDefault();
+        if (booking is null)
+        {
+            return null;
+        }
+
+        return new MatchedProviderResponse(
+            booking.Id,
+            booking.ProviderProfile.BusinessName,
+            booking.Status.ToString(),
+            booking.MatchScore,
+            BookingMapper.SplitReasons(booking.MatchReasons));
     }
 }

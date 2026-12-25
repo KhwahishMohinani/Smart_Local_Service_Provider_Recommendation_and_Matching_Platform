@@ -89,11 +89,24 @@ export function ProviderDashboard() {
           </section>
 
           <section className="workspace-card">
+            <h2>Requests and jobs</h2>
+            <p>Respond to incoming requests before their timer runs out, then manage accepted work from My jobs.</p>
+            <div className="action-row">
+              <Link className="primary-link" to="/offers">
+                Incoming requests
+              </Link>
+              <Link className="secondary-link" to="/availability">
+                Set availability
+              </Link>
+            </div>
+          </section>
+
+          <section className="workspace-card">
             <h2>What happens next?</h2>
             <ol className="next-steps">
               <li>Complete business details, location, identity proof, and services.</li>
               <li>Accept the published rate card, then submit for verification.</li>
-              <li>Once approved, your profile is ready for later matching and bookings.</li>
+              <li>Set your working hours. Once approved, matching requests are offered to you automatically.</li>
             </ol>
           </section>
         </aside>

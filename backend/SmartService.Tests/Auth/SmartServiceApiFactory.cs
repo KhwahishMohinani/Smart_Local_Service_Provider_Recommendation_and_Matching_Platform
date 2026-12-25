@@ -2,8 +2,10 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SmartService.Application.Common.Time;
 using SmartService.Application.Providers;
 using SmartService.Infrastructure.Persistence;
+using SmartService.Tests.Common;
 using SmartService.Tests.Providers;
 
 namespace SmartService.Tests.Auth;
@@ -12,6 +14,14 @@ public sealed class SmartServiceApiFactory : WebApplicationFactory<Program>, IAs
 {
     private const string ConnectionString =
         "Server=(localdb)\\MSSQLLocalDB;Database=SmartServiceAuthTests;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=true";
+
+    /// <summary>
+    /// Drives matching deadlines and request validation only. JWT lifetimes keep using real time.
+    /// </summary>
+    public ManualTimeProvider Clock { get; } = new();
+
+    public static TimeZoneInfo PlatformTimeZone { get; } =
+        TimeZoneInfo.FindSystemTimeZoneById(PlatformClock.DefaultTimeZoneId);
 
     public async Task InitializeAsync()
     {
@@ -38,14 +48,20 @@ public sealed class SmartServiceApiFactory : WebApplicationFactory<Program>, IAs
         builder.UseSetting("ConnectionStrings:DefaultConnection", ConnectionString);
         builder.ConfigureServices(services =>
         {
-            var geocodingDescriptor = services.SingleOrDefault(
-                descriptor => descriptor.ServiceType == typeof(IGeocodingService));
-            if (geocodingDescriptor is not null)
-            {
-                services.Remove(geocodingDescriptor);
-            }
-
-            services.AddSingleton<IGeocodingService, FakeGeocodingService>();
+            ReplaceSingleton<IGeocodingService>(services, new FakeGeocodingService());
+            ReplaceSingleton<IPlatformClock>(services, new PlatformClock(Clock, PlatformTimeZone));
         });
+    }
+
+    private static void ReplaceSingleton<TService>(IServiceCollection services, TService implementation)
+        where TService : class
+    {
+        var existing = services.Where(descriptor => descriptor.ServiceType == typeof(TService)).ToArray();
+        foreach (var descriptor in existing)
+        {
+            services.Remove(descriptor);
+        }
+
+        services.AddSingleton(implementation);
     }
 }

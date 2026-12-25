@@ -1,6 +1,4 @@
-using SmartService.Application.Common.Exceptions;
 using SmartService.Application.Recommendations;
-using SmartService.Application.ServiceRequests;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
 
@@ -16,72 +14,71 @@ public sealed class RecommendationServiceTests
     private const decimal CustomerLatitude = 26.2389m;
     private const decimal CustomerLongitude = 73.0243m;
 
-    private readonly FakeServiceRequestStore _requestStore = new();
     private readonly FakeRecommendationStore _recommendationStore = new();
     private readonly RecommendationService _service;
+    private readonly ServiceRequest _request = CreateRequest(1);
 
     public RecommendationServiceTests()
     {
-        _service = new RecommendationService(_requestStore, _recommendationStore);
-        _requestStore.Add(CreateRequest(1));
+        _service = new RecommendationService(_recommendationStore);
     }
 
     [Fact]
-    public async Task GetRecommendationsAsync_ExcludesProvidersOutsideTheirServiceRadius()
+    public async Task RankAsync_ExcludesProvidersOutsideTheirServiceRadius()
     {
         _recommendationStore.Add(CreateProvider(1, "Nearby Fix", latitude: 26.2489m, radiusKm: 15));
         _recommendationStore.Add(CreateProvider(2, "Too Far Fix", latitude: 26.9124m, longitude: 75.7873m, radiusKm: 15));
 
-        var result = await _service.GetRecommendationsAsync(CustomerId, 1, CancellationToken.None);
+        var result = await _service.RankAsync(_request, CancellationToken.None);
 
         var recommended = Assert.Single(result);
         Assert.Equal("Nearby Fix", recommended.BusinessName);
     }
 
     [Fact]
-    public async Task GetRecommendationsAsync_ExcludesProviders_WhoDoNotOfferTheServiceActively()
+    public async Task RankAsync_ExcludesProviders_WhoDoNotOfferTheServiceActively()
     {
         _recommendationStore.Add(CreateProvider(1, "Offers It"));
         _recommendationStore.Add(CreateProvider(2, "Offers Something Else", offeredServiceId: 99));
         _recommendationStore.Add(CreateProvider(3, "Paused Service", offeredServiceIsActive: false));
 
-        var result = await _service.GetRecommendationsAsync(CustomerId, 1, CancellationToken.None);
+        var result = await _service.RankAsync(_request, CancellationToken.None);
 
         var recommended = Assert.Single(result);
         Assert.Equal("Offers It", recommended.BusinessName);
     }
 
     [Fact]
-    public async Task GetRecommendationsAsync_RanksCloserProviderFirst_WhenOtherSignalsMatch()
+    public async Task RankAsync_RanksCloserProviderFirst_WhenOtherSignalsMatch()
     {
         _recommendationStore.Add(CreateProvider(1, "Farther", latitude: 26.2989m, radiusKm: 15));
         _recommendationStore.Add(CreateProvider(2, "Closer", latitude: 26.2409m, radiusKm: 15));
 
-        var result = await _service.GetRecommendationsAsync(CustomerId, 1, CancellationToken.None);
+        var result = await _service.RankAsync(_request, CancellationToken.None);
 
         Assert.Equal(["Closer", "Farther"], result.Select(provider => provider.BusinessName).ToArray());
         Assert.True(result[0].MatchScore > result[1].MatchScore);
     }
 
     [Fact]
-    public async Task GetRecommendationsAsync_UsesRatingAndExperience_ToBreakEqualDistance()
+    public async Task RankAsync_UsesRatingAndExperience_ToBreakEqualDistance()
     {
         _recommendationStore.Add(CreateProvider(1, "Average", rating: 3m, experienceYears: 2));
         _recommendationStore.Add(CreateProvider(2, "Top Rated", rating: 4.8m, experienceYears: 9));
 
-        var result = await _service.GetRecommendationsAsync(CustomerId, 1, CancellationToken.None);
+        var result = await _service.RankAsync(_request, CancellationToken.None);
 
         Assert.Equal("Top Rated", result[0].BusinessName);
         Assert.Equal(9, result[0].ExperienceYears);
     }
 
     [Fact]
-    public async Task GetRecommendationsAsync_DoesNotBuryUnratedProviders()
+    public async Task RankAsync_DoesNotBuryUnratedProviders()
     {
         _recommendationStore.Add(CreateProvider(1, "Unrated", rating: 0m, experienceYears: 5));
         _recommendationStore.Add(CreateProvider(2, "Poorly Rated", rating: 1.5m, experienceYears: 5));
 
-        var result = await _service.GetRecommendationsAsync(CustomerId, 1, CancellationToken.None);
+        var result = await _service.RankAsync(_request, CancellationToken.None);
 
         Assert.Equal("Unrated", result[0].BusinessName);
         Assert.False(result[0].HasRating);
@@ -89,11 +86,11 @@ public sealed class RecommendationServiceTests
     }
 
     [Fact]
-    public async Task GetRecommendationsAsync_ReturnsPublishedPriceAndReasons()
+    public async Task RankAsync_ReturnsPublishedPriceAndReasons()
     {
         _recommendationStore.Add(CreateProvider(1, "Reasoned", rating: 4.5m, experienceYears: 6, price: 899m));
 
-        var result = await _service.GetRecommendationsAsync(CustomerId, 1, CancellationToken.None);
+        var result = await _service.RankAsync(_request, CancellationToken.None);
 
         var recommended = Assert.Single(result);
         Assert.Equal(899m, recommended.Price);
@@ -103,39 +100,14 @@ public sealed class RecommendationServiceTests
     }
 
     [Fact]
-    public async Task GetRecommendationsAsync_ReturnsEmpty_WhenNoProviderQualifies()
+    public async Task RankAsync_ReturnsEmpty_WhenNoProviderQualifies()
     {
-        var result = await _service.GetRecommendationsAsync(CustomerId, 1, CancellationToken.None);
+        var result = await _service.RankAsync(_request, CancellationToken.None);
 
         Assert.Empty(result);
     }
 
-    [Fact]
-    public async Task GetRecommendationsAsync_Throws_WhenRequestBelongsToAnotherCustomer()
-    {
-        await Assert.ThrowsAsync<ResourceNotFoundException>(() =>
-            _service.GetRecommendationsAsync("someone-else", 1, CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task GetRecommendationsAsync_Throws_WhenRequestIsNotOpen()
-    {
-        _requestStore.Add(CreateRequest(2, ServiceRequestStatus.Cancelled));
-
-        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
-            _service.GetRecommendationsAsync(CustomerId, 2, CancellationToken.None));
-
-        Assert.Equal("Recommendations are only available for open requests.", exception.Message);
-    }
-
-    [Fact]
-    public async Task GetRecommendationsAsync_Throws_WhenCustomerIsNotIdentified()
-    {
-        await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
-            _service.GetRecommendationsAsync(string.Empty, 1, CancellationToken.None));
-    }
-
-    private static ServiceRequest CreateRequest(int id, ServiceRequestStatus status = ServiceRequestStatus.Open)
+    private static ServiceRequest CreateRequest(int id)
     {
         return new ServiceRequest
         {
@@ -151,7 +123,7 @@ public sealed class RecommendationServiceTests
             },
             Latitude = CustomerLatitude,
             Longitude = CustomerLongitude,
-            Status = status
+            Status = ServiceRequestStatus.Matching
         };
     }
 
@@ -192,38 +164,6 @@ public sealed class RecommendationServiceTests
                 }
             ]
         };
-    }
-
-    private sealed class FakeServiceRequestStore : IServiceRequestStore
-    {
-        private readonly List<ServiceRequest> _requests = [];
-
-        public void Add(ServiceRequest request) => _requests.Add(request);
-
-        public Task<IReadOnlyList<ServiceRequest>> ListByCustomerAsync(
-            string customerUserId,
-            CancellationToken cancellationToken)
-        {
-            return Task.FromResult<IReadOnlyList<ServiceRequest>>(
-                _requests.Where(request => request.CustomerUserId == customerUserId).ToArray());
-        }
-
-        public Task<ServiceRequest?> FindByIdForCustomerAsync(
-            int requestId,
-            string customerUserId,
-            CancellationToken cancellationToken)
-        {
-            return Task.FromResult(_requests.FirstOrDefault(
-                request => request.Id == requestId && request.CustomerUserId == customerUserId));
-        }
-
-        public Task AddAsync(ServiceRequest serviceRequest, CancellationToken cancellationToken)
-        {
-            _requests.Add(serviceRequest);
-            return Task.CompletedTask;
-        }
-
-        public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class FakeRecommendationStore : IRecommendationStore

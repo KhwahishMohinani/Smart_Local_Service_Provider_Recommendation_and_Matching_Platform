@@ -24,7 +24,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
     }
 
     [Fact]
-    public async Task CreateOwnRequest_SavesOpenRequest_ForCustomer()
+    public async Task CreateOwnRequest_StartsMatching_ForCustomer()
     {
         var service = await GetCatalogueServiceAsync("AC Gas Refilling");
         var created = await CreateCustomerRequestAsync("customer@company.com", CreateValidRequest(service.Id));
@@ -32,10 +32,72 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal(service.Id, created.ServiceId);
         Assert.Equal("AC Gas Refilling", created.ServiceName);
         Assert.Equal("AC Repair", created.CategoryName);
-        Assert.Equal("Open", created.Status);
+        Assert.Equal("Matching", created.Status);
+        Assert.Null(created.MatchedProvider);
         Assert.Equal("AC is running but not cooling.", created.Description);
         Assert.Equal(1000m, created.Budget);
         Assert.Equal(899m, created.CustomerPrice);
+    }
+
+    [Fact]
+    public async Task CreateOwnRequest_MarksNoProviderFound_WhenNobodyOffersTheService()
+    {
+        var service = await GetCatalogueServiceAsync("Tap Leakage");
+        var created = await CreateCustomerRequestAsync("customer@company.com", CreateValidRequest(service.Id));
+
+        Assert.Equal("NoProviderFound", created.Status);
+    }
+
+    [Fact]
+    public async Task CreateOwnRequest_ReturnsBadRequest_WhenPreferredTimeIsNotOnTheHour()
+    {
+        var service = await GetCatalogueServiceAsync("AC Gas Refilling");
+        using var request = await CreateAuthorizedRequestAsync(
+            HttpMethod.Post,
+            "/api/service-requests",
+            "customer@company.com");
+        request.Content = JsonContent.Create(new SaveServiceRequestRequest(
+            service.Id,
+            "AC is running but not cooling.",
+            "Ratanada, Jodhpur",
+            DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
+            new TimeOnly(10, 30),
+            null));
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("on the hour", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task CreateOwnRequest_ReturnsBadRequest_WhenSlotIsInsideTheMinimumLeadTime()
+    {
+        var service = await GetCatalogueServiceAsync("AC Gas Refilling");
+        var platformNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, SmartServiceApiFactory.PlatformTimeZone);
+        var nextWholeHour = new DateTime(
+                platformNow.Year,
+                platformNow.Month,
+                platformNow.Day,
+                platformNow.Hour,
+                0,
+                0)
+            .AddHours(2);
+
+        using var request = await CreateAuthorizedRequestAsync(
+            HttpMethod.Post,
+            "/api/service-requests",
+            "customer@company.com");
+        request.Content = JsonContent.Create(new SaveServiceRequestRequest(
+            service.Id,
+            "AC is running but not cooling.",
+            "Ratanada, Jodhpur",
+            DateOnly.FromDateTime(nextWholeHour),
+            TimeOnly.FromDateTime(nextWholeHour),
+            null));
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("2 hours 15 minutes", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -86,7 +148,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
     }
 
     [Fact]
-    public async Task UpdateOwnRequest_ChangesOpenRequest()
+    public async Task UpdateOwnRequest_ChangesRequest_AndRestartsMatching()
     {
         var originalService = await GetCatalogueServiceAsync("AC Not Cooling");
         var updatedService = await GetCatalogueServiceAsync("AC Installation");
@@ -103,7 +165,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
             "Need a new split AC installed.",
             "Sardarpura, Jodhpur",
             DateOnly.FromDateTime(DateTime.Today.AddDays(2)),
-            new TimeOnly(11, 30),
+            new TimeOnly(11, 0),
             1600m));
         var updateResponse = await _client.SendAsync(updateRequest);
         var updated = await updateResponse.Content.ReadFromJsonAsync<ServiceRequestResponse>(JsonOptions);
@@ -114,7 +176,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal("Need a new split AC installed.", updated.Description);
         Assert.Equal("Sardarpura, Jodhpur", updated.Address);
         Assert.Equal(1600m, updated.Budget);
-        Assert.Equal("Open", updated.Status);
+        Assert.Equal("Matching", updated.Status);
     }
 
     [Fact]

@@ -109,10 +109,6 @@ a {
   background: rgba(196, 92, 38, 0.28);
 }
 
-.sidebar-link-disabled {
-  color: #c9b8a8;
-  cursor: default;
-}
 
 .sidebar-logout {
   margin-top: auto;
@@ -757,14 +753,23 @@ h1 {
   background: #f0d4d0;
 }
 
-.status-pill-draft {
+.status-pill-draft,
+.status-pill-expired {
   background: #efe4d4;
 }
 
-.status-pill-open {
+.status-pill-matching,
+.status-pill-inprogress {
+  background: #f3e0b8;
+}
+
+.status-pill-booked,
+.status-pill-accepted,
+.status-pill-completed {
   background: #dcead8;
 }
 
+.status-pill-noproviderfound,
 .status-pill-cancelled {
   background: #f0d4d0;
 }

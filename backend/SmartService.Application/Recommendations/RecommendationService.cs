@@ -1,51 +1,27 @@
-using SmartService.Application.Common.Exceptions;
 using SmartService.Application.Recommendations.Dtos;
-using SmartService.Application.ServiceRequests;
 using SmartService.Domain.Entities;
-using SmartService.Domain.Enums;
 
 namespace SmartService.Application.Recommendations;
 
 public sealed class RecommendationService : IRecommendationService
 {
-    private readonly IServiceRequestStore _serviceRequestStore;
     private readonly IRecommendationStore _recommendationStore;
 
-    public RecommendationService(
-        IServiceRequestStore serviceRequestStore,
-        IRecommendationStore recommendationStore)
+    public RecommendationService(IRecommendationStore recommendationStore)
     {
-        _serviceRequestStore = serviceRequestStore;
         _recommendationStore = recommendationStore;
     }
 
-    public async Task<IReadOnlyList<RecommendedProviderResponse>> GetRecommendationsAsync(
-        string customerUserId,
-        int requestId,
+    public async Task<IReadOnlyList<RecommendedProviderResponse>> RankAsync(
+        ServiceRequest serviceRequest,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(customerUserId))
-        {
-            throw new ForbiddenAccessException("The current customer could not be identified.");
-        }
-
-        var serviceRequest = await _serviceRequestStore.FindByIdForCustomerAsync(
-                requestId,
-                customerUserId,
-                cancellationToken)
-            ?? throw new ResourceNotFoundException("The service request was not found.");
-
-        if (serviceRequest.Status != ServiceRequestStatus.Open)
-        {
-            throw new RequestValidationException("Recommendations are only available for open requests.");
-        }
-
         var candidates = await _recommendationStore.ListCandidateProvidersAsync(
             serviceRequest.ServiceId,
             cancellationToken);
 
-        // Completed bookings do not exist yet, so repeat hires cannot be counted. The weights
-        // without the repeat signal are used until the booking phase provides that data.
+        // Completed bookings are now recorded, but repeat-hire scoring belongs to the
+        // personalization phase, so the weights without the repeat signal are still used.
         var weights = RecommendationWeights.WithoutRepeatHires;
 
         return candidates

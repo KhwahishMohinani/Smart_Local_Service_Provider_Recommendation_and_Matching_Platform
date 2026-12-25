@@ -1,5 +1,13 @@
 import { sendJson } from './http'
 
+export interface MatchedProvider {
+  bookingId: number
+  businessName: string
+  bookingStatus: string
+  matchScore: number
+  reasons: string[]
+}
+
 export interface ServiceRequest {
   id: number
   serviceId: number
@@ -14,6 +22,7 @@ export interface ServiceRequest {
   budget: number | null
   status: string
   createdAtUtc: string
+  matchedProvider: MatchedProvider | null
 }
 
 export interface SaveServiceRequest {
@@ -23,27 +32,6 @@ export interface SaveServiceRequest {
   preferredDate: string
   preferredTime: string
   budget: number | null
-}
-
-export interface RecommendedProvider {
-  providerId: number
-  businessName: string
-  description: string
-  distanceKm: number
-  serviceRadiusKm: number
-  averageRating: number
-  hasRating: boolean
-  experienceYears: number
-  price: number
-  matchScore: number
-  reasons: string[]
-}
-
-export function getServiceRequestRecommendations(
-  token: string,
-  requestId: number,
-): Promise<RecommendedProvider[]> {
-  return sendJson(`/api/service-requests/${requestId}/recommendations`, { token })
 }
 
 export function getOwnServiceRequests(token: string): Promise<ServiceRequest[]> {

@@ -34,9 +34,6 @@ export function AppLayout() {
               {item.label}
             </NavLink>
           ))}
-          {user.role === 'Provider' ? (
-            <span className="sidebar-link sidebar-link-disabled">Availability · Coming next</span>
-          ) : null}
         </nav>
 
         <button type="button" className="secondary-button sidebar-logout" onClick={logout}>
@@ -59,6 +56,9 @@ function getNavItems(role: string): NavItem[] {
   if (role === 'Provider') {
     return [
       { to: '/dashboard', label: 'Dashboard' },
+      { to: '/offers', label: 'Incoming requests' },
+      { to: '/jobs', label: 'My jobs' },
+      { to: '/availability', label: 'Availability' },
       { to: '/profile', label: 'My Profile' },
     ]
   }
@@ -75,5 +75,6 @@ function getNavItems(role: string): NavItem[] {
     { to: '/dashboard', label: 'Dashboard' },
     { to: '/requests/new', label: 'Request a service' },
     { to: '/requests', label: 'My requests' },
+    { to: '/bookings', label: 'My bookings' },
   ]
 }
