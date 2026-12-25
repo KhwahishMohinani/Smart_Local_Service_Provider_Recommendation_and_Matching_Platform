@@ -31,7 +31,7 @@ if (app.Environment.IsDevelopment())
 
 if (!app.Environment.IsEnvironment("Testing"))
 {
-    await DatabaseInitializer.InitializeAsync(app.Services);
+    await DatabaseInitializer.InitializeAsync(app.Services, seedDemoUsers: app.Environment.IsDevelopment());
 }
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();

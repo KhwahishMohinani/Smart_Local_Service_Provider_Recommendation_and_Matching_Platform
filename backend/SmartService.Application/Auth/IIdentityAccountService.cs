@@ -6,7 +6,7 @@ public interface IIdentityAccountService
 
     Task<AuthenticatedUser?> FindByIdAsync(string userId, CancellationToken cancellationToken);
 
-    Task<bool> CheckPasswordAsync(string userId, string password, CancellationToken cancellationToken);
+    Task<PasswordCheckResult> CheckPasswordAsync(string userId, string password, CancellationToken cancellationToken);
 
     Task<IdentityOperationResult> CreateUserAsync(
         string fullName,
@@ -18,3 +18,10 @@ public interface IIdentityAccountService
 }
 
 public sealed record IdentityOperationResult(bool Succeeded, IReadOnlyList<string> Errors);
+
+public enum PasswordCheckResult
+{
+    Succeeded,
+    Failed,
+    LockedOut
+}
