@@ -48,11 +48,11 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<ServiceCategory>(entity =>
         {
             entity.Property(category => category.Name)
-                .HasMaxLength(100)
+                .HasMaxLength(ServiceCategory.NameMaxLength)
                 .IsRequired();
 
             entity.Property(category => category.Description)
-                .HasMaxLength(400);
+                .HasMaxLength(ServiceCategory.DescriptionMaxLength);
 
             entity.HasIndex(category => category.Name)
                 .IsUnique();
@@ -61,11 +61,11 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         builder.Entity<Service>(entity =>
         {
             entity.Property(service => service.Name)
-                .HasMaxLength(120)
+                .HasMaxLength(Service.NameMaxLength)
                 .IsRequired();
 
             entity.Property(service => service.Description)
-                .HasMaxLength(400);
+                .HasMaxLength(Service.DescriptionMaxLength);
 
             entity.Property(service => service.CustomerPrice)
                 .HasPrecision(10, 2);
@@ -90,15 +90,15 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .IsRequired();
 
             entity.Property(profile => profile.BusinessName)
-                .HasMaxLength(150)
+                .HasMaxLength(ProviderProfile.BusinessNameMaxLength)
                 .IsRequired();
 
             entity.Property(profile => profile.Description)
-                .HasMaxLength(1000)
+                .HasMaxLength(ProviderProfile.DescriptionMaxLength)
                 .IsRequired();
 
             entity.Property(profile => profile.Address)
-                .HasMaxLength(250)
+                .HasMaxLength(ProviderProfile.AddressMaxLength)
                 .IsRequired();
 
             entity.Property(profile => profile.Latitude)
@@ -125,7 +125,7 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .HasMaxLength(32);
 
             entity.Property(profile => profile.IdentityDocumentFileName)
-                .HasMaxLength(200);
+                .HasMaxLength(ProviderProfile.IdentityDocumentFileNameMaxLength);
 
             entity.Property(profile => profile.IdentityDocumentContentType)
                 .HasMaxLength(100);

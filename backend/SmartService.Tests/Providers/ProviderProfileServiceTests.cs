@@ -9,6 +9,8 @@ namespace SmartService.Tests.Providers;
 
 public sealed class ProviderProfileServiceTests
 {
+    private static readonly byte[] PdfBytes = "%PDF-1.1 demo identity"u8.ToArray();
+
     private readonly FakeProviderProfileStore _profileStore = new();
     private readonly FakeCatalogueStore _catalogueStore = new();
     private readonly FakeGeocodingService _geocodingService = new();
@@ -171,24 +173,161 @@ public sealed class ProviderProfileServiceTests
             _service.GetOwnProfileAsync("missing-provider", CancellationToken.None));
     }
 
+    [Fact]
+    public async Task UpdateOwnProfileAsync_KeepsSuspendedProviderInactive()
+    {
+        await _service.UpdateOwnProfileAsync("provider-1", CreateValidProfileRequest(), CancellationToken.None);
+        var profile = await _profileStore.FindByUserIdAsync("provider-1", CancellationToken.None);
+        profile!.VerificationStatus = VerificationStatus.Suspended;
+        profile.IsActive = false;
+
+        var response = await _service.UpdateOwnProfileAsync(
+            "provider-1",
+            CreateValidProfileRequest() with { Description = "Trying to come back." },
+            CancellationToken.None);
+
+        Assert.False(response.IsActive);
+        Assert.Equal("Suspended", response.VerificationStatus);
+    }
+
+    [Fact]
+    public async Task UpdateOwnProfileAsync_Throws_WhenBusinessNameIsTooLong()
+    {
+        var request = CreateValidProfileRequest() with
+        {
+            BusinessName = new string('a', ProviderProfile.BusinessNameMaxLength + 1)
+        };
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            _service.UpdateOwnProfileAsync("provider-1", request, CancellationToken.None));
+
+        Assert.Equal("Business name must be 150 characters or fewer.", exception.Message);
+    }
+
+    [Fact]
+    public async Task UpdateOwnProfileAsync_MovesVerifiedProviderBackToDraft_WhenBusinessNameChanges()
+    {
+        await CreateVerifiedProviderAsync();
+
+        var response = await _service.UpdateOwnProfileAsync(
+            "provider-1",
+            CreateValidProfileRequest() with { BusinessName = "Renamed Services" },
+            CancellationToken.None);
+
+        Assert.Equal("Draft", response.VerificationStatus);
+    }
+
+    [Fact]
+    public async Task UpdateOwnProfileAsync_KeepsVerifiedStatus_WhenOnlyAvailabilityChanges()
+    {
+        await CreateVerifiedProviderAsync();
+
+        var response = await _service.UpdateOwnProfileAsync(
+            "provider-1",
+            CreateValidProfileRequest() with { IsAvailable = false },
+            CancellationToken.None);
+
+        Assert.Equal("Verified", response.VerificationStatus);
+    }
+
+    [Fact]
+    public async Task UpdateOwnIdentityAsync_MovesVerifiedProviderBackToDraft_WhenDocumentChanges()
+    {
+        await CreateVerifiedProviderAsync();
+
+        var response = await SaveIdentityAsync("Passport", "N1234567", "passport.pdf", PdfBytes);
+
+        Assert.Equal("Draft", response.VerificationStatus);
+        Assert.Equal("Passport", response.IdentityDocumentType);
+    }
+
+    [Fact]
+    public async Task AddOwnServicesAsync_MovesVerifiedProviderBackToDraft()
+    {
+        await CreateVerifiedProviderAsync();
+
+        var response = await _service.AddOwnServicesAsync(
+            "provider-1",
+            new AddProviderServicesRequest([2], 4),
+            CancellationToken.None);
+
+        Assert.Equal("Draft", response.VerificationStatus);
+    }
+
+    [Fact]
+    public async Task UpdateOwnIdentityAsync_RejectsFileWhoseBytesDoNotMatchItsExtension()
+    {
+        await _service.UpdateOwnProfileAsync("provider-1", CreateValidProfileRequest(), CancellationToken.None);
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            SaveIdentityAsync("Aadhaar", "999988887777", "renamed.pdf", "MZ not a pdf"u8.ToArray()));
+
+        Assert.Equal("Upload a JPG, PNG, or PDF identity document.", exception.Message);
+    }
+
+    [Fact]
+    public async Task UpdateOwnIdentityAsync_StoresContentTypeDetectedFromFileBytes()
+    {
+        await _service.UpdateOwnProfileAsync("provider-1", CreateValidProfileRequest(), CancellationToken.None);
+        byte[] pngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00];
+
+        await SaveIdentityAsync("Aadhaar", "999988887777", "aadhaar.png", pngBytes);
+
+        var profile = await _profileStore.FindByUserIdAsync("provider-1", CancellationToken.None);
+        Assert.Equal("image/png", profile!.IdentityDocumentContentType);
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("7")]
+    [InlineData("Aadhaar,Passport")]
+    public async Task UpdateOwnIdentityAsync_RejectsDocumentTypesThatAreNotNamedValues(string documentType)
+    {
+        await _service.UpdateOwnProfileAsync("provider-1", CreateValidProfileRequest(), CancellationToken.None);
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            SaveIdentityAsync(documentType, "999988887777", "aadhaar.pdf", PdfBytes));
+
+        Assert.Equal("Select Aadhaar, passport, or driving licence.", exception.Message);
+    }
+
     private async Task CreateProfileWithIdentityAsync()
     {
         await _service.UpdateOwnProfileAsync("provider-1", CreateValidProfileRequest(), CancellationToken.None);
-        await using var content = new MemoryStream("demo-id"u8.ToArray());
-        var response = await _service.UpdateOwnIdentityAsync(
-            "provider-1",
-            new UpdateProviderIdentityRequest(
-                "Aadhaar",
-                "999988887777",
-                "aadhaar.pdf",
-                "application/pdf",
-                content,
-                content.Length),
-            CancellationToken.None);
+        var response = await SaveIdentityAsync("Aadhaar", "999988887777", "aadhaar.pdf", PdfBytes);
 
         Assert.Equal("Aadhaar", response.IdentityDocumentType);
         Assert.Equal("999988887777", response.IdentityDocumentNumber);
         Assert.Equal("aadhaar.pdf", response.IdentityDocumentFileName);
+    }
+
+    private async Task CreateVerifiedProviderAsync()
+    {
+        await CreateProfileWithIdentityAsync();
+        await _service.AddOwnServicesAsync(
+            "provider-1",
+            new AddProviderServicesRequest([1], 4),
+            CancellationToken.None);
+        var profile = await _profileStore.FindByUserIdAsync("provider-1", CancellationToken.None);
+        profile!.VerificationStatus = VerificationStatus.Verified;
+    }
+
+    private async Task<ProviderProfileResponse> SaveIdentityAsync(
+        string documentType,
+        string documentNumber,
+        string fileName,
+        byte[] fileBytes)
+    {
+        await using var content = new MemoryStream(fileBytes);
+        return await _service.UpdateOwnIdentityAsync(
+            "provider-1",
+            new UpdateProviderIdentityRequest(
+                documentType,
+                documentNumber,
+                fileName,
+                content,
+                content.Length),
+            CancellationToken.None);
     }
 
     private static UpdateProviderProfileRequest CreateValidProfileRequest()
@@ -237,6 +376,11 @@ public sealed class ProviderProfileServiceTests
 
         public Task<Service?> FindServiceByIdAsync(int serviceId, CancellationToken cancellationToken)
             => Task.FromResult(_services.FirstOrDefault(service => service.Id == serviceId));
+
+        public Task<IReadOnlyList<ProviderService>> GetActiveOffersOfServiceAsync(
+            int serviceId,
+            CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<ProviderService>>([]);
 
         public Task<bool> CategoryNameExistsAsync(string name, CancellationToken cancellationToken)
             => Task.FromResult(false);

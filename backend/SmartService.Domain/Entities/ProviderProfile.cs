@@ -4,6 +4,11 @@ namespace SmartService.Domain.Entities;
 
 public sealed class ProviderProfile
 {
+    public const int BusinessNameMaxLength = 150;
+    public const int DescriptionMaxLength = 1000;
+    public const int AddressMaxLength = 250;
+    public const int IdentityDocumentFileNameMaxLength = 200;
+
     public int Id { get; set; }
 
     public string UserId { get; set; } = string.Empty;

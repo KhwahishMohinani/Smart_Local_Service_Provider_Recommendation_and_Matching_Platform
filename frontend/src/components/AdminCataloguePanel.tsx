@@ -7,6 +7,7 @@ import {
   type CatalogueService,
   type ServiceCategory,
 } from '../api/catalogueApi'
+import { formatInr } from '../shared/formatInr'
 import { DataTable, type DataTableColumn } from './DataTable'
 
 interface AdminCataloguePanelProps {
@@ -201,8 +202,4 @@ async function fetchAdminCatalogue(token: string): Promise<AdminCatalogueData> {
   ])
 
   return { categories, services }
-}
-
-function formatInr(amount: number): string {
-  return amount.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 }

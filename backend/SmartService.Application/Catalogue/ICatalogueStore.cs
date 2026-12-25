@@ -12,6 +12,10 @@ public interface ICatalogueStore
 
     Task<Service?> FindServiceByIdAsync(int serviceId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<ProviderService>> GetActiveOffersOfServiceAsync(
+        int serviceId,
+        CancellationToken cancellationToken);
+
     Task<bool> CategoryNameExistsAsync(string name, CancellationToken cancellationToken);
 
     Task<bool> ServiceNameExistsAsync(

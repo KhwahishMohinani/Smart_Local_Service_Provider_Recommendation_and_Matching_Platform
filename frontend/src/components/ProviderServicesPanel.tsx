@@ -1,61 +1,46 @@
 import type { FormEvent } from 'react'
-import type { CatalogueService, ServiceCategory } from '../api/catalogueApi'
 import type { ProviderProfile } from '../api/providerApi'
-import type { ProfileSectionId } from '../providers/providerSetup'
+import { hasCompleteIdentityProof, type ProfileSectionId } from '../providers/providerSetup'
+import type { ServiceSelection } from '../providers/useServiceSelection'
+import { formatInr } from '../shared/formatInr'
 import { RequiredLabel } from './RequiredLabel'
 
 interface ProviderServicesPanelProps {
   profile: ProviderProfile | null
   section: Extract<ProfileSectionId, 'services' | 'rate-card'>
-  categories: ServiceCategory[]
-  catalogueServices: CatalogueService[]
-  selectedCategoryId: string
-  selectedServiceIds: number[]
-  experienceYears: string
+  selection: ServiceSelection
   isSaving: boolean
-  onSelectedCategoryIdChange: (categoryId: string) => void
-  onSelectedServiceIdsChange: (serviceIds: number[]) => void
-  onExperienceYearsChange: (experienceYears: string) => void
-  onAddServices: () => Promise<void>
-  onRemoveService: (offeredServiceId: number) => Promise<void>
   onAcceptRateCard: () => Promise<void>
 }
 
 export function ProviderServicesPanel({
   profile,
   section,
-  categories,
-  catalogueServices,
-  selectedCategoryId,
-  selectedServiceIds,
-  experienceYears,
+  selection,
   isSaving,
-  onSelectedCategoryIdChange,
-  onSelectedServiceIdsChange,
-  onExperienceYearsChange,
-  onAddServices,
-  onRemoveService,
   onAcceptRateCard,
 }: ProviderServicesPanelProps) {
+  const { categories, catalogueServices, selectedCategoryId, selectedServiceIds, experienceYears } = selection
+
   async function handleAddServices(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    await onAddServices()
+    await selection.addServices()
   }
 
   function toggleService(serviceId: number) {
     if (selectedServiceIds.includes(serviceId)) {
-      onSelectedServiceIdsChange(selectedServiceIds.filter((id) => id !== serviceId))
+      selection.setSelectedServiceIds(selectedServiceIds.filter((id) => id !== serviceId))
       return
     }
 
-    onSelectedServiceIdsChange([...selectedServiceIds, serviceId])
+    selection.setSelectedServiceIds([...selectedServiceIds, serviceId])
   }
 
   if (!profile) {
     return <p>Save your profile before adding services.</p>
   }
 
-  if (!profile.identityDocumentType || !profile.identityDocumentNumber || !profile.identityDocumentFileName) {
+  if (!hasCompleteIdentityProof(profile)) {
     return <p>Save identity proof before adding services.</p>
   }
 
@@ -80,7 +65,7 @@ export function ProviderServicesPanel({
             <RequiredLabel>Category</RequiredLabel>
             <select
               value={selectedCategoryId}
-              onChange={(event) => onSelectedCategoryIdChange(event.target.value)}
+              onChange={(event) => selection.changeSelectedCategory(event.target.value)}
               required
             >
               {categories.map((category) => (
@@ -97,7 +82,7 @@ export function ProviderServicesPanel({
               type="number"
               min={0}
               value={experienceYears}
-              onChange={(event) => onExperienceYearsChange(event.target.value)}
+              onChange={(event) => selection.setExperienceYears(event.target.value)}
               placeholder="e.g. 5"
               required
             />
@@ -157,7 +142,7 @@ export function ProviderServicesPanel({
               <button
                 type="button"
                 className="secondary-button"
-                onClick={() => void onRemoveService(service.id)}
+                onClick={() => void selection.removeService(service.id)}
                 disabled={isSaving}
               >
                 Remove
@@ -179,11 +164,16 @@ export function ProviderServicesPanel({
   }
 
   if (section === 'rate-card') {
+    const commissionPercent = profile.services[0]?.commissionPercent
+
     return (
       <section className="profile-section">
         <h2>Your earnings and rate card</h2>
         <p className="field-hint">
-          Customers pay the published price. Platform commission is 20%.
+          Customers pay the published price.{' '}
+          {commissionPercent === undefined
+            ? 'A platform commission is deducted from each job.'
+            : `Platform commission is ${commissionPercent}%.`}
         </p>
         {profile.services.length === 0 ? (
           <p>Add at least one service to preview your rate card.</p>
@@ -194,7 +184,7 @@ export function ProviderServicesPanel({
                 <tr>
                   <th>Service</th>
                   <th>Customer price</th>
-                  <th>Commission (20%)</th>
+                  <th>Commission ({commissionPercent}%)</th>
                   <th>Take-home</th>
                 </tr>
               </thead>
@@ -235,8 +225,4 @@ export function ProviderServicesPanel({
   }
 
   return null
-}
-
-function formatInr(amount: number): string {
-  return amount.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 }

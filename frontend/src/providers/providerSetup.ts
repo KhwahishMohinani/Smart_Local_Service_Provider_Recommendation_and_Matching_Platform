@@ -1,4 +1,5 @@
 import type { ProviderProfile } from '../api/providerApi'
+import { formatStatus } from './formatStatus'
 
 export const PROFILE_SECTIONS = [
   { id: 'business', label: 'Business details', path: '/profile/business' },
@@ -128,12 +129,12 @@ function formatVerificationStepLabel(
     return 'Verified'
   }
 
-  if (verificationStatus === 'PendingVerification') {
-    return 'Pending review'
-  }
-
-  if (verificationStatus === 'Rejected' || verificationStatus === 'Suspended') {
-    return verificationStatus
+  if (
+    verificationStatus === 'PendingVerification' ||
+    verificationStatus === 'Rejected' ||
+    verificationStatus === 'Suspended'
+  ) {
+    return formatStatus(verificationStatus)
   }
 
   if (hasProfile && hasIdentity && hasServices && hasAcceptedRateCard) {

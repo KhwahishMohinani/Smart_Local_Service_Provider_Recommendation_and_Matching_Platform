@@ -106,15 +106,15 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
     }
 
     [Fact]
-    public async Task AddOwnService_RejectsUnknownCatalogueService()
+    public async Task AddOwnServices_RejectsUnknownCatalogueService()
     {
         var email = $"provider-{Guid.NewGuid():N}@example.com";
         await RegisterProviderAsync(email);
         await CreateProfileAsync(email);
         await SaveIdentityAsync(email);
 
-        using var addRequest = await CreateAuthorizedRequestAsync(HttpMethod.Post, "/api/providers/me/services", email);
-        addRequest.Content = JsonContent.Create(new AddProviderServiceRequest(9999, 4));
+        using var addRequest = await CreateAuthorizedRequestAsync(HttpMethod.Post, "/api/providers/me/services/batch", email);
+        addRequest.Content = JsonContent.Create(new AddProviderServicesRequest([9999], 4));
         var response = await _client.SendAsync(addRequest);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -341,6 +341,60 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, verifyResponse.StatusCode);
     }
 
+    [Theory]
+    [InlineData("Draft")]
+    [InlineData("PendingVerification")]
+    [InlineData("0")]
+    [InlineData("99")]
+    public async Task Admin_CannotSetStatusOutsideVerifiedRejectedSuspended(string status)
+    {
+        var profile = await CreatePendingProviderAsync();
+
+        using var request = await CreateAuthorizedRequestAsync(
+            HttpMethod.Patch,
+            $"/api/admin/providers/{profile.Id}/verification",
+            "admin@company.com");
+        request.Content = JsonContent.Create(new UpdateProviderVerificationRequest(status));
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_DeletingCatalogueService_RemovesItFromProviderProfiles()
+    {
+        var categories = await GetAdminCategoriesAsync();
+        var acRepair = categories.Single(category => category.Name == "AC Repair");
+        using var createRequest = await CreateAuthorizedRequestAsync(
+            HttpMethod.Post,
+            "/api/admin/catalogue/services",
+            "admin@company.com");
+        createRequest.Content = JsonContent.Create(new CreateCatalogueServiceRequest(
+            acRepair.Id,
+            $"AC Duct Clean {Guid.NewGuid():N}",
+            "Clean the ducts.",
+            699m));
+        var createResponse = await _client.SendAsync(createRequest);
+        var created = await createResponse.Content.ReadFromJsonAsync<CatalogueServiceResponse>(JsonOptions);
+        Assert.NotNull(created);
+
+        var email = $"provider-{Guid.NewGuid():N}@example.com";
+        await RegisterProviderAsync(email);
+        await CreateProfileAsync(email);
+        await SaveIdentityAsync(email);
+        await AddServicesAsync(email, created.Id);
+
+        using var deleteRequest = await CreateAuthorizedRequestAsync(
+            HttpMethod.Delete,
+            $"/api/admin/catalogue/services/{created.Id}",
+            "admin@company.com");
+        var deleteResponse = await _client.SendAsync(deleteRequest);
+        Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
+
+        var profile = await GetOwnProfileAsync(email);
+        Assert.DoesNotContain(profile.Services, service => service.ServiceId == created.Id);
+    }
+
     [Fact]
     public async Task VerifyProvider_ReturnsForbidden_ForProviderRole()
     {
@@ -388,11 +442,7 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
         var profile = await CreateProfileAsync(email);
         await SaveIdentityAsync(email);
         var serviceId = await GetFirstCatalogueServiceIdAsync();
-
-        using var addRequest = await CreateAuthorizedRequestAsync(HttpMethod.Post, "/api/providers/me/services", email);
-        addRequest.Content = JsonContent.Create(new AddProviderServiceRequest(serviceId, 3));
-        var addResponse = await _client.SendAsync(addRequest);
-        Assert.Equal(HttpStatusCode.OK, addResponse.StatusCode);
+        await AddServicesAsync(email, serviceId);
 
         using var acceptRequest = await CreateAuthorizedRequestAsync(
             HttpMethod.Post,
@@ -411,6 +461,25 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
         var submittedProfile = await submitResponse.Content.ReadFromJsonAsync<ProviderProfileResponse>(JsonOptions);
         Assert.NotNull(submittedProfile);
         return submittedProfile;
+    }
+
+    private async Task AddServicesAsync(string email, params int[] serviceIds)
+    {
+        using var addRequest = await CreateAuthorizedRequestAsync(HttpMethod.Post, "/api/providers/me/services/batch", email);
+        addRequest.Content = JsonContent.Create(new AddProviderServicesRequest(serviceIds, 3));
+        var addResponse = await _client.SendAsync(addRequest);
+        Assert.Equal(HttpStatusCode.OK, addResponse.StatusCode);
+    }
+
+    private async Task<ProviderProfileResponse> GetOwnProfileAsync(string email)
+    {
+        using var request = await CreateAuthorizedRequestAsync(HttpMethod.Get, "/api/providers/me", email);
+        var response = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var profile = await response.Content.ReadFromJsonAsync<ProviderProfileResponse>(JsonOptions);
+        Assert.NotNull(profile);
+        return profile;
     }
 
     private async Task SaveIdentityAsync(string email)

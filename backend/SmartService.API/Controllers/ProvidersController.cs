@@ -53,7 +53,6 @@ public sealed class ProvidersController : ControllerBase
                 documentType,
                 documentNumber,
                 file?.FileName,
-                file?.ContentType,
                 fileStream,
                 file?.Length),
             cancellationToken);
@@ -67,18 +66,6 @@ public sealed class ProvidersController : ControllerBase
             GetCurrentUserId(),
             cancellationToken);
         return File(document.Content, document.ContentType, document.FileName);
-    }
-
-    [HttpPost("me/services")]
-    public async Task<ActionResult<ProviderProfileResponse>> AddOwnService(
-        AddProviderServiceRequest request,
-        CancellationToken cancellationToken)
-    {
-        var profile = await _providerProfileService.AddOwnServiceAsync(
-            GetCurrentUserId(),
-            request,
-            cancellationToken);
-        return Ok(profile);
     }
 
     [HttpPost("me/services/batch")]

@@ -8,22 +8,6 @@ namespace SmartService.Application.Providers;
 
 public sealed class ProviderProfileService : IProviderProfileService
 {
-    private const long MaxIdentityDocumentBytes = 5 * 1024 * 1024;
-    private static readonly HashSet<string> AllowedIdentityExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".pdf"
-    };
-
-    private static readonly HashSet<string> AllowedIdentityContentTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "image/jpeg",
-        "image/png",
-        "application/pdf"
-    };
-
     private readonly IProviderProfileStore _providerProfileStore;
     private readonly ICatalogueStore _catalogueStore;
     private readonly IGeocodingService _geocodingService;
@@ -66,7 +50,12 @@ public sealed class ProviderProfileService : IProviderProfileService
         }
         else
         {
+            var reviewedDetailsChanged = HasReviewedDetailsChanged(profile, request);
             ApplyProfileChanges(profile, request, coordinates);
+            if (reviewedDetailsChanged)
+            {
+                RequireReverification(profile);
+            }
         }
 
         await _providerProfileStore.SaveChangesAsync(cancellationToken);
@@ -79,23 +68,27 @@ public sealed class ProviderProfileService : IProviderProfileService
         UpdateProviderIdentityRequest request,
         CancellationToken cancellationToken)
     {
-        var documentType = ParseIdentityDocumentType(request.DocumentType);
-        var documentNumber = NormalizeIdentityDocumentNumber(documentType, request.DocumentNumber);
+        var documentType = IdentityDocumentPolicy.ParseDocumentType(request.DocumentType);
+        var documentNumber = IdentityDocumentPolicy.NormalizeDocumentNumber(documentType, request.DocumentNumber);
         var profile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
         var previousStoredName = profile.IdentityDocumentStoredName;
+        var identityChanged = profile.IdentityDocumentType != documentType
+            || profile.IdentityDocumentNumber != documentNumber;
+        string? newStoredName = null;
 
         if (request.FileContent is not null)
         {
-            ValidateIdentityDocumentFile(request);
-            var storedName = await _identityDocumentStore.SaveAsync(
+            var contentType = await IdentityDocumentPolicy.ValidateFileAsync(request, cancellationToken);
+            newStoredName = await _identityDocumentStore.SaveAsync(
                 profile.Id,
                 request.OriginalFileName!,
                 request.FileContent,
                 cancellationToken);
 
             profile.IdentityDocumentFileName = Path.GetFileName(request.OriginalFileName);
-            profile.IdentityDocumentContentType = ResolveContentType(request.OriginalFileName!, request.ContentType);
-            profile.IdentityDocumentStoredName = storedName;
+            profile.IdentityDocumentContentType = contentType;
+            profile.IdentityDocumentStoredName = newStoredName;
+            identityChanged = true;
         }
         else if (string.IsNullOrWhiteSpace(profile.IdentityDocumentStoredName))
         {
@@ -104,7 +97,20 @@ public sealed class ProviderProfileService : IProviderProfileService
 
         profile.IdentityDocumentType = documentType;
         profile.IdentityDocumentNumber = documentNumber;
-        await _providerProfileStore.SaveChangesAsync(cancellationToken);
+        if (identityChanged)
+        {
+            RequireReverification(profile);
+        }
+
+        try
+        {
+            await _providerProfileStore.SaveChangesAsync(cancellationToken);
+        }
+        catch when (newStoredName is not null)
+        {
+            await _identityDocumentStore.DeleteAsync(profile.Id, newStoredName, CancellationToken.None);
+            throw;
+        }
 
         if (!string.IsNullOrWhiteSpace(previousStoredName)
             && !string.Equals(previousStoredName, profile.IdentityDocumentStoredName, StringComparison.Ordinal))
@@ -121,18 +127,7 @@ public sealed class ProviderProfileService : IProviderProfileService
         CancellationToken cancellationToken)
     {
         var profile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
-        return await OpenIdentityDocumentAsync(profile, cancellationToken);
-    }
-
-    public Task<ProviderProfileResponse> AddOwnServiceAsync(
-        string userId,
-        AddProviderServiceRequest request,
-        CancellationToken cancellationToken)
-    {
-        return AddOwnServicesAsync(
-            userId,
-            new AddProviderServicesRequest([request.ServiceId], request.ExperienceYears),
-            cancellationToken);
+        return await _identityDocumentStore.OpenProfileDocumentAsync(profile, cancellationToken);
     }
 
     public async Task<ProviderProfileResponse> AddOwnServicesAsync(
@@ -157,6 +152,7 @@ public sealed class ProviderProfileService : IProviderProfileService
         }
 
         profile.RateCardAcceptedAtUtc = null;
+        RequireReverification(profile);
         await _providerProfileStore.SaveChangesAsync(cancellationToken);
 
         var updatedProfile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
@@ -237,6 +233,12 @@ public sealed class ProviderProfileService : IProviderProfileService
         return await _geocodingService.GeocodeAsync(trimmedAddress, cancellationToken);
     }
 
+    private static bool HasReviewedDetailsChanged(ProviderProfile profile, UpdateProviderProfileRequest request)
+    {
+        return !string.Equals(profile.BusinessName, request.BusinessName.Trim(), StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(profile.Address, request.Address.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
     private static void ApplyProfileChanges(
         ProviderProfile profile,
         UpdateProviderProfileRequest request,
@@ -249,29 +251,38 @@ public sealed class ProviderProfileService : IProviderProfileService
         profile.Longitude = coordinates.Longitude;
         profile.ServiceRadiusKm = request.ServiceRadiusKm;
         profile.IsAvailable = request.IsAvailable;
-        profile.IsActive = true;
+    }
+
+    private static void RequireReverification(ProviderProfile profile)
+    {
+        if (profile.VerificationStatus is VerificationStatus.Verified or VerificationStatus.PendingVerification)
+        {
+            profile.VerificationStatus = VerificationStatus.Draft;
+        }
     }
 
     private static void ValidateProfile(UpdateProviderProfileRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.BusinessName))
-        {
-            throw new RequestValidationException("Business name is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(request.Description))
-        {
-            throw new RequestValidationException("Description is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(request.Address))
-        {
-            throw new RequestValidationException("Address is required.");
-        }
+        EnsureRequiredText(request.BusinessName, ProviderProfile.BusinessNameMaxLength, "Business name");
+        EnsureRequiredText(request.Description, ProviderProfile.DescriptionMaxLength, "Description");
+        EnsureRequiredText(request.Address, ProviderProfile.AddressMaxLength, "Address");
 
         if (request.ServiceRadiusKm <= 0)
         {
             throw new RequestValidationException("Service radius must be greater than zero.");
+        }
+    }
+
+    private static void EnsureRequiredText(string? value, int maxLength, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            throw new RequestValidationException($"{fieldName} is required.");
+        }
+
+        if (value.Trim().Length > maxLength)
+        {
+            throw new RequestValidationException($"{fieldName} must be {maxLength} characters or fewer.");
         }
     }
 
@@ -428,33 +439,11 @@ public sealed class ProviderProfileService : IProviderProfileService
         }
     }
 
-    internal static bool HasCompleteIdentityProof(ProviderProfile profile)
+    private static bool HasCompleteIdentityProof(ProviderProfile profile)
     {
         return profile.IdentityDocumentType is not null
             && !string.IsNullOrWhiteSpace(profile.IdentityDocumentNumber)
             && !string.IsNullOrWhiteSpace(profile.IdentityDocumentStoredName);
-    }
-
-    private async Task<IdentityDocumentFile> OpenIdentityDocumentAsync(
-        ProviderProfile profile,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(profile.IdentityDocumentStoredName)
-            || string.IsNullOrWhiteSpace(profile.IdentityDocumentFileName)
-            || string.IsNullOrWhiteSpace(profile.IdentityDocumentContentType))
-        {
-            throw new ResourceNotFoundException("The identity document was not found.");
-        }
-
-        var content = await _identityDocumentStore.OpenReadAsync(
-            profile.Id,
-            profile.IdentityDocumentStoredName,
-            cancellationToken);
-
-        return new IdentityDocumentFile(
-            content,
-            profile.IdentityDocumentContentType,
-            profile.IdentityDocumentFileName);
     }
 
     private static void EnsureIdentityProofIsComplete(ProviderProfile profile)
@@ -463,114 +452,5 @@ public sealed class ProviderProfileService : IProviderProfileService
         {
             throw new RequestValidationException("Add identity proof before continuing.");
         }
-    }
-
-    private static IdentityDocumentType ParseIdentityDocumentType(string? documentType)
-    {
-        if (string.IsNullOrWhiteSpace(documentType))
-        {
-            throw new RequestValidationException("Select Aadhaar, passport, or driving licence.");
-        }
-
-        var normalized = documentType.Trim().Replace(" ", string.Empty, StringComparison.Ordinal);
-        if (normalized.Equals("DrivingLicense", StringComparison.OrdinalIgnoreCase))
-        {
-            return IdentityDocumentType.DrivingLicence;
-        }
-
-        if (!Enum.TryParse<IdentityDocumentType>(normalized, ignoreCase: true, out var parsedType))
-        {
-            throw new RequestValidationException("Select Aadhaar, passport, or driving licence.");
-        }
-
-        return parsedType;
-    }
-
-    private static string NormalizeIdentityDocumentNumber(
-        IdentityDocumentType documentType,
-        string? documentNumber)
-    {
-        if (string.IsNullOrWhiteSpace(documentNumber))
-        {
-            throw new RequestValidationException("Enter the identity document number.");
-        }
-
-        var trimmed = documentNumber.Trim();
-        if (documentType == IdentityDocumentType.Aadhaar)
-        {
-            var digits = new string(trimmed.Where(char.IsDigit).ToArray());
-            if (digits.Length != 12)
-            {
-                throw new RequestValidationException("Aadhaar number must be 12 digits.");
-            }
-
-            return digits;
-        }
-
-        var compact = trimmed.Replace(" ", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
-        if (documentType == IdentityDocumentType.Passport)
-        {
-            if (compact.Length is < 6 or > 12 || compact.Any(character => !char.IsLetterOrDigit(character)))
-            {
-                throw new RequestValidationException("Passport number must be 6 to 12 letters or digits.");
-            }
-
-            return compact;
-        }
-
-        if (compact.Length is < 5 or > 20
-            || compact.Any(character => !char.IsLetterOrDigit(character) && character != '-'))
-        {
-            throw new RequestValidationException("Driving licence number must be 5 to 20 letters, digits, or hyphens.");
-        }
-
-        return compact;
-    }
-
-    private static void ValidateIdentityDocumentFile(UpdateProviderIdentityRequest request)
-    {
-        if (string.IsNullOrWhiteSpace(request.OriginalFileName) || request.FileContent is null)
-        {
-            throw new RequestValidationException("Upload a scan or photo of the identity document.");
-        }
-
-        if (request.FileLength is null or <= 0)
-        {
-            throw new RequestValidationException("The identity document file is empty.");
-        }
-
-        if (request.FileLength > MaxIdentityDocumentBytes)
-        {
-            throw new RequestValidationException("The identity document must be 5 MB or smaller.");
-        }
-
-        var extension = Path.GetExtension(request.OriginalFileName);
-        if (!AllowedIdentityExtensions.Contains(extension))
-        {
-            throw new RequestValidationException("Upload a JPG, PNG, or PDF identity document.");
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.ContentType)
-            && !AllowedIdentityContentTypes.Contains(request.ContentType)
-            && !string.Equals(request.ContentType, "application/octet-stream", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new RequestValidationException("Upload a JPG, PNG, or PDF identity document.");
-        }
-    }
-
-    private static string ResolveContentType(string originalFileName, string? contentType)
-    {
-        if (!string.IsNullOrWhiteSpace(contentType)
-            && AllowedIdentityContentTypes.Contains(contentType))
-        {
-            return contentType;
-        }
-
-        return Path.GetExtension(originalFileName).ToLowerInvariant() switch
-        {
-            ".png" => "image/png",
-            ".pdf" => "application/pdf",
-            _ => "image/jpeg"
-        };
     }
 }

@@ -61,6 +61,15 @@ public sealed class CatalogueStore : ICatalogueStore
             .FirstOrDefaultAsync(service => service.Id == serviceId, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<ProviderService>> GetActiveOffersOfServiceAsync(
+        int serviceId,
+        CancellationToken cancellationToken)
+    {
+        return await _dbContext.ProviderServices
+            .Where(offeredService => offeredService.ServiceId == serviceId && offeredService.IsActive)
+            .ToListAsync(cancellationToken);
+    }
+
     public Task<bool> CategoryNameExistsAsync(string name, CancellationToken cancellationToken)
     {
         return _dbContext.ServiceCategories.AnyAsync(

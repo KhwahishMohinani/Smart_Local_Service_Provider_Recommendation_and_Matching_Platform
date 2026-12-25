@@ -10,6 +10,8 @@ import {
 import { DataTable, type DataTableColumn } from '../components/DataTable'
 import { StatusPill } from '../components/StatusPill'
 import { useAuth } from '../auth/useAuth'
+import { formatInr } from '../shared/formatInr'
+import { openBlobInNewTab } from '../shared/openBlobInNewTab'
 
 export function AdminProviderDetailPage() {
   const { token } = useAuth()
@@ -63,12 +65,7 @@ export function AdminProviderDetailPage() {
     setError('')
     try {
       const document = await downloadAdminIdentityDocument(token, profile.id)
-      const url = URL.createObjectURL(document.blob)
-      const link = window.document.createElement('a')
-      link.href = url
-      link.target = '_blank'
-      link.rel = 'noopener noreferrer'
-      link.click()
+      openBlobInNewTab(document.blob)
     } catch (viewError) {
       setError(viewError instanceof Error ? viewError.message : 'Unable to open the identity document.')
     }
@@ -250,8 +247,4 @@ function formatIdentityDocumentType(documentType: string): string {
   }
 
   return documentType
-}
-
-function formatInr(amount: number): string {
-  return amount.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })
 }

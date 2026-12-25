@@ -1,21 +1,24 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { formatStatus } from '../providers/formatStatus'
 import {
   getCompletedSetupCount,
   getNextSetupPath,
   getProviderSetupSteps,
 } from '../providers/providerSetup'
-import { useProviderWorkspace } from '../providers/useProviderWorkspace'
+import { useActionRunner } from '../providers/useActionRunner'
+import { useProviderProfile } from '../providers/useProviderProfile'
 
 export function ProviderDashboard() {
   const { user, token } = useAuth()
-  const workspace = useProviderWorkspace(token ?? '')
+  const actions = useActionRunner()
+  const { profile, isLoading } = useProviderProfile(token ?? '', actions)
 
   if (!user || !token) {
     return null
   }
 
-  if (workspace.isLoading) {
+  if (isLoading) {
     return (
       <section className="workspace-card">
         <p>Loading provider dashboard...</p>
@@ -23,7 +26,7 @@ export function ProviderDashboard() {
     )
   }
 
-  const steps = getProviderSetupSteps(workspace.profile)
+  const steps = getProviderSetupSteps(profile)
   const completedCount = getCompletedSetupCount(steps)
   const nextPath = getNextSetupPath(steps)
   const progressPercent = Math.round((completedCount / steps.length) * 100)
@@ -74,10 +77,10 @@ export function ProviderDashboard() {
         <aside className="dashboard-side">
           <section className="workspace-card">
             <h2>Your profile status</h2>
-            <p className="status-pill">{formatStatus(workspace.profile?.verificationStatus)}</p>
+            <p className="status-pill">{formatStatus(profile?.verificationStatus)}</p>
             <p>
-              {workspace.profile
-                ? `${workspace.profile.businessName} · ${workspace.profile.services.length} services`
+              {profile
+                ? `${profile.businessName} · ${profile.services.length} services`
                 : 'Save your business details to start onboarding.'}
             </p>
             <Link className="secondary-link" to="/profile">
@@ -96,19 +99,7 @@ export function ProviderDashboard() {
         </aside>
       </div>
 
-      {workspace.error ? <p className="form-error" role="alert">{workspace.error}</p> : null}
+      {actions.error ? <p className="form-error" role="alert">{actions.error}</p> : null}
     </div>
   )
-}
-
-function formatStatus(status: string | undefined): string {
-  if (!status) {
-    return 'No profile yet'
-  }
-
-  if (status === 'PendingVerification') {
-    return 'Pending review'
-  }
-
-  return status
 }

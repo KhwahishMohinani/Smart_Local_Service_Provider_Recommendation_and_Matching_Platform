@@ -33,7 +33,8 @@ public sealed class CatalogueService : ICatalogueService
         CreateServiceCategoryRequest request,
         CancellationToken cancellationToken)
     {
-        var name = RequireName(request.Name, "Category name is required.");
+        var name = RequireName(request.Name, "Category name", ServiceCategory.NameMaxLength);
+        var description = NormalizeDescription(request.Description, ServiceCategory.DescriptionMaxLength);
         if (await _catalogueStore.CategoryNameExistsAsync(name, cancellationToken))
         {
             throw new RequestValidationException("A category with this name already exists.");
@@ -42,7 +43,7 @@ public sealed class CatalogueService : ICatalogueService
         var category = new ServiceCategory
         {
             Name = name,
-            Description = NormalizeOptionalText(request.Description),
+            Description = description,
             IsActive = true
         };
 
@@ -55,7 +56,8 @@ public sealed class CatalogueService : ICatalogueService
         CreateCatalogueServiceRequest request,
         CancellationToken cancellationToken)
     {
-        var name = RequireName(request.Name, "Service name is required.");
+        var name = RequireName(request.Name, "Service name", Service.NameMaxLength);
+        var description = NormalizeDescription(request.Description, Service.DescriptionMaxLength);
         ValidateRateCard(request.CustomerPrice);
 
         var category = await _catalogueStore.FindCategoryByIdAsync(request.CategoryId, cancellationToken)
@@ -75,7 +77,7 @@ public sealed class CatalogueService : ICatalogueService
         {
             CategoryId = category.Id,
             Name = name,
-            Description = NormalizeOptionalText(request.Description),
+            Description = description,
             CustomerPrice = request.CustomerPrice,
             IsActive = true,
             Category = category
@@ -92,7 +94,8 @@ public sealed class CatalogueService : ICatalogueService
         CancellationToken cancellationToken)
     {
         var service = await FindActiveServiceAsync(serviceId, cancellationToken);
-        var name = RequireName(request.Name, "Service name is required.");
+        var name = RequireName(request.Name, "Service name", Service.NameMaxLength);
+        var description = NormalizeDescription(request.Description, Service.DescriptionMaxLength);
         ValidateRateCard(request.CustomerPrice);
 
         var category = await _catalogueStore.FindCategoryByIdAsync(request.CategoryId, cancellationToken)
@@ -111,7 +114,7 @@ public sealed class CatalogueService : ICatalogueService
         service.CategoryId = category.Id;
         service.Category = category;
         service.Name = name;
-        service.Description = NormalizeOptionalText(request.Description);
+        service.Description = description;
         service.CustomerPrice = request.CustomerPrice;
 
         await _catalogueStore.SaveChangesAsync(cancellationToken);
@@ -122,6 +125,13 @@ public sealed class CatalogueService : ICatalogueService
     {
         var service = await FindActiveServiceAsync(serviceId, cancellationToken);
         service.IsActive = false;
+
+        var activeOffers = await _catalogueStore.GetActiveOffersOfServiceAsync(service.Id, cancellationToken);
+        foreach (var offeredService in activeOffers)
+        {
+            offeredService.IsActive = false;
+        }
+
         await _catalogueStore.SaveChangesAsync(cancellationToken);
     }
 
@@ -171,18 +181,29 @@ public sealed class CatalogueService : ICatalogueService
         }
     }
 
-    private static string RequireName(string? name, string errorMessage)
+    private static string RequireName(string? name, string fieldName, int maxLength)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            throw new RequestValidationException(errorMessage);
+            throw new RequestValidationException($"{fieldName} is required.");
         }
 
-        return name.Trim();
+        return EnsureMaxLength(name.Trim(), fieldName, maxLength);
     }
 
-    private static string NormalizeOptionalText(string? value)
+    private static string NormalizeDescription(string? value, int maxLength)
     {
-        return string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim();
+        var description = string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim();
+        return EnsureMaxLength(description, "Description", maxLength);
+    }
+
+    private static string EnsureMaxLength(string value, string fieldName, int maxLength)
+    {
+        if (value.Length > maxLength)
+        {
+            throw new RequestValidationException($"{fieldName} must be {maxLength} characters or fewer.");
+        }
+
+        return value;
     }
 }

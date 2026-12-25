@@ -1,32 +1,19 @@
 import type { FormEvent } from 'react'
 import { IDENTITY_DOCUMENT_TYPES } from '../providers/providerSetup'
+import type { IdentityProof } from '../providers/useIdentityProof'
 import { RequiredLabel } from './RequiredLabel'
 
 interface ProviderIdentityFormProps {
-  documentType: string
-  documentNumber: string
-  selectedFileName: string
+  identity: IdentityProof
   savedFileName: string | null
   isSaving: boolean
-  onDocumentTypeChange: (documentType: string) => void
-  onDocumentNumberChange: (documentNumber: string) => void
-  onFileChange: (file: File | null) => void
-  onViewSavedDocument: () => Promise<void>
   onSubmit: () => Promise<void>
 }
 
-export function ProviderIdentityForm({
-  documentType,
-  documentNumber,
-  selectedFileName,
-  savedFileName,
-  isSaving,
-  onDocumentTypeChange,
-  onDocumentNumberChange,
-  onFileChange,
-  onViewSavedDocument,
-  onSubmit,
-}: ProviderIdentityFormProps) {
+export function ProviderIdentityForm({ identity, savedFileName, isSaving, onSubmit }: ProviderIdentityFormProps) {
+  const { documentType, documentNumber } = identity
+  const selectedFileName = identity.file?.name ?? ''
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     await onSubmit()
@@ -43,7 +30,7 @@ export function ProviderIdentityForm({
           <RequiredLabel>Document type</RequiredLabel>
           <select
             value={documentType}
-            onChange={(event) => onDocumentTypeChange(event.target.value)}
+            onChange={(event) => identity.setDocumentType(event.target.value)}
             required
           >
             <option value="">Select a document</option>
@@ -58,7 +45,7 @@ export function ProviderIdentityForm({
           <RequiredLabel>Document number</RequiredLabel>
           <input
             value={documentNumber}
-            onChange={(event) => onDocumentNumberChange(event.target.value)}
+            onChange={(event) => identity.setDocumentNumber(event.target.value)}
             placeholder={documentNumberPlaceholder(documentType)}
             required
           />
@@ -68,7 +55,7 @@ export function ProviderIdentityForm({
           <input
             type="file"
             accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
-            onChange={(event) => onFileChange(event.target.files?.[0] ?? null)}
+            onChange={(event) => identity.setFile(event.target.files?.[0] ?? null)}
             required={!savedFileName}
           />
           <span className="field-hint">JPG, PNG, or PDF, up to 5 MB.</span>
@@ -80,7 +67,7 @@ export function ProviderIdentityForm({
             <button
               type="button"
               className="text-button"
-              onClick={() => void onViewSavedDocument()}
+              onClick={() => void identity.viewSavedDocument()}
               disabled={isSaving}
             >
               View

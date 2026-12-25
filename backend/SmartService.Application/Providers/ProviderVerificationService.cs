@@ -6,6 +6,13 @@ namespace SmartService.Application.Providers;
 
 public sealed class ProviderVerificationService : IProviderVerificationService
 {
+    private static readonly VerificationStatus[] AdminSettableStatuses =
+    [
+        VerificationStatus.Verified,
+        VerificationStatus.Rejected,
+        VerificationStatus.Suspended
+    ];
+
     private readonly IProviderProfileStore _providerProfileStore;
     private readonly IIdentityDocumentStore _identityDocumentStore;
 
@@ -43,22 +50,7 @@ public sealed class ProviderVerificationService : IProviderVerificationService
         var profile = await _providerProfileStore.FindByIdAsync(providerId, cancellationToken)
             ?? throw new ResourceNotFoundException("The provider profile was not found.");
 
-        if (string.IsNullOrWhiteSpace(profile.IdentityDocumentStoredName)
-            || string.IsNullOrWhiteSpace(profile.IdentityDocumentFileName)
-            || string.IsNullOrWhiteSpace(profile.IdentityDocumentContentType))
-        {
-            throw new ResourceNotFoundException("The identity document was not found.");
-        }
-
-        var content = await _identityDocumentStore.OpenReadAsync(
-            profile.Id,
-            profile.IdentityDocumentStoredName,
-            cancellationToken);
-
-        return new IdentityDocumentFile(
-            content,
-            profile.IdentityDocumentContentType,
-            profile.IdentityDocumentFileName);
+        return await _identityDocumentStore.OpenProfileDocumentAsync(profile, cancellationToken);
     }
 
     public async Task<ProviderProfileResponse> UpdateVerificationAsync(
@@ -90,24 +82,29 @@ public sealed class ProviderVerificationService : IProviderVerificationService
             return VerificationStatus.PendingVerification;
         }
 
-        if (!Enum.TryParse<VerificationStatus>(verificationStatus, ignoreCase: true, out var parsedStatus))
-        {
-            throw new RequestValidationException("Verification status is not valid.");
-        }
-
-        return parsedStatus;
+        return FindStatusByName(Enum.GetValues<VerificationStatus>(), verificationStatus)
+            ?? throw new RequestValidationException("Verification status is not valid.");
     }
 
     private static VerificationStatus ParseRequiredAdminStatus(string? status)
     {
-        if (string.IsNullOrWhiteSpace(status)
-            || !Enum.TryParse<VerificationStatus>(status, ignoreCase: true, out var parsedStatus)
-            || parsedStatus == VerificationStatus.PendingVerification)
+        return FindStatusByName(AdminSettableStatuses, status)
+            ?? throw new RequestValidationException("Admin verification status must be Verified, Rejected, or Suspended.");
+    }
+
+    private static VerificationStatus? FindStatusByName(
+        IEnumerable<VerificationStatus> allowedStatuses,
+        string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
         {
-            throw new RequestValidationException("Admin verification status must be Verified, Rejected, or Suspended.");
+            return null;
         }
 
-        return parsedStatus;
+        var trimmedName = name.Trim();
+        return allowedStatuses
+            .Cast<VerificationStatus?>()
+            .FirstOrDefault(status => status.ToString()!.Equals(trimmedName, StringComparison.OrdinalIgnoreCase));
     }
 
     private static void EnsureAdminTransitionIsAllowed(

@@ -20,11 +20,6 @@ public interface IProviderProfileService
         string userId,
         CancellationToken cancellationToken);
 
-    Task<ProviderProfileResponse> AddOwnServiceAsync(
-        string userId,
-        AddProviderServiceRequest request,
-        CancellationToken cancellationToken);
-
     Task<ProviderProfileResponse> AddOwnServicesAsync(
         string userId,
         AddProviderServicesRequest request,

@@ -4,6 +4,7 @@ import { ProviderIdentityForm } from '../components/ProviderIdentityForm'
 import { ProviderProfileForm } from '../components/ProviderProfileForm'
 import { ProviderServicesPanel } from '../components/ProviderServicesPanel'
 import type { ProviderProfileOutletContext } from '../layout/ProviderProfileLayout'
+import { formatStatus } from '../providers/formatStatus'
 import {
   PROFILE_SECTIONS,
   getProfileSectionPath,
@@ -13,13 +14,14 @@ import {
 } from '../providers/providerSetup'
 
 export function ProviderProfilePage() {
-  const workspace = useOutletContext<ProviderProfileOutletContext>()
+  const { actions, details, identity, services, isLoading } = useOutletContext<ProviderProfileOutletContext>()
+  const { profile, form } = details
   const { section } = useParams()
   const navigate = useNavigate()
   const [pageError, setPageError] = useState('')
 
   useEffect(() => {
-    workspace.clearMessages()
+    actions.clearMessages()
   }, [section])
 
   if (section === 'verification') {
@@ -30,7 +32,7 @@ export function ProviderProfilePage() {
     return <Navigate to="/profile/business" replace />
   }
 
-  if (workspace.isLoading) {
+  if (isLoading) {
     return (
       <section className="workspace-card">
         <p>Loading provider profile...</p>
@@ -38,24 +40,19 @@ export function ProviderProfilePage() {
     )
   }
 
-  const steps = getProviderSetupSteps(workspace.profile)
+  const steps = getProviderSetupSteps(profile)
   const currentIndex = PROFILE_SECTIONS.findIndex((item) => item.id === section)
   const previousSection = currentIndex > 0 ? PROFILE_SECTIONS[currentIndex - 1] : null
   const nextSection = currentIndex < PROFILE_SECTIONS.length - 1 ? PROFILE_SECTIONS[currentIndex + 1] : null
   const canSaveProfile = section === 'business' || section === 'location'
   const canSaveIdentity = section === 'identity'
-  const hasBusinessDetails =
-    Boolean(workspace.form.businessName.trim()) && Boolean(workspace.form.description.trim())
-  const hasIdentityDraft =
-    Boolean(workspace.identityDocumentType) &&
-    Boolean(workspace.identityDocumentNumber.trim()) &&
-    Boolean(workspace.identityDocumentFile || workspace.profile?.identityDocumentFileName)
+  const hasBusinessDetails = Boolean(form.businessName.trim()) && Boolean(form.description.trim())
   const canSubmitVerification =
-    Boolean(workspace.profile?.identityDocumentFileName) &&
-    (workspace.profile?.services.length ?? 0) > 0 &&
-    Boolean(workspace.profile?.rateCardAcceptedAtUtc) &&
-    workspace.profile?.verificationStatus !== 'Verified' &&
-    workspace.profile?.verificationStatus !== 'Suspended'
+    hasCompleteIdentityProof(profile) &&
+    (profile?.services.length ?? 0) > 0 &&
+    Boolean(profile?.rateCardAcceptedAtUtc) &&
+    profile?.verificationStatus !== 'Verified' &&
+    profile?.verificationStatus !== 'Suspended'
 
   async function saveCurrentProfile() {
     setPageError('')
@@ -68,7 +65,7 @@ export function ProviderProfilePage() {
       return false
     }
 
-    if (!workspace.form.address.trim() || workspace.form.serviceRadiusKm <= 0) {
+    if (!form.address.trim() || form.serviceRadiusKm <= 0) {
       setPageError('Add your address and service radius on Location and availability before saving.')
       if (section !== 'location') {
         navigate(getProfileSectionPath('location'))
@@ -76,29 +73,29 @@ export function ProviderProfilePage() {
       return false
     }
 
-    return workspace.saveProfile()
+    return details.saveProfile()
   }
 
   async function saveCurrentIdentity() {
     setPageError('')
 
-    if (!workspace.profile) {
+    if (!profile) {
       setPageError('Save your business details and location before adding identity proof.')
       navigate(getProfileSectionPath('location'))
       return false
     }
 
-    if (!workspace.identityDocumentType || !workspace.identityDocumentNumber.trim()) {
+    if (!identity.documentType || !identity.documentNumber.trim()) {
       setPageError('Select a document type and enter the document number before saving.')
       return false
     }
 
-    if (!workspace.identityDocumentFile && !workspace.profile.identityDocumentFileName) {
+    if (!identity.file && !profile.identityDocumentFileName) {
       setPageError('Upload a scan or photo of the identity document before saving.')
       return false
     }
 
-    return workspace.saveIdentity()
+    return identity.save()
   }
 
   async function goToNextSection() {
@@ -119,11 +116,13 @@ export function ProviderProfilePage() {
     }
 
     if (section === 'identity') {
-      const saved = hasIdentityDraft ? await saveCurrentIdentity() : false
-      if (!saved && !hasCompleteIdentityProof(workspace.profile)) {
-        if (!hasIdentityDraft) {
-          setPageError('Add identity proof before continuing.')
+      if (identity.hasDraft) {
+        const saved = await saveCurrentIdentity()
+        if (!saved) {
+          return
         }
+      } else if (!hasCompleteIdentityProof(profile)) {
+        setPageError('Add identity proof before continuing.')
         return
       }
     }
@@ -139,8 +138,8 @@ export function ProviderProfilePage() {
           <h1>Partner profile</h1>
           <p>Complete business details, location, identity proof, services, and the rate card before admin verification.</p>
         </div>
-        {workspace.profile?.verificationStatus && workspace.profile.verificationStatus !== 'Draft' ? (
-          <p className="status-pill">{formatStatus(workspace.profile.verificationStatus)}</p>
+        {profile?.verificationStatus && profile.verificationStatus !== 'Draft' ? (
+          <p className="status-pill">{formatStatus(profile.verificationStatus)}</p>
         ) : null}
       </section>
 
@@ -177,28 +176,20 @@ export function ProviderProfilePage() {
         <section className="workspace-card profile-editor-card">
           {section === 'business' || section === 'location' ? (
             <ProviderProfileForm
-              form={workspace.form}
+              form={form}
               section={section}
-              isSaving={workspace.isSaving}
-              onChange={workspace.setForm}
+              isSaving={actions.isSaving}
+              onChange={details.setForm}
               onSubmit={async () => {
                 await saveCurrentProfile()
               }}
             />
           ) : section === 'identity' ? (
-            workspace.profile ? (
+            profile ? (
               <ProviderIdentityForm
-                documentType={workspace.identityDocumentType}
-                documentNumber={workspace.identityDocumentNumber}
-                selectedFileName={workspace.identityDocumentFile?.name ?? ''}
-                savedFileName={workspace.profile.identityDocumentFileName}
-                isSaving={workspace.isSaving}
-                onDocumentTypeChange={workspace.setIdentityDocumentType}
-                onDocumentNumberChange={workspace.setIdentityDocumentNumber}
-                onFileChange={workspace.setIdentityDocumentFile}
-                onViewSavedDocument={async () => {
-                  await workspace.viewIdentityDocument()
-                }}
+                identity={identity}
+                savedFileName={profile.identityDocumentFileName}
+                isSaving={actions.isSaving}
                 onSubmit={async () => {
                   await saveCurrentIdentity()
                 }}
@@ -208,25 +199,12 @@ export function ProviderProfilePage() {
             )
           ) : (
             <ProviderServicesPanel
-              profile={workspace.profile}
+              profile={profile}
               section={section}
-              categories={workspace.categories}
-              catalogueServices={workspace.catalogueServices}
-              selectedCategoryId={workspace.selectedCategoryId}
-              selectedServiceIds={workspace.selectedServiceIds}
-              experienceYears={workspace.experienceYears}
-              isSaving={workspace.isSaving}
-              onSelectedCategoryIdChange={workspace.changeSelectedCategory}
-              onSelectedServiceIdsChange={workspace.setSelectedServiceIds}
-              onExperienceYearsChange={workspace.setExperienceYears}
-              onAddServices={async () => {
-                await workspace.addServices()
-              }}
-              onRemoveService={async (offeredServiceId) => {
-                await workspace.removeService(offeredServiceId)
-              }}
+              selection={services}
+              isSaving={actions.isSaving}
               onAcceptRateCard={async () => {
-                await workspace.acceptRateCard()
+                await details.acceptRateCard()
               }}
             />
           )}
@@ -249,9 +227,9 @@ export function ProviderProfilePage() {
                 type="submit"
                 form="provider-profile-form"
                 className="secondary-button"
-                disabled={workspace.isSaving}
+                disabled={actions.isSaving}
               >
-                {workspace.isSaving ? 'Saving...' : 'Save'}
+                {actions.isSaving ? 'Saving...' : 'Save'}
               </button>
             ) : null}
             {canSaveIdentity ? (
@@ -259,9 +237,9 @@ export function ProviderProfilePage() {
                 type="submit"
                 form="provider-identity-form"
                 className="secondary-button"
-                disabled={workspace.isSaving || !workspace.profile}
+                disabled={actions.isSaving || !profile}
               >
-                {workspace.isSaving ? 'Saving...' : 'Save'}
+                {actions.isSaving ? 'Saving...' : 'Save'}
               </button>
             ) : null}
             {nextSection ? (
@@ -269,9 +247,9 @@ export function ProviderProfilePage() {
                 type="button"
                 onClick={() => void goToNextSection()}
                 disabled={
-                  workspace.isSaving ||
+                  actions.isSaving ||
                   (section === 'business' && !hasBusinessDetails) ||
-                  (section === 'identity' && !hasIdentityDraft)
+                  (section === 'identity' && !identity.hasDraft)
                 }
               >
                 Next
@@ -280,8 +258,8 @@ export function ProviderProfilePage() {
             {section === 'rate-card' ? (
               <button
                 type="button"
-                onClick={() => void workspace.submitVerification()}
-                disabled={workspace.isSaving || !canSubmitVerification}
+                onClick={() => void details.submitVerification()}
+                disabled={actions.isSaving || !canSubmitVerification}
               >
                 Submit for verification
               </button>
@@ -291,20 +269,8 @@ export function ProviderProfilePage() {
       </div>
 
       {pageError ? <p className="form-error" role="alert">{pageError}</p> : null}
-      {workspace.error ? <p className="form-error" role="alert">{workspace.error}</p> : null}
-      {workspace.statusMessage ? <p className="status-message">{workspace.statusMessage}</p> : null}
+      {actions.error ? <p className="form-error" role="alert">{actions.error}</p> : null}
+      {actions.statusMessage ? <p className="status-message">{actions.statusMessage}</p> : null}
     </div>
   )
-}
-
-function formatStatus(status: string | undefined): string {
-  if (!status) {
-    return 'No profile yet'
-  }
-
-  if (status === 'PendingVerification') {
-    return 'Pending review'
-  }
-
-  return status
 }

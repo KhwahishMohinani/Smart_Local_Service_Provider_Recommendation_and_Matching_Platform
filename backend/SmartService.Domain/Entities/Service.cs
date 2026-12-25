@@ -2,6 +2,9 @@ namespace SmartService.Domain.Entities;
 
 public sealed class Service
 {
+    public const int NameMaxLength = 120;
+    public const int DescriptionMaxLength = 400;
+
     public int Id { get; set; }
 
     public int CategoryId { get; set; }
