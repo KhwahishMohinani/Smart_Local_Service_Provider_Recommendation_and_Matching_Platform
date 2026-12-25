@@ -38,7 +38,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         string customerUserId,
         CancellationToken cancellationToken)
     {
-        EnsureCustomerIsIdentified(customerUserId);
+        ServiceRequestGuard.EnsureCustomerIsIdentified(customerUserId);
 
         var requests = await _serviceRequestStore.ListByCustomerAsync(customerUserId, cancellationToken);
         return requests.Select(ServiceRequestMapper.ToResponse).ToArray();
@@ -49,7 +49,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         int requestId,
         CancellationToken cancellationToken)
     {
-        var serviceRequest = await GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
+        var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
         return ServiceRequestMapper.ToResponse(serviceRequest);
     }
 
@@ -58,7 +58,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         SaveServiceRequestRequest request,
         CancellationToken cancellationToken)
     {
-        EnsureCustomerIsIdentified(customerUserId);
+        ServiceRequestGuard.EnsureCustomerIsIdentified(customerUserId);
         ValidateSaveRequest(request);
 
         var service = await GetAvailableServiceAsync(request.ServiceId, cancellationToken);
@@ -89,7 +89,7 @@ public sealed class ServiceRequestService : IServiceRequestService
     {
         ValidateSaveRequest(request);
 
-        var serviceRequest = await GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
+        var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
         EnsureRequestIsChangeable(serviceRequest);
 
         var service = await GetAvailableServiceAsync(request.ServiceId, cancellationToken);
@@ -104,7 +104,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         await _serviceRequestStore.SaveChangesAsync(cancellationToken);
         await _matchingService.StartMatchingAsync(serviceRequest, cancellationToken);
 
-        var savedRequest = await GetRequiredOwnRequestAsync(customerUserId, serviceRequest.Id, cancellationToken);
+        var savedRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, serviceRequest.Id, cancellationToken);
         return ServiceRequestMapper.ToResponse(savedRequest);
     }
 
@@ -113,7 +113,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         int requestId,
         CancellationToken cancellationToken)
     {
-        var serviceRequest = await GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
+        var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
         EnsureRequestIsChangeable(serviceRequest);
 
         await _matchingService.WithdrawLiveOfferAsync(serviceRequest, cancellationToken);
@@ -122,27 +122,12 @@ public sealed class ServiceRequestService : IServiceRequestService
         return ServiceRequestMapper.ToResponse(serviceRequest);
     }
 
-    private async Task<ServiceRequest> GetRequiredOwnRequestAsync(
-        string customerUserId,
-        int requestId,
-        CancellationToken cancellationToken)
-    {
-        EnsureCustomerIsIdentified(customerUserId);
-
-        return await _serviceRequestStore.FindByIdForCustomerAsync(requestId, customerUserId, cancellationToken)
-            ?? throw new ResourceNotFoundException("The service request was not found.");
-    }
-
     private async Task<Service> GetAvailableServiceAsync(int serviceId, CancellationToken cancellationToken)
     {
         var service = await _catalogueStore.FindServiceByIdAsync(serviceId, cancellationToken)
             ?? throw new ResourceNotFoundException("The selected service was not found.");
 
-        if (!service.IsActive || !service.Category.IsActive)
-        {
-            throw new RequestValidationException("The selected service is not available.");
-        }
-
+        ServiceRequestGuard.EnsureServiceIsAvailable(service);
         return service;
     }
 
@@ -243,14 +228,6 @@ public sealed class ServiceRequestService : IServiceRequestService
                     "This request expired because its time slot has passed. Create a new request instead.",
                 _ => "Only a request that is still being matched can be changed."
             });
-        }
-    }
-
-    private static void EnsureCustomerIsIdentified(string customerUserId)
-    {
-        if (string.IsNullOrWhiteSpace(customerUserId))
-        {
-            throw new ForbiddenAccessException("The current customer could not be identified.");
         }
     }
 }

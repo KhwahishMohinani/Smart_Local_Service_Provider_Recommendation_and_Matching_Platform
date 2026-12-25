@@ -1,33 +1,26 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text.Json;
-using SmartService.Application.Auth.Dtos;
-using SmartService.Application.Catalogue.Dtos;
 using SmartService.Application.ServiceRequests.Dtos;
-using SmartService.Domain.Identity;
 using SmartService.Tests.Auth;
+using static SmartService.Tests.ServiceRequests.ServiceRequestApiClient;
 
 namespace SmartService.Tests.ServiceRequests;
 
 public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactory>
 {
-    private readonly HttpClient _client;
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
+    private readonly ServiceRequestApiClient _api;
 
     public ServiceRequestApiTests(SmartServiceApiFactory factory)
     {
-        _client = factory.CreateClient();
+        _api = new ServiceRequestApiClient(factory.CreateClient());
     }
 
     [Fact]
     public async Task CreateOwnRequest_StartsMatching_ForCustomer()
     {
-        var service = await GetCatalogueServiceAsync("AC Gas Refilling");
-        var created = await CreateCustomerRequestAsync("customer@company.com", CreateValidRequest(service.Id));
+        var service = await _api.GetCatalogueServiceAsync("AC Gas Refilling");
+        var created = await _api.CreateRequestAsync(Customer, CreateValidRequest(service.Id));
 
         Assert.Equal(service.Id, created.ServiceId);
         Assert.Equal("AC Gas Refilling", created.ServiceName);
@@ -41,8 +34,8 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
     [Fact]
     public async Task CreateOwnRequest_MarksNoProviderFound_WhenNobodyOffersTheService()
     {
-        var service = await GetCatalogueServiceAsync("Tap Leakage");
-        var created = await CreateCustomerRequestAsync("customer@company.com", CreateValidRequest(service.Id));
+        var service = await _api.GetCatalogueServiceAsync("Tap Leakage");
+        var created = await _api.CreateRequestAsync(Customer, CreateValidRequest(service.Id));
 
         Assert.Equal("NoProviderFound", created.Status);
     }
@@ -50,18 +43,18 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
     [Fact]
     public async Task CreateOwnRequest_ReturnsBadRequest_WhenPreferredTimeIsNotOnTheHour()
     {
-        var service = await GetCatalogueServiceAsync("AC Gas Refilling");
-        using var request = await CreateAuthorizedRequestAsync(
+        var service = await _api.GetCatalogueServiceAsync("AC Gas Refilling");
+        using var request = await _api.CreateAuthorizedRequestAsync(
             HttpMethod.Post,
             "/api/service-requests",
-            "customer@company.com");
+            Customer);
         request.Content = JsonContent.Create(new SaveServiceRequestRequest(
             service.Id,
             "AC is running but not cooling.",
             "Ratanada, Jodhpur",
             DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
             new TimeOnly(10, 30)));
-        var response = await _client.SendAsync(request);
+        var response = await _api.Http.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("on the hour", await response.Content.ReadAsStringAsync());
@@ -70,7 +63,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
     [Fact]
     public async Task CreateOwnRequest_ReturnsBadRequest_WhenSlotIsInsideTheMinimumLeadTime()
     {
-        var service = await GetCatalogueServiceAsync("AC Gas Refilling");
+        var service = await _api.GetCatalogueServiceAsync("AC Gas Refilling");
         var platformNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, SmartServiceApiFactory.PlatformTimeZone);
         var nextWholeHour = new DateTime(
                 platformNow.Year,
@@ -81,17 +74,17 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
                 0)
             .AddHours(2);
 
-        using var request = await CreateAuthorizedRequestAsync(
+        using var request = await _api.CreateAuthorizedRequestAsync(
             HttpMethod.Post,
             "/api/service-requests",
-            "customer@company.com");
+            Customer);
         request.Content = JsonContent.Create(new SaveServiceRequestRequest(
             service.Id,
             "AC is running but not cooling.",
             "Ratanada, Jodhpur",
             DateOnly.FromDateTime(nextWholeHour),
             TimeOnly.FromDateTime(nextWholeHour)));
-        var response = await _client.SendAsync(request);
+        var response = await _api.Http.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("2 hours 15 minutes", await response.Content.ReadAsStringAsync());
@@ -100,22 +93,21 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
     [Fact]
     public async Task GetOwnRequests_ReturnsOnlyTheSignedInCustomersRequests()
     {
-        var otherCustomerEmail = $"customer-{Guid.NewGuid():N}@example.com";
-        await RegisterCustomerAsync(otherCustomerEmail);
+        var otherCustomerEmail = await _api.RegisterOtherCustomerAsync();
 
-        var service = await GetCatalogueServiceAsync("Tap Leakage");
-        var ownRequest = await CreateCustomerRequestAsync(
-            "customer@company.com",
+        var service = await _api.GetCatalogueServiceAsync("Tap Leakage");
+        var ownRequest = await _api.CreateRequestAsync(
+            Customer,
             CreateValidRequest(service.Id, "Kitchen tap is leaking."));
-        await CreateCustomerRequestAsync(
+        await _api.CreateRequestAsync(
             otherCustomerEmail,
             CreateValidRequest(service.Id, "Bathroom tap is leaking."));
 
-        using var listRequest = await CreateAuthorizedRequestAsync(
+        using var listRequest = await _api.CreateAuthorizedRequestAsync(
             HttpMethod.Get,
             "/api/service-requests",
-            "customer@company.com");
-        var listResponse = await _client.SendAsync(listRequest);
+            Customer);
+        var listResponse = await _api.Http.SendAsync(listRequest);
         var requests = await listResponse.Content.ReadFromJsonAsync<ServiceRequestResponse[]>(JsonOptions);
 
         Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
@@ -127,19 +119,18 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
     [Fact]
     public async Task GetOwnRequest_ReturnsNotFound_ForAnotherCustomersRequest()
     {
-        var otherCustomerEmail = $"customer-{Guid.NewGuid():N}@example.com";
-        await RegisterCustomerAsync(otherCustomerEmail);
+        var otherCustomerEmail = await _api.RegisterOtherCustomerAsync();
 
-        var service = await GetCatalogueServiceAsync("Switch Repair");
-        var otherRequest = await CreateCustomerRequestAsync(
+        var service = await _api.GetCatalogueServiceAsync("Switch Repair");
+        var otherRequest = await _api.CreateRequestAsync(
             otherCustomerEmail,
             CreateValidRequest(service.Id, "Bedroom switch is sparking."));
 
-        using var request = await CreateAuthorizedRequestAsync(
+        using var request = await _api.CreateAuthorizedRequestAsync(
             HttpMethod.Get,
             $"/api/service-requests/{otherRequest.Id}",
-            "customer@company.com");
-        var response = await _client.SendAsync(request);
+            Customer);
+        var response = await _api.Http.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -147,23 +138,21 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
     [Fact]
     public async Task UpdateOwnRequest_ChangesRequest_AndRestartsMatching()
     {
-        var originalService = await GetCatalogueServiceAsync("AC Not Cooling");
-        var updatedService = await GetCatalogueServiceAsync("AC Installation");
-        var created = await CreateCustomerRequestAsync(
-            "customer@company.com",
-            CreateValidRequest(originalService.Id));
+        var originalService = await _api.GetCatalogueServiceAsync("AC Not Cooling");
+        var updatedService = await _api.GetCatalogueServiceAsync("AC Installation");
+        var created = await _api.CreateRequestAsync(Customer, CreateValidRequest(originalService.Id));
 
-        using var updateRequest = await CreateAuthorizedRequestAsync(
+        using var updateRequest = await _api.CreateAuthorizedRequestAsync(
             HttpMethod.Put,
             $"/api/service-requests/{created.Id}",
-            "customer@company.com");
+            Customer);
         updateRequest.Content = JsonContent.Create(new SaveServiceRequestRequest(
             updatedService.Id,
             "Need a new split AC installed.",
             "Sardarpura, Jodhpur",
             DateOnly.FromDateTime(DateTime.Today.AddDays(2)),
             new TimeOnly(11, 0)));
-        var updateResponse = await _client.SendAsync(updateRequest);
+        var updateResponse = await _api.Http.SendAsync(updateRequest);
         var updated = await updateResponse.Content.ReadFromJsonAsync<ServiceRequestResponse>(JsonOptions);
 
         Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
@@ -177,28 +166,28 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
     [Fact]
     public async Task CancelOwnRequest_MarksRequestCancelled_AndBlocksFurtherEdits()
     {
-        var service = await GetCatalogueServiceAsync("Home Deep Cleaning");
-        var created = await CreateCustomerRequestAsync(
-            "customer@company.com",
+        var service = await _api.GetCatalogueServiceAsync("Home Deep Cleaning");
+        var created = await _api.CreateRequestAsync(
+            Customer,
             CreateValidRequest(service.Id, "Need a full home clean."));
 
-        using var cancelRequest = await CreateAuthorizedRequestAsync(
+        using var cancelRequest = await _api.CreateAuthorizedRequestAsync(
             HttpMethod.Post,
             $"/api/service-requests/{created.Id}/cancel",
-            "customer@company.com");
-        var cancelResponse = await _client.SendAsync(cancelRequest);
+            Customer);
+        var cancelResponse = await _api.Http.SendAsync(cancelRequest);
         var cancelled = await cancelResponse.Content.ReadFromJsonAsync<ServiceRequestResponse>(JsonOptions);
 
         Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);
         Assert.NotNull(cancelled);
         Assert.Equal("Cancelled", cancelled.Status);
 
-        using var updateRequest = await CreateAuthorizedRequestAsync(
+        using var updateRequest = await _api.CreateAuthorizedRequestAsync(
             HttpMethod.Put,
             $"/api/service-requests/{created.Id}",
-            "customer@company.com");
+            Customer);
         updateRequest.Content = JsonContent.Create(CreateValidRequest(service.Id, "Updated after cancel."));
-        var updateResponse = await _client.SendAsync(updateRequest);
+        var updateResponse = await _api.Http.SendAsync(updateRequest);
 
         Assert.Equal(HttpStatusCode.BadRequest, updateResponse.StatusCode);
     }
@@ -206,13 +195,13 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
     [Fact]
     public async Task CreateOwnRequest_ReturnsForbidden_ForProvider()
     {
-        var service = await GetCatalogueServiceAsync("Fan Installation");
-        using var request = await CreateAuthorizedRequestAsync(
+        var service = await _api.GetCatalogueServiceAsync("Fan Installation");
+        using var request = await _api.CreateAuthorizedRequestAsync(
             HttpMethod.Post,
             "/api/service-requests",
-            "provider@company.com");
+            Provider);
         request.Content = JsonContent.Create(CreateValidRequest(service.Id));
-        var response = await _client.SendAsync(request);
+        var response = await _api.Http.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -220,85 +209,19 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
     [Fact]
     public async Task CreateOwnRequest_ReturnsBadRequest_WhenPreferredDateIsInThePast()
     {
-        var service = await GetCatalogueServiceAsync("Pipe Blockage");
-        using var request = await CreateAuthorizedRequestAsync(
+        var service = await _api.GetCatalogueServiceAsync("Pipe Blockage");
+        using var request = await _api.CreateAuthorizedRequestAsync(
             HttpMethod.Post,
             "/api/service-requests",
-            "customer@company.com");
+            Customer);
         request.Content = JsonContent.Create(new SaveServiceRequestRequest(
             service.Id,
             "Kitchen sink is blocked.",
             "Ratanada, Jodhpur",
             DateOnly.FromDateTime(DateTime.Today.AddDays(-1)),
             new TimeOnly(10, 0)));
-        var response = await _client.SendAsync(request);
+        var response = await _api.Http.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    private async Task<ServiceRequestResponse> CreateCustomerRequestAsync(
-        string email,
-        SaveServiceRequestRequest body)
-    {
-        using var request = await CreateAuthorizedRequestAsync(HttpMethod.Post, "/api/service-requests", email);
-        request.Content = JsonContent.Create(body);
-        var response = await _client.SendAsync(request);
-        var created = await response.Content.ReadFromJsonAsync<ServiceRequestResponse>(JsonOptions);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.NotNull(created);
-        return created;
-    }
-
-    private async Task<CatalogueServiceResponse> GetCatalogueServiceAsync(string serviceName)
-    {
-        using var request = await CreateAuthorizedRequestAsync(
-            HttpMethod.Get,
-            "/api/catalogue/services",
-            "customer@company.com");
-        var response = await _client.SendAsync(request);
-        var services = await response.Content.ReadFromJsonAsync<CatalogueServiceResponse[]>(JsonOptions);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.NotNull(services);
-        return services.Single(service => service.Name == serviceName);
-    }
-
-    private async Task RegisterCustomerAsync(string email)
-    {
-        var response = await _client.PostAsJsonAsync(
-            "/api/auth/register",
-            new RegisterRequest("Other Customer", email, "9876543210", "P@55word12345", UserRoleNames.Customer));
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    private async Task<HttpRequestMessage> CreateAuthorizedRequestAsync(HttpMethod method, string path, string email)
-    {
-        var token = await LoginAsync(email);
-        var request = new HttpRequestMessage(method, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return request;
-    }
-
-    private async Task<string> LoginAsync(string email)
-    {
-        var response = await _client.PostAsJsonAsync(
-            "/api/auth/login",
-            new LoginRequest(email, "P@55word12345"));
-        var payload = await response.Content.ReadFromJsonAsync<AuthResponse>(JsonOptions);
-        Assert.NotNull(payload);
-        return payload.Token;
-    }
-
-    private static SaveServiceRequestRequest CreateValidRequest(
-        int serviceId,
-        string description = "AC is running but not cooling.")
-    {
-        return new SaveServiceRequestRequest(
-            serviceId,
-            description,
-            "Ratanada, Jodhpur",
-            DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
-            new TimeOnly(10, 0));
     }
 }

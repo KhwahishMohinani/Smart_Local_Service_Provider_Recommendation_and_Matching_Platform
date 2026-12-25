@@ -4,24 +4,14 @@ public sealed record RecommendationSignals(
     double DistanceKm,
     decimal ServiceRadiusKm,
     decimal AverageRating,
-    int ExperienceYears,
-    int RepeatHireCount);
+    int ExperienceYears);
 
 public sealed record RecommendationWeights(
     double Distance,
     double Rating,
-    double Experience,
-    double RepeatHire)
+    double Experience)
 {
-    /// <summary>Weights once completed bookings exist and repeat hires can be counted.</summary>
-    public static RecommendationWeights WithRepeatHires { get; } = new(0.40, 0.25, 0.15, 0.20);
-
-    /// <summary>Same weights with the repeat-hire share spread proportionally over the other signals.</summary>
-    public static RecommendationWeights WithoutRepeatHires { get; } = new(
-        0.40 / 0.80,
-        0.25 / 0.80,
-        0.15 / 0.80,
-        0);
+    public static RecommendationWeights Default { get; } = new(0.50, 0.3125, 0.1875);
 }
 
 /// <summary>
@@ -33,14 +23,12 @@ public static class RecommendationScoreCalculator
     public const double NeutralRatingScore = 0.5;
     public const decimal MaxRating = 5m;
     public const int ExperienceCapYears = 10;
-    public const int RepeatHireCap = 3;
 
     public static double Score(RecommendationSignals signals, RecommendationWeights weights)
     {
         return weights.Distance * DistanceScore(signals.DistanceKm, signals.ServiceRadiusKm)
             + weights.Rating * RatingScore(signals.AverageRating)
-            + weights.Experience * ExperienceScore(signals.ExperienceYears)
-            + weights.RepeatHire * RepeatHireScore(signals.RepeatHireCount);
+            + weights.Experience * ExperienceScore(signals.ExperienceYears);
     }
 
     /// <summary>1 when the provider is at the customer's door, 0 at the edge of the provider's radius.</summary>
@@ -55,10 +43,16 @@ public static class RecommendationScoreCalculator
         return Math.Clamp(1 - distanceKm / radius, 0, 1);
     }
 
+    /// <summary>A provider starts at 0 and only gets an average once a customer has rated them.</summary>
+    public static bool HasRating(decimal averageRating)
+    {
+        return averageRating > 0;
+    }
+
     /// <summary>Providers with no rating yet get a neutral score so new providers are not buried.</summary>
     public static double RatingScore(decimal averageRating)
     {
-        if (averageRating <= 0)
+        if (!HasRating(averageRating))
         {
             return NeutralRatingScore;
         }
@@ -69,11 +63,5 @@ public static class RecommendationScoreCalculator
     public static double ExperienceScore(int experienceYears)
     {
         return Math.Clamp((double)experienceYears / ExperienceCapYears, 0, 1);
-    }
-
-    /// <summary>Capped so repeat history boosts a provider without taking over the ranking.</summary>
-    public static double RepeatHireScore(int repeatHireCount)
-    {
-        return Math.Clamp((double)repeatHireCount / RepeatHireCap, 0, 1);
     }
 }

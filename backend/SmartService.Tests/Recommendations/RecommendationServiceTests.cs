@@ -100,6 +100,17 @@ public sealed class RecommendationServiceTests
     }
 
     [Fact]
+    public async Task RankAsync_ReturnsCurrentCataloguePrice_NotThePriceCopiedWhenTheProviderJoined()
+    {
+        var request = CreateRequest(2, customerPrice: 999m);
+        _recommendationStore.Add(CreateProvider(1, "Stale Price", price: 899m));
+
+        var result = await _service.RankAsync(request, CancellationToken.None);
+
+        Assert.Equal(999m, Assert.Single(result).Price);
+    }
+
+    [Fact]
     public async Task RankAsync_ReturnsEmpty_WhenNoProviderQualifies()
     {
         var result = await _service.RankAsync(_request, CancellationToken.None);
@@ -107,7 +118,7 @@ public sealed class RecommendationServiceTests
         Assert.Empty(result);
     }
 
-    private static ServiceRequest CreateRequest(int id)
+    private static ServiceRequest CreateRequest(int id, decimal customerPrice = 899m)
     {
         return new ServiceRequest
         {
@@ -118,8 +129,10 @@ public sealed class RecommendationServiceTests
             {
                 Id = ServiceId,
                 CategoryId = CategoryId,
+                Category = new ServiceCategory { Id = CategoryId, Name = "AC Repair", IsActive = true },
                 Name = "AC Gas Refilling",
-                CustomerPrice = 899m
+                CustomerPrice = customerPrice,
+                IsActive = true
             },
             Latitude = CustomerLatitude,
             Longitude = CustomerLongitude,
