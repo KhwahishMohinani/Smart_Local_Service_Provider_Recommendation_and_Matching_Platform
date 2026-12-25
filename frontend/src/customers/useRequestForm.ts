@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   getCatalogueCategories,
   getCatalogueServices,
@@ -12,7 +12,15 @@ import {
   updateServiceRequest,
   type SaveServiceRequest,
 } from '../api/serviceRequestApi'
-import { isOpenRequest, toTimeInputValue } from './formatServiceRequest'
+import { isChangeableRequest, toTimeInputValue } from './formatServiceRequest'
+
+export const MAX_BOOKING_DAYS_AHEAD = 4
+
+export const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`)
+
+function toHourOption(time: string): string {
+  return HOUR_OPTIONS.includes(time) ? time : ''
+}
 
 export interface RequestFormState {
   categoryId: string
@@ -48,6 +56,9 @@ export function useRequestForm(token: string | null, requestId: string | undefin
   const navigate = useNavigate()
   const isEdit = requestId !== undefined
   const parsedRequestId = Number(requestId)
+  const [searchParams] = useSearchParams()
+  const copyFromId = Number(searchParams.get('copyFrom'))
+  const isCopy = !isEdit && Number.isInteger(copyFromId) && copyFromId > 0
   const [categories, setCategories] = useState<ServiceCategory[]>([])
   const [catalogueServices, setCatalogueServices] = useState<CatalogueService[]>([])
   const [requestForm, setRequestForm] = useState<RequestFormState>(emptyRequestForm)
@@ -77,10 +88,11 @@ export function useRequestForm(token: string | null, requestId: string | undefin
       }
 
       try {
-        const [loadedCategories, loadedServices, existingRequest] = await Promise.all([
+        const [loadedCategories, loadedServices, existingRequest, sourceRequest] = await Promise.all([
           getCatalogueCategories(authToken),
           getCatalogueServices(authToken),
           isEdit ? getOwnServiceRequest(authToken, parsedRequestId) : Promise.resolve(null),
+          isCopy ? getOwnServiceRequest(authToken, copyFromId).catch(() => null) : Promise.resolve(null),
         ])
 
         if (!isMounted) {
@@ -91,9 +103,9 @@ export function useRequestForm(token: string | null, requestId: string | undefin
         setCatalogueServices(loadedServices)
 
         if (existingRequest) {
-          if (!isOpenRequest(existingRequest.status)) {
+          if (!isChangeableRequest(existingRequest.status)) {
             setIsUnavailable(true)
-            setError('Only an open request can be edited.')
+            setError('This request can no longer be edited.')
             return
           }
 
@@ -103,7 +115,19 @@ export function useRequestForm(token: string | null, requestId: string | undefin
             description: existingRequest.description,
             address: existingRequest.address,
             preferredDate: existingRequest.preferredDate,
-            preferredTime: toTimeInputValue(existingRequest.preferredTime),
+            preferredTime: toHourOption(toTimeInputValue(existingRequest.preferredTime)),
+          })
+          return
+        }
+
+        if (sourceRequest) {
+          setRequestForm({
+            categoryId: String(sourceRequest.categoryId),
+            serviceId: String(sourceRequest.serviceId),
+            description: sourceRequest.description,
+            address: sourceRequest.address,
+            preferredDate: tomorrowDateValue(),
+            preferredTime: '',
           })
           return
         }
@@ -131,7 +155,7 @@ export function useRequestForm(token: string | null, requestId: string | undefin
     return () => {
       isMounted = false
     }
-  }, [isEdit, parsedRequestId, token])
+  }, [copyFromId, isCopy, isEdit, parsedRequestId, token])
 
   function updateField(field: keyof RequestFormState, value: string) {
     setRequestForm((current) => ({ ...current, [field]: value }))
@@ -158,10 +182,10 @@ export function useRequestForm(token: string | null, requestId: string | undefin
       const request = toSaveRequest(requestForm)
       if (isEdit) {
         await updateServiceRequest(token, parsedRequestId, request)
-        navigate('/requests', { state: { statusMessage: 'Request updated.' } })
+        navigate(`/requests/${parsedRequestId}`, { state: { statusMessage: 'Request updated.', wasRematched: true } })
       } else {
-        await createServiceRequest(token, request)
-        navigate('/requests', { state: { statusMessage: 'Request submitted.' } })
+        const created = await createServiceRequest(token, request)
+        navigate(`/requests/${created.id}`, { state: { statusMessage: 'Request submitted.' } })
       }
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'The request could not be completed.')
@@ -197,6 +221,12 @@ function toSaveRequest(form: RequestFormState): SaveServiceRequest {
 
 export function todayDateValue(): string {
   return toDateInputValue(new Date())
+}
+
+export function lastBookableDateValue(): string {
+  const lastDay = new Date()
+  lastDay.setDate(lastDay.getDate() + MAX_BOOKING_DAYS_AHEAD)
+  return toDateInputValue(lastDay)
 }
 
 function tomorrowDateValue(): string {

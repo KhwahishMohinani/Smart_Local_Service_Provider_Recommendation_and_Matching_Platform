@@ -22,9 +22,22 @@ public sealed class ServiceRequest
 
     public TimeOnly PreferredTime { get; set; }
 
-    public ServiceRequestStatus Status { get; set; } = ServiceRequestStatus.Open;
+    public ServiceRequestStatus Status { get; set; } = ServiceRequestStatus.Matching;
 
     public DateTime CreatedAtUtc { get; set; }
 
+    /// <summary>
+    /// Incremented each time matching restarts, so candidates and offers from an earlier
+    /// ranking are never reused after the customer edits the request.
+    /// </summary>
+    public int MatchingRound { get; set; }
+
+    /// <summary>
+    /// Latest moment a provider can still accept: two hours before the slot starts.
+    /// </summary>
+    public DateTime? MatchingDeadlineUtc { get; set; }
+
     public Service Service { get; set; } = null!;
+
+    public ICollection<Booking> Bookings { get; set; } = new List<Booking>();
 }

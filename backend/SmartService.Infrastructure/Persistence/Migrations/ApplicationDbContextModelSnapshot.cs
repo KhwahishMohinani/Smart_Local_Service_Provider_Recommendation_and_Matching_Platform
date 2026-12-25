@@ -155,6 +155,157 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("SmartService.Domain.Entities.Booking", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CustomerUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("MatchReasons")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("MatchScore")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<int>("ProviderProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ServiceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ServiceRequestId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SlotEnd")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("SlotStart")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerUserId");
+
+                    b.HasIndex("ServiceId");
+
+                    b.HasIndex("ServiceRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Bookings_ServiceRequestId_Active")
+                        .HasFilter("[Status] IN ('Accepted', 'InProgress')");
+
+                    b.HasIndex("ProviderProfileId", "SlotStart")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Bookings_ProviderProfileId_SlotStart_Active")
+                        .HasFilter("[Status] IN ('Accepted', 'InProgress')");
+
+                    b.ToTable("Bookings");
+                });
+
+            modelBuilder.Entity("SmartService.Domain.Entities.BookingStatusChange", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BookingId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ChangedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("FromStatus")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId");
+
+                    b.ToTable("BookingStatusChanges");
+                });
+
+            modelBuilder.Entity("SmartService.Domain.Entities.MatchCandidate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("DistanceKm")
+                        .HasPrecision(8, 2)
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<int>("MatchScore")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MatchingRound")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProviderProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Rank")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reasons")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("ServiceRequestId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProviderProfileId");
+
+                    b.HasIndex("ServiceRequestId", "MatchingRound", "Rank");
+
+                    b.ToTable("MatchCandidates");
+                });
+
             modelBuilder.Entity("SmartService.Domain.Entities.ProviderCategory", b =>
                 {
                     b.Property<int>("Id")
@@ -299,6 +450,109 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.ToTable("ProviderServices");
                 });
 
+            modelBuilder.Entity("SmartService.Domain.Entities.ProviderTimeOff", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("EndsAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ProviderProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProviderProfileId", "EndsAt");
+
+                    b.ToTable("ProviderTimeOff");
+                });
+
+            modelBuilder.Entity("SmartService.Domain.Entities.ProviderWorkingHours", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("DayOfWeek")
+                        .HasColumnType("int");
+
+                    b.Property<TimeOnly>("EndTime")
+                        .HasColumnType("time");
+
+                    b.Property<int>("ProviderProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<TimeOnly>("StartTime")
+                        .HasColumnType("time");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProviderProfileId", "DayOfWeek");
+
+                    b.ToTable("ProviderWorkingHours");
+                });
+
+            modelBuilder.Entity("SmartService.Domain.Entities.RequestOffer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("MatchCandidateId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("OfferedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ProviderProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ServiceRequestId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MatchCandidateId");
+
+                    b.HasIndex("ServiceRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_RequestOffers_ServiceRequestId_Live")
+                        .HasFilter("[Status] = 'Offered'");
+
+                    b.HasIndex("ProviderProfileId", "Status");
+
+                    b.HasIndex("Status", "ExpiresAtUtc");
+
+                    b.ToTable("RequestOffers");
+                });
+
             modelBuilder.Entity("SmartService.Domain.Entities.Service", b =>
                 {
                     b.Property<int>("Id")
@@ -399,6 +653,12 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                         .HasPrecision(9, 6)
                         .HasColumnType("decimal(9,6)");
 
+                    b.Property<DateTime?>("MatchingDeadlineUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("MatchingRound")
+                        .HasColumnType("int");
+
                     b.Property<DateOnly>("PreferredDate")
                         .HasColumnType("date");
 
@@ -418,6 +678,8 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.HasIndex("CustomerUserId");
 
                     b.HasIndex("ServiceId");
+
+                    b.HasIndex("Status", "MatchingDeadlineUtc");
 
                     b.ToTable("ServiceRequests");
                 });
@@ -551,6 +813,63 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SmartService.Domain.Entities.Booking", b =>
+                {
+                    b.HasOne("SmartService.Domain.Entities.ProviderProfile", "ProviderProfile")
+                        .WithMany()
+                        .HasForeignKey("ProviderProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartService.Domain.Entities.Service", "Service")
+                        .WithMany()
+                        .HasForeignKey("ServiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartService.Domain.Entities.ServiceRequest", "ServiceRequest")
+                        .WithMany("Bookings")
+                        .HasForeignKey("ServiceRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ProviderProfile");
+
+                    b.Navigation("Service");
+
+                    b.Navigation("ServiceRequest");
+                });
+
+            modelBuilder.Entity("SmartService.Domain.Entities.BookingStatusChange", b =>
+                {
+                    b.HasOne("SmartService.Domain.Entities.Booking", "Booking")
+                        .WithMany("StatusChanges")
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+                });
+
+            modelBuilder.Entity("SmartService.Domain.Entities.MatchCandidate", b =>
+                {
+                    b.HasOne("SmartService.Domain.Entities.ProviderProfile", "ProviderProfile")
+                        .WithMany()
+                        .HasForeignKey("ProviderProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartService.Domain.Entities.ServiceRequest", "ServiceRequest")
+                        .WithMany()
+                        .HasForeignKey("ServiceRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ProviderProfile");
+
+                    b.Navigation("ServiceRequest");
+                });
+
             modelBuilder.Entity("SmartService.Domain.Entities.ProviderCategory", b =>
                 {
                     b.HasOne("SmartService.Domain.Entities.ServiceCategory", "Category")
@@ -589,6 +908,55 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.Navigation("Service");
                 });
 
+            modelBuilder.Entity("SmartService.Domain.Entities.ProviderTimeOff", b =>
+                {
+                    b.HasOne("SmartService.Domain.Entities.ProviderProfile", "ProviderProfile")
+                        .WithMany("TimeOff")
+                        .HasForeignKey("ProviderProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ProviderProfile");
+                });
+
+            modelBuilder.Entity("SmartService.Domain.Entities.ProviderWorkingHours", b =>
+                {
+                    b.HasOne("SmartService.Domain.Entities.ProviderProfile", "ProviderProfile")
+                        .WithMany("WorkingHours")
+                        .HasForeignKey("ProviderProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ProviderProfile");
+                });
+
+            modelBuilder.Entity("SmartService.Domain.Entities.RequestOffer", b =>
+                {
+                    b.HasOne("SmartService.Domain.Entities.MatchCandidate", "MatchCandidate")
+                        .WithMany()
+                        .HasForeignKey("MatchCandidateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartService.Domain.Entities.ProviderProfile", "ProviderProfile")
+                        .WithMany()
+                        .HasForeignKey("ProviderProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SmartService.Domain.Entities.ServiceRequest", "ServiceRequest")
+                        .WithMany()
+                        .HasForeignKey("ServiceRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("MatchCandidate");
+
+                    b.Navigation("ProviderProfile");
+
+                    b.Navigation("ServiceRequest");
+                });
+
             modelBuilder.Entity("SmartService.Domain.Entities.Service", b =>
                 {
                     b.HasOne("SmartService.Domain.Entities.ServiceCategory", "Category")
@@ -611,11 +979,20 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.Navigation("Service");
                 });
 
+            modelBuilder.Entity("SmartService.Domain.Entities.Booking", b =>
+                {
+                    b.Navigation("StatusChanges");
+                });
+
             modelBuilder.Entity("SmartService.Domain.Entities.ProviderProfile", b =>
                 {
                     b.Navigation("CategoryExperiences");
 
                     b.Navigation("OfferedServices");
+
+                    b.Navigation("TimeOff");
+
+                    b.Navigation("WorkingHours");
                 });
 
             modelBuilder.Entity("SmartService.Domain.Entities.Service", b =>
@@ -626,6 +1003,11 @@ namespace SmartService.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("SmartService.Domain.Entities.ServiceCategory", b =>
                 {
                     b.Navigation("Services");
+                });
+
+            modelBuilder.Entity("SmartService.Domain.Entities.ServiceRequest", b =>
+                {
+                    b.Navigation("Bookings");
                 });
 #pragma warning restore 612, 618
         }

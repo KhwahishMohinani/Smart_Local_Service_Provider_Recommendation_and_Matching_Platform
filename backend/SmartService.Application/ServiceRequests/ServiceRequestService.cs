@@ -1,5 +1,7 @@
 using SmartService.Application.Catalogue;
 using SmartService.Application.Common.Exceptions;
+using SmartService.Application.Common.Time;
+using SmartService.Application.Matching;
 using SmartService.Application.Providers;
 using SmartService.Application.ServiceRequests.Dtos;
 using SmartService.Domain.Entities;
@@ -12,24 +14,24 @@ public sealed class ServiceRequestService : IServiceRequestService
     private const int MaxDescriptionLength = 1000;
     private const int MaxAddressLength = 250;
 
-    // Preferred dates and times are customer wall-clock values in the business time zone (IST).
-    private static readonly TimeZoneInfo BusinessTimeZone = FindBusinessTimeZone();
-
     private readonly IServiceRequestStore _serviceRequestStore;
     private readonly ICatalogueStore _catalogueStore;
     private readonly IGeocodingService _geocodingService;
-    private readonly TimeProvider _timeProvider;
+    private readonly IMatchingService _matchingService;
+    private readonly IPlatformClock _clock;
 
     public ServiceRequestService(
         IServiceRequestStore serviceRequestStore,
         ICatalogueStore catalogueStore,
         IGeocodingService geocodingService,
-        TimeProvider timeProvider)
+        IMatchingService matchingService,
+        IPlatformClock clock)
     {
         _serviceRequestStore = serviceRequestStore;
         _catalogueStore = catalogueStore;
         _geocodingService = geocodingService;
-        _timeProvider = timeProvider;
+        _matchingService = matchingService;
+        _clock = clock;
     }
 
     public async Task<IReadOnlyList<ServiceRequestResponse>> GetOwnRequestsAsync(
@@ -67,13 +69,14 @@ public sealed class ServiceRequestService : IServiceRequestService
             CustomerUserId = customerUserId,
             ServiceId = service.Id,
             Service = service,
-            Status = ServiceRequestStatus.Open,
-            CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime
+            Status = ServiceRequestStatus.Matching,
+            CreatedAtUtc = _clock.UtcNow
         };
         ApplyRequestChanges(serviceRequest, request, coordinates);
 
         await _serviceRequestStore.AddAsync(serviceRequest, cancellationToken);
         await _serviceRequestStore.SaveChangesAsync(cancellationToken);
+        await _matchingService.StartMatchingAsync(serviceRequest, cancellationToken);
 
         return ServiceRequestMapper.ToResponse(serviceRequest);
     }
@@ -87,17 +90,22 @@ public sealed class ServiceRequestService : IServiceRequestService
         ValidateSaveRequest(request);
 
         var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
-        EnsureRequestIsOpen(serviceRequest);
+        EnsureRequestIsChangeable(serviceRequest);
 
         var service = await GetAvailableServiceAsync(request.ServiceId, cancellationToken);
         var coordinates = await ResolveCoordinatesAsync(serviceRequest, request.Address, cancellationToken);
+
+        await _matchingService.WithdrawLiveOfferAsync(serviceRequest, cancellationToken);
 
         serviceRequest.ServiceId = service.Id;
         serviceRequest.Service = service;
         ApplyRequestChanges(serviceRequest, request, coordinates);
 
         await _serviceRequestStore.SaveChangesAsync(cancellationToken);
-        return ServiceRequestMapper.ToResponse(serviceRequest);
+        await _matchingService.StartMatchingAsync(serviceRequest, cancellationToken);
+
+        var savedRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, serviceRequest.Id, cancellationToken);
+        return ServiceRequestMapper.ToResponse(savedRequest);
     }
 
     public async Task<ServiceRequestResponse> CancelOwnRequestAsync(
@@ -106,8 +114,9 @@ public sealed class ServiceRequestService : IServiceRequestService
         CancellationToken cancellationToken)
     {
         var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
-        EnsureRequestIsOpen(serviceRequest);
+        EnsureRequestIsChangeable(serviceRequest);
 
+        await _matchingService.WithdrawLiveOfferAsync(serviceRequest, cancellationToken);
         serviceRequest.Status = ServiceRequestStatus.Cancelled;
         await _serviceRequestStore.SaveChangesAsync(cancellationToken);
         return ServiceRequestMapper.ToResponse(serviceRequest);
@@ -181,35 +190,44 @@ public sealed class ServiceRequestService : IServiceRequestService
 
     private void EnsurePreferredSlotIsUpcoming(DateOnly preferredDate, TimeOnly preferredTime)
     {
-        var now = TimeZoneInfo.ConvertTime(_timeProvider.GetUtcNow(), BusinessTimeZone).DateTime;
+        var now = _clock.LocalNow;
         var today = DateOnly.FromDateTime(now);
-        var currentTime = TimeOnly.FromDateTime(now);
 
         if (preferredDate < today)
         {
             throw new RequestValidationException("Preferred date cannot be in the past.");
         }
 
-        if (preferredDate == today && preferredTime <= currentTime)
+        if (preferredDate > today.AddDays(MatchingTimeRules.MaxBookingDaysAhead))
         {
-            throw new RequestValidationException("Preferred time must be later than the current time.");
+            throw new RequestValidationException(
+                $"Choose a date within the next {MatchingTimeRules.MaxBookingDaysAhead} days.");
+        }
+
+        if (!MatchingTimeRules.IsWholeHour(preferredTime))
+        {
+            throw new RequestValidationException("Choose a preferred time on the hour, such as 10:00 or 11:00.");
+        }
+
+        var slotStartUtc = _clock.ToUtc(preferredDate.ToDateTime(preferredTime));
+        if (!MatchingTimeRules.HasMinimumLeadTime(_clock.UtcNow, slotStartUtc))
+        {
+            throw new RequestValidationException(
+                "Choose a time at least 2 hours 15 minutes from now so a provider has time to confirm.");
         }
     }
 
-    private static void EnsureRequestIsOpen(ServiceRequest serviceRequest)
+    private static void EnsureRequestIsChangeable(ServiceRequest serviceRequest)
     {
-        ServiceRequestGuard.EnsureRequestIsOpen(serviceRequest, "Only an open request can be changed.");
-    }
-
-    private static TimeZoneInfo FindBusinessTimeZone()
-    {
-        try
+        if (serviceRequest.Status is not (ServiceRequestStatus.Matching or ServiceRequestStatus.NoProviderFound))
         {
-            return TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
+            throw new RequestValidationException(serviceRequest.Status switch
+            {
+                ServiceRequestStatus.Booked => "This request is already booked. Manage it from your bookings instead.",
+                ServiceRequestStatus.Expired =>
+                    "This request expired because its time slot has passed. Create a new request instead.",
+                _ => "Only a request that is still being matched can be changed."
+            });
         }
     }
 }

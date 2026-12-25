@@ -1,39 +1,27 @@
 using SmartService.Application.Recommendations.Dtos;
-using SmartService.Application.ServiceRequests;
 using SmartService.Domain.Entities;
 
 namespace SmartService.Application.Recommendations;
 
 public sealed class RecommendationService : IRecommendationService
 {
-    private readonly IServiceRequestStore _serviceRequestStore;
     private readonly IRecommendationStore _recommendationStore;
 
-    public RecommendationService(
-        IServiceRequestStore serviceRequestStore,
-        IRecommendationStore recommendationStore)
+    public RecommendationService(IRecommendationStore recommendationStore)
     {
-        _serviceRequestStore = serviceRequestStore;
         _recommendationStore = recommendationStore;
     }
 
-    public async Task<IReadOnlyList<RecommendedProviderResponse>> GetRecommendationsAsync(
-        string customerUserId,
-        int requestId,
+    public async Task<IReadOnlyList<RecommendedProviderResponse>> RankAsync(
+        ServiceRequest serviceRequest,
         CancellationToken cancellationToken)
     {
-        var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(
-            customerUserId,
-            requestId,
-            cancellationToken);
-        ServiceRequestGuard.EnsureRequestIsOpen(
-            serviceRequest,
-            "Recommendations are only available for open requests.");
-        ServiceRequestGuard.EnsureServiceIsAvailable(serviceRequest.Service);
-
         var candidates = await _recommendationStore.ListCandidateProvidersAsync(
             serviceRequest.ServiceId,
             cancellationToken);
+
+        // Completed bookings are now recorded, but repeat-hire scoring belongs to the
+        // personalization phase, so ranking uses the three signals available today.
         var weights = RecommendationWeights.Default;
         var price = serviceRequest.Service.CustomerPrice;
 

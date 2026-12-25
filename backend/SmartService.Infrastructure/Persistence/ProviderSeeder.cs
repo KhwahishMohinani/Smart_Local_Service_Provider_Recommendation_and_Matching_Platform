@@ -25,6 +25,7 @@ public static class ProviderSeeder
             .Include(profile => profile.CategoryExperiences)
             .Include(profile => profile.OfferedServices)
             .ThenInclude(offeredService => offeredService.Service)
+            .Include(profile => profile.WorkingHours)
             .FirstOrDefaultAsync(profile => profile.UserId == demoProvider.Id);
 
         if (existingProfile is not null)
@@ -69,7 +70,8 @@ public static class ProviderSeeder
                     IndicativePrice = service.CustomerPrice,
                     IsActive = true
                 })
-                .ToList()
+                .ToList(),
+            WorkingHours = CreateDemoWorkingHours()
         };
 
         dbContext.ProviderProfiles.Add(profile);
@@ -129,12 +131,34 @@ public static class ProviderSeeder
             hasChanges = true;
         }
 
+        if (profile.WorkingHours.Count == 0)
+        {
+            foreach (var range in CreateDemoWorkingHours())
+            {
+                profile.WorkingHours.Add(range);
+            }
+
+            hasChanges = true;
+        }
+
         if (hasChanges)
         {
             await dbContext.SaveChangesAsync();
         }
 
         await EnsureDemoIdentityDocumentAsync(services, dbContext, profile);
+    }
+
+    private static List<ProviderWorkingHours> CreateDemoWorkingHours()
+    {
+        return Enum.GetValues<DayOfWeek>()
+            .Select(day => new ProviderWorkingHours
+            {
+                DayOfWeek = day,
+                StartTime = new TimeOnly(9, 0),
+                EndTime = new TimeOnly(19, 0)
+            })
+            .ToList();
     }
 
     private static async Task EnsureDemoIdentityDocumentAsync(

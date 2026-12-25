@@ -12,4 +12,12 @@ public sealed record ServiceRequestResponse(
     DateOnly PreferredDate,
     TimeOnly PreferredTime,
     string Status,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    MatchedProviderResponse? MatchedProvider);
+
+public sealed record MatchedProviderResponse(
+    int BookingId,
+    string BusinessName,
+    string BookingStatus,
+    int MatchScore,
+    IReadOnlyList<string> Reasons);

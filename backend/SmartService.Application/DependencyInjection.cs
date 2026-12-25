@@ -1,7 +1,11 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartService.Application.Auth;
+using SmartService.Application.Availability;
+using SmartService.Application.Bookings;
 using SmartService.Application.Catalogue;
+using SmartService.Application.Common.Time;
+using SmartService.Application.Matching;
 using SmartService.Application.Providers;
 using SmartService.Application.Recommendations;
 using SmartService.Application.ServiceRequests;
@@ -10,15 +14,24 @@ namespace SmartService.Application;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddApplication(this IServiceCollection services)
+    public static IServiceCollection AddApplication(this IServiceCollection services, string? timeZoneId = null)
     {
         services.TryAddSingleton(TimeProvider.System);
+        var timeZone = TimeZoneInfo.FindSystemTimeZoneById(
+            string.IsNullOrWhiteSpace(timeZoneId) ? PlatformClock.DefaultTimeZoneId : timeZoneId);
+        services.AddSingleton<IPlatformClock>(provider =>
+            new PlatformClock(provider.GetRequiredService<TimeProvider>(), timeZone));
+
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ICatalogueService, CatalogueService>();
         services.AddScoped<IProviderProfileService, ProviderProfileService>();
         services.AddScoped<IProviderVerificationService, ProviderVerificationService>();
         services.AddScoped<IServiceRequestService, ServiceRequestService>();
         services.AddScoped<IRecommendationService, RecommendationService>();
+        services.AddScoped<IProviderAvailabilityService, ProviderAvailabilityService>();
+        services.AddScoped<IProviderAvailabilityChecker, ProviderAvailabilityChecker>();
+        services.AddScoped<IMatchingService, MatchingService>();
+        services.AddScoped<IBookingService, BookingService>();
         return services;
     }
 }

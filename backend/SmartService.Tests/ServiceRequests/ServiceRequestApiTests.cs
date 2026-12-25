@@ -1,12 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using SmartService.Application.Catalogue;
-using SmartService.Application.Providers;
-using SmartService.Application.ServiceRequests;
 using SmartService.Application.ServiceRequests.Dtos;
 using SmartService.Tests.Auth;
 using static SmartService.Tests.ServiceRequests.ServiceRequestApiClient;
@@ -15,17 +9,15 @@ namespace SmartService.Tests.ServiceRequests;
 
 public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactory>
 {
-    private readonly SmartServiceApiFactory _factory;
     private readonly ServiceRequestApiClient _api;
 
     public ServiceRequestApiTests(SmartServiceApiFactory factory)
     {
-        _factory = factory;
         _api = new ServiceRequestApiClient(factory.CreateClient());
     }
 
     [Fact]
-    public async Task CreateOwnRequest_SavesOpenRequest_ForCustomer()
+    public async Task CreateOwnRequest_StartsMatching_ForCustomer()
     {
         var service = await _api.GetCatalogueServiceAsync("AC Gas Refilling");
         var created = await _api.CreateRequestAsync(Customer, CreateValidRequest(service.Id));
@@ -33,9 +25,69 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal(service.Id, created.ServiceId);
         Assert.Equal("AC Gas Refilling", created.ServiceName);
         Assert.Equal("AC Repair", created.CategoryName);
-        Assert.Equal("Open", created.Status);
+        Assert.Equal("Matching", created.Status);
+        Assert.Null(created.MatchedProvider);
         Assert.Equal("AC is running but not cooling.", created.Description);
         Assert.Equal(899m, created.CustomerPrice);
+    }
+
+    [Fact]
+    public async Task CreateOwnRequest_MarksNoProviderFound_WhenNobodyOffersTheService()
+    {
+        var service = await _api.GetCatalogueServiceAsync("Tap Leakage");
+        var created = await _api.CreateRequestAsync(Customer, CreateValidRequest(service.Id));
+
+        Assert.Equal("NoProviderFound", created.Status);
+    }
+
+    [Fact]
+    public async Task CreateOwnRequest_ReturnsBadRequest_WhenPreferredTimeIsNotOnTheHour()
+    {
+        var service = await _api.GetCatalogueServiceAsync("AC Gas Refilling");
+        using var request = await _api.CreateAuthorizedRequestAsync(
+            HttpMethod.Post,
+            "/api/service-requests",
+            Customer);
+        request.Content = JsonContent.Create(new SaveServiceRequestRequest(
+            service.Id,
+            "AC is running but not cooling.",
+            "Ratanada, Jodhpur",
+            DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
+            new TimeOnly(10, 30)));
+        var response = await _api.Http.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("on the hour", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task CreateOwnRequest_ReturnsBadRequest_WhenSlotIsInsideTheMinimumLeadTime()
+    {
+        var service = await _api.GetCatalogueServiceAsync("AC Gas Refilling");
+        var platformNow = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, SmartServiceApiFactory.PlatformTimeZone);
+        var nextWholeHour = new DateTime(
+                platformNow.Year,
+                platformNow.Month,
+                platformNow.Day,
+                platformNow.Hour,
+                0,
+                0)
+            .AddHours(2);
+
+        using var request = await _api.CreateAuthorizedRequestAsync(
+            HttpMethod.Post,
+            "/api/service-requests",
+            Customer);
+        request.Content = JsonContent.Create(new SaveServiceRequestRequest(
+            service.Id,
+            "AC is running but not cooling.",
+            "Ratanada, Jodhpur",
+            DateOnly.FromDateTime(nextWholeHour),
+            TimeOnly.FromDateTime(nextWholeHour)));
+        var response = await _api.Http.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("2 hours 15 minutes", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -84,7 +136,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
     }
 
     [Fact]
-    public async Task UpdateOwnRequest_ChangesOpenRequest()
+    public async Task UpdateOwnRequest_ChangesRequest_AndRestartsMatching()
     {
         var originalService = await _api.GetCatalogueServiceAsync("AC Not Cooling");
         var updatedService = await _api.GetCatalogueServiceAsync("AC Installation");
@@ -99,7 +151,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
             "Need a new split AC installed.",
             "Sardarpura, Jodhpur",
             DateOnly.FromDateTime(DateTime.Today.AddDays(2)),
-            new TimeOnly(11, 30)));
+            new TimeOnly(11, 0)));
         var updateResponse = await _api.Http.SendAsync(updateRequest);
         var updated = await updateResponse.Content.ReadFromJsonAsync<ServiceRequestResponse>(JsonOptions);
 
@@ -108,7 +160,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal(updatedService.Id, updated.ServiceId);
         Assert.Equal("Need a new split AC installed.", updated.Description);
         Assert.Equal("Sardarpura, Jodhpur", updated.Address);
-        Assert.Equal("Open", updated.Status);
+        Assert.Equal("Matching", updated.Status);
     }
 
     [Fact]
@@ -171,52 +223,5 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         var response = await _api.Http.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Theory]
-    [InlineData(0, 30, HttpStatusCode.BadRequest)]
-    [InlineData(2, 0, HttpStatusCode.OK)]
-    public async Task CreateOwnRequest_ChecksPreferredSlotInIndianTime(
-        int preferredHour,
-        int preferredMinute,
-        HttpStatusCode expectedStatus)
-    {
-        // 20:00 UTC on 10 Jan is 01:30 IST on 11 Jan, so 00:30 IST that day has already passed.
-        var clock = new FixedTimeProvider(new DateTimeOffset(2027, 1, 10, 20, 0, 0, TimeSpan.Zero));
-        using var client = CreateClientWithServiceRequestClock(clock);
-        var service = await _api.GetCatalogueServiceAsync("Fan Installation");
-
-        var token = await _api.LoginAsync(Customer);
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/service-requests");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        request.Content = JsonContent.Create(new SaveServiceRequestRequest(
-            service.Id,
-            "Ceiling fan is making noise.",
-            "Ratanada, Jodhpur",
-            new DateOnly(2027, 1, 11),
-            new TimeOnly(preferredHour, preferredMinute)));
-        var response = await client.SendAsync(request);
-
-        Assert.Equal(expectedStatus, response.StatusCode);
-    }
-
-    private HttpClient CreateClientWithServiceRequestClock(TimeProvider clock)
-    {
-        return _factory
-            .WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-            {
-                services.RemoveAll<IServiceRequestService>();
-                services.AddScoped<IServiceRequestService>(provider => new ServiceRequestService(
-                    provider.GetRequiredService<IServiceRequestStore>(),
-                    provider.GetRequiredService<ICatalogueStore>(),
-                    provider.GetRequiredService<IGeocodingService>(),
-                    clock));
-            }))
-            .CreateClient();
-    }
-
-    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => utcNow;
     }
 }

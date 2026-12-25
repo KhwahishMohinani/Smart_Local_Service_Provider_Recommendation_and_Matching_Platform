@@ -10,7 +10,7 @@ using SmartService.Domain.Identity;
 namespace SmartService.Tests.ServiceRequests;
 
 /// <summary>
-/// Shared HTTP helpers for the service request and recommendation API tests.
+/// Shared HTTP helpers for the service request API tests.
 /// </summary>
 public sealed class ServiceRequestApiClient
 {

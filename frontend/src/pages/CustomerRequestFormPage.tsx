@@ -2,7 +2,13 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { RequiredLabel } from '../components/RequiredLabel'
 import { ServicePicker } from '../components/ServicePicker'
-import { todayDateValue, useRequestForm } from '../customers/useRequestForm'
+import {
+  HOUR_OPTIONS,
+  lastBookableDateValue,
+  MAX_BOOKING_DAYS_AHEAD,
+  todayDateValue,
+  useRequestForm,
+} from '../customers/useRequestForm'
 
 export function CustomerRequestFormPage() {
   const { requestId } = useParams()
@@ -112,6 +118,7 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
                 <input
                   type="date"
                   min={todayDateValue()}
+                  max={lastBookableDateValue()}
                   value={requestForm.preferredDate}
                   onChange={(event) => updateField('preferredDate', event.target.value)}
                   required
@@ -119,14 +126,24 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
               </label>
               <label>
                 <RequiredLabel>Preferred time</RequiredLabel>
-                <input
-                  type="time"
+                <select
                   value={requestForm.preferredTime}
                   onChange={(event) => updateField('preferredTime', event.target.value)}
                   required
-                />
+                >
+                  <option value="">Choose a time</option>
+                  {HOUR_OPTIONS.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
               </label>
             </div>
+            <span className="field-hint">
+              Each booking is a one-hour slot. You can book up to {MAX_BOOKING_DAYS_AHEAD} days ahead; choose a slot at
+              least 2 hours 15 minutes from now so a provider has time to confirm.
+            </span>
 
             <div className="action-row">
               <button type="submit" disabled={isSaving || categoryServices.length === 0 || !requestForm.serviceId}>

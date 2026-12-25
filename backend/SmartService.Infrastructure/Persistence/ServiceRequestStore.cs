@@ -47,6 +47,9 @@ public sealed class ServiceRequestStore : IServiceRequestStore
     {
         return _dbContext.ServiceRequests
             .Include(serviceRequest => serviceRequest.Service)
-            .ThenInclude(service => service.Category);
+            .ThenInclude(service => service.Category)
+            .Include(serviceRequest => serviceRequest.Bookings)
+            .ThenInclude(booking => booking.ProviderProfile)
+            .AsSplitQuery();
     }
 }

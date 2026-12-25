@@ -1,3 +1,4 @@
+using SmartService.API.BackgroundJobs;
 using SmartService.API.Middleware;
 using SmartService.Application;
 using SmartService.Infrastructure;
@@ -5,8 +6,13 @@ using SmartService.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddApplication();
+builder.Services.AddApplication(builder.Configuration["Platform:TimeZoneId"]);
 builder.Services.AddInfrastructure(builder.Configuration);
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddHostedService<MatchingBackgroundService>();
+}
+
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
