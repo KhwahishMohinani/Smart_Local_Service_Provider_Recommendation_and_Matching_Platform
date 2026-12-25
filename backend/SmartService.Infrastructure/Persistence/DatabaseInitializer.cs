@@ -11,10 +11,12 @@ public static class DatabaseInitializer
         var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         await dbContext.Database.MigrateAsync();
         await IdentitySeeder.SeedRolesAsync(scope.ServiceProvider);
+        await CatalogueSeeder.SeedAsync(scope.ServiceProvider);
 
         if (seedDemoUsers)
         {
             await IdentitySeeder.SeedDemoUsersAsync(scope.ServiceProvider);
+            await ProviderSeeder.SeedAsync(scope.ServiceProvider);
         }
     }
 }

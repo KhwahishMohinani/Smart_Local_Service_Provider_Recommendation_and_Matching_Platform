@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using SmartService.Application.Auth.Exceptions;
+using SmartService.Application.Common.Exceptions;
 
 namespace SmartService.API.Middleware;
 
@@ -37,6 +38,10 @@ public sealed class ExceptionHandlingMiddleware
                 (HttpStatusCode.BadRequest, validationException.Message, Array.Empty<string>()),
             AuthenticationFailedException authenticationException =>
                 (HttpStatusCode.Unauthorized, authenticationException.Message, Array.Empty<string>()),
+            ForbiddenAccessException forbiddenException =>
+                (HttpStatusCode.Forbidden, forbiddenException.Message, Array.Empty<string>()),
+            ResourceNotFoundException notFoundException =>
+                (HttpStatusCode.NotFound, notFoundException.Message, Array.Empty<string>()),
             RegistrationFailedException registrationException =>
                 (HttpStatusCode.BadRequest, registrationException.Message, registrationException.Errors),
             _ => (HttpStatusCode.InternalServerError, "An unexpected error occurred.", Array.Empty<string>())

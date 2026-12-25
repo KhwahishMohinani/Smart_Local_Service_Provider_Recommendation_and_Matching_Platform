@@ -1,33 +1,33 @@
+import { AdminDashboard } from '../components/AdminDashboard'
+import { ProviderDashboard } from '../components/ProviderDashboard'
 import { useAuth } from '../auth/useAuth'
 
-const ROLE_COPY: Record<string, string> = {
-  Customer: 'You can request services, review recommendations, and manage bookings.',
-  Provider: 'You can manage your services, availability, and incoming booking requests.',
-  Admin: 'You can verify providers, manage the catalogue, and review platform activity.',
-}
-
 export function DashboardPage() {
-  const { user, logout } = useAuth()
+  const { user, token } = useAuth()
 
-  if (!user) {
+  if (!user || !token) {
     return null
   }
 
-  return (
-    <main className="dashboard-shell">
-      <header className="dashboard-header">
-        <div>
-          <p className="eyebrow">Smart Local Service</p>
-          <h1>Welcome, {user.fullName}</h1>
-        </div>
-        <button type="button" className="secondary-button" onClick={logout}>
-          Sign out
-        </button>
-      </header>
+  if (user.role === 'Provider') {
+    return <ProviderDashboard />
+  }
 
-      <section className="dashboard-card">
+  if (user.role === 'Admin') {
+    return <AdminDashboard />
+  }
+
+  return (
+    <div className="workspace-page">
+      <section className="workspace-hero">
+        <div>
+          <h1>Welcome, {user.fullName}</h1>
+          <p>You can request services, review recommendations, and manage bookings.</p>
+        </div>
+      </section>
+
+      <section className="workspace-card">
         <p className="role-pill">{user.role}</p>
-        <p>{ROLE_COPY[user.role]}</p>
         <dl className="account-details">
           <div>
             <dt>Email</dt>
@@ -39,6 +39,6 @@ export function DashboardPage() {
           </div>
         </dl>
       </section>
-    </main>
+    </div>
   )
 }
