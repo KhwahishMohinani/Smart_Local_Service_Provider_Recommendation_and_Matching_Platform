@@ -25,8 +25,9 @@ public sealed class BookingService : IBookingService
         CancellationToken cancellationToken)
     {
         EnsureUserIsIdentified(customerUserId);
+        await IssueDueStartOtpsAsync(cancellationToken);
         var bookings = await _bookingStore.ListByCustomerAsync(customerUserId, cancellationToken);
-        return await BookingMapper.ToResponsesAsync(_bookingStore, bookings, cancellationToken);
+        return await BookingMapper.ToResponsesAsync(_bookingStore, _clock, bookings, includeStartOtp: true, cancellationToken);
     }
 
     public async Task<BookingResponse> CancelCustomerBookingAsync(
@@ -42,7 +43,30 @@ public sealed class BookingService : IBookingService
         }
 
         await ChangeStatusAsync(booking, BookingStatus.Cancelled, BookingActor.Customer, customerUserId, cancellationToken);
-        return await BookingMapper.LoadResponseAsync(_bookingStore, bookingId, cancellationToken);
+        return await LoadCustomerBookingAsync(bookingId, cancellationToken);
+    }
+
+    public async Task<BookingResponse> RegenerateCustomerStartOtpAsync(
+        string customerUserId,
+        int bookingId,
+        CancellationToken cancellationToken)
+    {
+        EnsureUserIsIdentified(customerUserId);
+        var booking = await _bookingStore.FindByIdAsync(bookingId, cancellationToken);
+        if (booking is null || booking.CustomerUserId != customerUserId)
+        {
+            throw new ResourceNotFoundException("The booking was not found.");
+        }
+
+        EnsureStartWindowIsOpen(booking);
+        if (booking.Status != BookingStatus.Accepted)
+        {
+            throw new RequestValidationException("A start code can only be generated before the job starts.");
+        }
+
+        IssueStartOtp(booking);
+        await _bookingStore.SaveChangesAsync(cancellationToken);
+        return await LoadCustomerBookingAsync(bookingId, cancellationToken);
     }
 
     public async Task<IReadOnlyList<BookingResponse>> GetProviderBookingsAsync(
@@ -50,8 +74,9 @@ public sealed class BookingService : IBookingService
         CancellationToken cancellationToken)
     {
         var providerProfileId = await GetRequiredProviderProfileIdAsync(providerUserId, cancellationToken);
+        await IssueDueStartOtpsAsync(cancellationToken);
         var bookings = await _bookingStore.ListByProviderAsync(providerProfileId, cancellationToken);
-        return await BookingMapper.ToResponsesAsync(_bookingStore, bookings, cancellationToken);
+        return await BookingMapper.ToResponsesAsync(_bookingStore, _clock, bookings, includeStartOtp: false, cancellationToken);
     }
 
     public async Task<BookingResponse> UpdateProviderBookingStatusAsync(
@@ -73,6 +98,11 @@ public sealed class BookingService : IBookingService
             throw new ResourceNotFoundException("The booking was not found.");
         }
 
+        if (targetStatus == BookingStatus.InProgress)
+        {
+            throw new RequestValidationException("Enter the customer's 4-digit start code to begin this job.");
+        }
+
         await ChangeStatusAsync(booking, targetStatus, BookingActor.Provider, providerUserId, cancellationToken);
 
         if (targetStatus == BookingStatus.Cancelled)
@@ -80,7 +110,112 @@ public sealed class BookingService : IBookingService
             await _matchingService.ResumeMatchingAsync(booking.ServiceRequestId, cancellationToken);
         }
 
-        return await BookingMapper.LoadResponseAsync(_bookingStore, bookingId, cancellationToken);
+        return await LoadProviderBookingAsync(bookingId, cancellationToken);
+    }
+
+    public async Task<BookingResponse> StartProviderBookingAsync(
+        string providerUserId,
+        int bookingId,
+        StartBookingRequest request,
+        CancellationToken cancellationToken)
+    {
+        var providerProfileId = await GetRequiredProviderProfileIdAsync(providerUserId, cancellationToken);
+        var booking = await _bookingStore.FindByIdAsync(bookingId, cancellationToken);
+        if (booking is null || booking.ProviderProfileId != providerProfileId)
+        {
+            throw new ResourceNotFoundException("The booking was not found.");
+        }
+
+        if (booking.Status != BookingStatus.Accepted)
+        {
+            throw new RequestValidationException(
+                $"A booking that is {Describe(booking.Status)} cannot be marked in progress.");
+        }
+
+        EnsureStartWindowIsOpen(booking);
+        await EnsureStartOtpAsync(booking, cancellationToken);
+
+        var otp = request.Otp?.Trim() ?? string.Empty;
+        if (!BookingStartRules.IsWellFormedOtp(otp))
+        {
+            throw new RequestValidationException("Enter the 4-digit start code from the customer.");
+        }
+
+        if (booking.StartOtpFailedAttempts >= BookingStartRules.MaxFailedAttempts)
+        {
+            throw new RequestValidationException(
+                "Too many incorrect start codes. Ask the customer to generate a new code.");
+        }
+
+        if (booking.StartOtp is null || !BookingStartRules.OtpMatches(booking.StartOtp, otp))
+        {
+            booking.StartOtpFailedAttempts += 1;
+            await _bookingStore.SaveChangesAsync(cancellationToken);
+            throw new RequestValidationException(
+                booking.StartOtpFailedAttempts >= BookingStartRules.MaxFailedAttempts
+                    ? "Too many incorrect start codes. Ask the customer to generate a new code."
+                    : "The start code is incorrect.");
+        }
+
+        await ChangeStatusAsync(booking, BookingStatus.InProgress, BookingActor.Provider, providerUserId, cancellationToken);
+        return await LoadProviderBookingAsync(bookingId, cancellationToken);
+    }
+
+    public async Task<BookingResponse> MarkProviderBookingPaidAsync(
+        string providerUserId,
+        int bookingId,
+        CancellationToken cancellationToken)
+    {
+        var providerProfileId = await GetRequiredProviderProfileIdAsync(providerUserId, cancellationToken);
+        var booking = await _bookingStore.FindByIdAsync(bookingId, cancellationToken);
+        if (booking is null || booking.ProviderProfileId != providerProfileId)
+        {
+            throw new ResourceNotFoundException("The booking was not found.");
+        }
+
+        if (booking.Status != BookingStatus.Completed)
+        {
+            throw new RequestValidationException("Mark the job completed before recording payment.");
+        }
+
+        if (booking.PaymentStatus == BookingPaymentStatus.Paid)
+        {
+            throw new RequestValidationException("This job is already marked paid.");
+        }
+
+        var now = _clock.UtcNow;
+        if (!await _bookingStore.TryMarkPaidAsync(booking.Id, now, cancellationToken))
+        {
+            throw new RequestValidationException("This booking was just changed by someone else. Refresh and try again.");
+        }
+
+        return await LoadProviderBookingAsync(bookingId, cancellationToken);
+    }
+
+    public async Task IssueDueStartOtpsAsync(CancellationToken cancellationToken)
+    {
+        var accepted = await _bookingStore.ListAcceptedForUpdateAsync(cancellationToken);
+        var issued = false;
+        foreach (var booking in accepted)
+        {
+            if (!BookingStartRules.IsWindowOpen(_clock.LocalNow, booking.SlotStart, booking.SlotEnd))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrEmpty(booking.StartOtp))
+            {
+                continue;
+            }
+
+            IssueStartOtp(booking);
+            issued = true;
+        }
+
+        if (issued)
+        {
+            await _bookingStore.SaveChangesAsync(cancellationToken);
+        }
     }
 
     private async Task ChangeStatusAsync(
@@ -124,9 +259,65 @@ public sealed class BookingService : IBookingService
                 : ServiceRequestStatus.Matching;
         }
 
+        if (targetStatus is BookingStatus.Cancelled or BookingStatus.InProgress)
+        {
+            booking.StartOtp = null;
+            booking.StartOtpFailedAttempts = 0;
+        }
+
+        if (targetStatus == BookingStatus.InProgress)
+        {
+            booking.StartedAtUtc = now;
+        }
+
+        if (targetStatus == BookingStatus.Completed)
+        {
+            booking.PaymentStatus = BookingPaymentStatus.Unpaid;
+            booking.PaidAtUtc = null;
+        }
+
         await _bookingStore.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
+
+    private async Task EnsureStartOtpAsync(Booking booking, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrEmpty(booking.StartOtp))
+        {
+            return;
+        }
+
+        IssueStartOtp(booking);
+        await _bookingStore.SaveChangesAsync(cancellationToken);
+    }
+
+    private static void IssueStartOtp(Booking booking)
+    {
+        booking.StartOtp = BookingStartRules.GenerateOtp();
+        booking.StartOtpFailedAttempts = 0;
+    }
+
+    private void EnsureStartWindowIsOpen(Booking booking)
+    {
+        if (BookingStartRules.IsWindowOpen(_clock.LocalNow, booking.SlotStart, booking.SlotEnd))
+        {
+            return;
+        }
+
+        if (BookingStartRules.HasWindowClosed(_clock.LocalNow, booking.SlotEnd))
+        {
+            throw new RequestValidationException("The start window for this job has closed.");
+        }
+
+        throw new RequestValidationException(
+            "This job can be started from 15 minutes before the booked slot.");
+    }
+
+    private Task<BookingResponse> LoadCustomerBookingAsync(int bookingId, CancellationToken cancellationToken) =>
+        BookingMapper.LoadResponseAsync(_bookingStore, _clock, bookingId, includeStartOtp: true, cancellationToken);
+
+    private Task<BookingResponse> LoadProviderBookingAsync(int bookingId, CancellationToken cancellationToken) =>
+        BookingMapper.LoadResponseAsync(_bookingStore, _clock, bookingId, includeStartOtp: false, cancellationToken);
 
     private async Task<int> GetRequiredProviderProfileIdAsync(string providerUserId, CancellationToken cancellationToken)
     {

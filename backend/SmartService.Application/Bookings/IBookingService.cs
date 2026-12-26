@@ -22,4 +22,25 @@ public interface IBookingService
         int bookingId,
         UpdateBookingStatusRequest request,
         CancellationToken cancellationToken);
+
+    Task<BookingResponse> StartProviderBookingAsync(
+        string providerUserId,
+        int bookingId,
+        StartBookingRequest request,
+        CancellationToken cancellationToken);
+
+    Task<BookingResponse> MarkProviderBookingPaidAsync(
+        string providerUserId,
+        int bookingId,
+        CancellationToken cancellationToken);
+
+    Task<BookingResponse> RegenerateCustomerStartOtpAsync(
+        string customerUserId,
+        int bookingId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Issues start codes for accepted bookings whose start window is open.
+    /// </summary>
+    Task IssueDueStartOtpsAsync(CancellationToken cancellationToken);
 }

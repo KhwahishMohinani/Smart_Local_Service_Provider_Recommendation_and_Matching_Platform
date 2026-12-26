@@ -25,6 +25,15 @@ export interface Booking {
   matchReasons: string[]
   createdAtUtc: string
   updatedAtUtc: string
+  startWindowOpensAt: string
+  startWindowClosesAt: string
+  isStartWindowOpen: boolean
+  hasStartWindowClosed: boolean
+  isStartOtpLocked: boolean
+  startOtp: string | null
+  startedAtUtc: string | null
+  paymentStatus: string | null
+  paidAtUtc: string | null
   history: BookingStatusChange[]
 }
 
@@ -51,6 +60,10 @@ export function cancelOwnBooking(token: string, bookingId: number): Promise<Book
   return sendJson(`/api/bookings/${bookingId}/cancel`, { method: 'POST', token })
 }
 
+export function regenerateStartCode(token: string, bookingId: number): Promise<Booking> {
+  return sendJson(`/api/bookings/${bookingId}/start-code`, { method: 'POST', token })
+}
+
 export function getProviderOffers(token: string): Promise<ProviderOffer[]> {
   return sendJson('/api/providers/me/offers', { token })
 }
@@ -67,6 +80,18 @@ export function getProviderBookings(token: string): Promise<Booking[]> {
   return sendJson('/api/providers/me/bookings', { token })
 }
 
+export function startProviderBooking(token: string, bookingId: number, otp: string): Promise<Booking> {
+  return sendJson(`/api/providers/me/bookings/${bookingId}/start`, { method: 'POST', token, body: { otp } })
+}
+
 export function updateProviderBookingStatus(token: string, bookingId: number, status: string): Promise<Booking> {
   return sendJson(`/api/providers/me/bookings/${bookingId}/status`, { method: 'PATCH', token, body: { status } })
+}
+
+export function markProviderBookingPaid(token: string, bookingId: number): Promise<Booking> {
+  return sendJson(`/api/providers/me/bookings/${bookingId}/mark-paid`, { method: 'POST', token })
+}
+
+export function hasUnpaidCompletedBooking(bookings: Booking[]): boolean {
+  return bookings.some((booking) => booking.status === 'Completed' && booking.paymentStatus !== 'Paid')
 }

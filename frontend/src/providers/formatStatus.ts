@@ -3,6 +3,8 @@ const STATUS_LABELS: Record<string, string> = {
   Matching: 'Finding a provider',
   NoProviderFound: 'No provider found',
   InProgress: 'In progress',
+  Unpaid: 'Unpaid',
+  Paid: 'Paid',
 }
 
 export function formatStatus(status: string | undefined): string {

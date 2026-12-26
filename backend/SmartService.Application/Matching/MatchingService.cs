@@ -180,7 +180,12 @@ public sealed class MatchingService : IMatchingService
             if (await _matchingStore.TryAddBookingAsync(booking, cancellationToken))
             {
                 await transaction.CommitAsync(cancellationToken);
-                return await BookingMapper.LoadResponseAsync(_bookingStore, booking.Id, cancellationToken);
+                return await BookingMapper.LoadResponseAsync(
+                    _bookingStore,
+                    _clock,
+                    booking.Id,
+                    includeStartOtp: false,
+                    cancellationToken);
             }
         }
 

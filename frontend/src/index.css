@@ -938,6 +938,14 @@ h1 {
   background: #f0d4d0;
 }
 
+.status-pill-unpaid {
+  background: #f3e0b8;
+}
+
+.status-pill-paid {
+  background: #dcead8;
+}
+
 .row-actions {
   position: relative;
   display: inline-flex;
@@ -1003,6 +1011,14 @@ h1 {
   margin: 0;
   color: var(--accent-dark);
   font-weight: 600;
+}
+
+.start-code {
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  color: var(--ink);
 }
 
 .confirm-dialog-overlay {

@@ -6,6 +6,7 @@ export interface MatchedProvider {
   bookingId: number
   businessName: string
   bookingStatus: string
+  paymentStatus: string | null
   matchScore: number
   reasons: string[]
 }

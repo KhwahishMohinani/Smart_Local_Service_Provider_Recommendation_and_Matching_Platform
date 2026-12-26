@@ -133,6 +133,19 @@ public sealed class BookingApiClient
             providerEmail,
             new UpdateBookingStatusRequest(status));
 
+    public Task<HttpResponseMessage> MarkBookingPaidAsync(string providerEmail, int bookingId) =>
+        SendAsync(HttpMethod.Post, $"/api/providers/me/bookings/{bookingId}/mark-paid", providerEmail);
+
+    public Task<HttpResponseMessage> StartBookingAsync(string providerEmail, int bookingId, string otp) =>
+        SendAsync(
+            HttpMethod.Post,
+            $"/api/providers/me/bookings/{bookingId}/start",
+            providerEmail,
+            new StartBookingRequest(otp));
+
+    public Task<HttpResponseMessage> RegenerateStartCodeAsync(string customerEmail, int bookingId) =>
+        SendAsync(HttpMethod.Post, $"/api/bookings/{bookingId}/start-code", customerEmail);
+
     public Task<HttpResponseMessage> CancelBookingAsync(string customerEmail, int bookingId) =>
         SendAsync(HttpMethod.Post, $"/api/bookings/{bookingId}/cancel", customerEmail);
 

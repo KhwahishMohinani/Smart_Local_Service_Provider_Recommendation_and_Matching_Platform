@@ -1,3 +1,4 @@
+using SmartService.Application.Bookings;
 using SmartService.Application.Matching;
 
 namespace SmartService.API.BackgroundJobs;
@@ -30,6 +31,8 @@ public sealed class MatchingBackgroundService : BackgroundService
                 using var scope = _scopeFactory.CreateScope();
                 var matchingService = scope.ServiceProvider.GetRequiredService<IMatchingService>();
                 await matchingService.ProcessDueWorkAsync(stoppingToken);
+                var bookingService = scope.ServiceProvider.GetRequiredService<IBookingService>();
+                await bookingService.IssueDueStartOtpsAsync(stoppingToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {

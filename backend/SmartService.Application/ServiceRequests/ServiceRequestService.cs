@@ -1,3 +1,4 @@
+using SmartService.Application.Bookings;
 using SmartService.Application.Catalogue;
 using SmartService.Application.Common.Exceptions;
 using SmartService.Application.Common.Time;
@@ -18,6 +19,7 @@ public sealed class ServiceRequestService : IServiceRequestService
     private readonly ICatalogueStore _catalogueStore;
     private readonly IGeocodingService _geocodingService;
     private readonly IMatchingService _matchingService;
+    private readonly IBookingStore _bookingStore;
     private readonly IPlatformClock _clock;
 
     public ServiceRequestService(
@@ -25,12 +27,14 @@ public sealed class ServiceRequestService : IServiceRequestService
         ICatalogueStore catalogueStore,
         IGeocodingService geocodingService,
         IMatchingService matchingService,
+        IBookingStore bookingStore,
         IPlatformClock clock)
     {
         _serviceRequestStore = serviceRequestStore;
         _catalogueStore = catalogueStore;
         _geocodingService = geocodingService;
         _matchingService = matchingService;
+        _bookingStore = bookingStore;
         _clock = clock;
     }
 
@@ -60,6 +64,7 @@ public sealed class ServiceRequestService : IServiceRequestService
     {
         ServiceRequestGuard.EnsureCustomerIsIdentified(customerUserId);
         ValidateSaveRequest(request);
+        await EnsureCustomerHasNoUnpaidCompletedBookingAsync(customerUserId, cancellationToken);
 
         var service = await GetAvailableServiceAsync(request.ServiceId, cancellationToken);
         var coordinates = await _geocodingService.GeocodeAsync(request.Address.Trim(), cancellationToken);
@@ -120,6 +125,17 @@ public sealed class ServiceRequestService : IServiceRequestService
         serviceRequest.Status = ServiceRequestStatus.Cancelled;
         await _serviceRequestStore.SaveChangesAsync(cancellationToken);
         return ServiceRequestMapper.ToResponse(serviceRequest);
+    }
+
+    private async Task EnsureCustomerHasNoUnpaidCompletedBookingAsync(
+        string customerUserId,
+        CancellationToken cancellationToken)
+    {
+        if (await _bookingStore.HasUnpaidCompletedBookingAsync(customerUserId, cancellationToken))
+        {
+            throw new RequestValidationException(
+                "You have a completed job that is still unpaid. Pay that amount before sending a new request.");
+        }
     }
 
     private async Task<Service> GetAvailableServiceAsync(int serviceId, CancellationToken cancellationToken)

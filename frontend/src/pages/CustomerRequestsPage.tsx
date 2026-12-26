@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { getOwnBookings, hasUnpaidCompletedBooking } from '../api/bookingApi'
 import { cancelServiceRequest, type ServiceRequest } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -28,7 +29,31 @@ export function CustomerRequestsPage() {
     (location.state as RequestsLocationState | null)?.statusMessage ?? '',
   )
   const [isSaving, setIsSaving] = useState(false)
+  const [hasUnpaidJob, setHasUnpaidJob] = useState(false)
   const error = cancelError || loadError
+
+  useEffect(() => {
+    if (!token) {
+      return
+    }
+
+    let isMounted = true
+    void getOwnBookings(token)
+      .then((bookings) => {
+        if (isMounted) {
+          setHasUnpaidJob(hasUnpaidCompletedBooking(bookings))
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setHasUnpaidJob(false)
+        }
+      })
+
+    return () => {
+      isMounted = false
+    }
+  }, [token])
 
   if (!token) {
     return null
@@ -81,14 +106,14 @@ export function CustomerRequestsPage() {
       render: (request) => `₹${formatInr(request.customerPrice)}`,
     },
     {
+      key: 'provider',
+      header: 'Provider',
+      render: (request) => request.matchedProvider?.businessName ?? '—',
+    },
+    {
       key: 'status',
       header: 'Status',
-      render: (request) => (
-        <div>
-          <StatusPill status={request.status} />
-          {request.matchedProvider ? <p className="field-hint">{request.matchedProvider.businessName}</p> : null}
-        </div>
-      ),
+      render: (request) => <StatusPill status={request.status} />,
     },
   ]
 
@@ -111,10 +136,24 @@ export function CustomerRequestsPage() {
             time slot passes.
           </p>
         </div>
-        <Link className="primary-link" to="/requests/new">
-          Request a service
-        </Link>
+        {hasUnpaidJob ? (
+          <Link className="secondary-link" to="/bookings">
+            Pay unpaid job
+          </Link>
+        ) : (
+          <Link className="primary-link" to="/requests/new">
+            Request a service
+          </Link>
+        )}
       </section>
+
+      {hasUnpaidJob ? (
+        <section className="workspace-card">
+          <p className="form-error" role="status">
+            You have a completed job that is still unpaid. Pay that amount before sending a new request.
+          </p>
+        </section>
+      ) : null}
 
       <section className="workspace-card">
         <DataTable

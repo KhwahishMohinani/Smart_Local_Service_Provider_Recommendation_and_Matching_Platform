@@ -333,6 +333,13 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .HasConversion<string>()
                 .HasMaxLength(32);
 
+            entity.Property(booking => booking.StartOtp)
+                .HasMaxLength(4);
+
+            entity.Property(booking => booking.PaymentStatus)
+                .HasConversion<string>()
+                .HasMaxLength(16);
+
             // The database, not the application, guarantees a provider is never booked twice
             // for the same hour. Slots are fixed one-hour blocks on the hour, so equal starts
             // are the only way two bookings can overlap.

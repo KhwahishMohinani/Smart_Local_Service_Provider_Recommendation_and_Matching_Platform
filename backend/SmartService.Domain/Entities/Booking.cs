@@ -29,6 +29,23 @@ public sealed class Booking
 
     public BookingStatus Status { get; set; } = BookingStatus.Accepted;
 
+    /// <summary>
+    /// Four-digit code shown only to the customer during the start window.
+    /// Cleared when the job starts or the booking is cancelled.
+    /// </summary>
+    public string? StartOtp { get; set; }
+
+    public int StartOtpFailedAttempts { get; set; }
+
+    public DateTime? StartedAtUtc { get; set; }
+
+    /// <summary>
+    /// Set when the job is marked completed. Payment is collected offline and recorded separately.
+    /// </summary>
+    public BookingPaymentStatus? PaymentStatus { get; set; }
+
+    public DateTime? PaidAtUtc { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime UpdatedAtUtc { get; set; }

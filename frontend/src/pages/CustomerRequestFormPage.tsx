@@ -33,6 +33,7 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
     isLoading,
     isSaving,
     isUnavailable,
+    hasUnpaidJob,
     updateField,
     selectCategory,
     submit,
@@ -77,6 +78,13 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
         <Link className="secondary-link" to={isEdit ? '/requests' : '/dashboard'}>
           {isEdit ? 'Back to my requests' : 'Back to dashboard'}
         </Link>
+
+        {hasUnpaidJob ? (
+          <p className="form-error" role="alert">
+            You have a completed job that is still unpaid. Pay that amount before sending a new request.{' '}
+            <Link to="/bookings">Open my bookings</Link>
+          </p>
+        ) : null}
 
         {categories.length === 0 ? (
           <p className="field-hint">No catalogue services are available yet.</p>
@@ -146,7 +154,10 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
             </span>
 
             <div className="action-row">
-              <button type="submit" disabled={isSaving || categoryServices.length === 0 || !requestForm.serviceId}>
+              <button
+                type="submit"
+                disabled={isSaving || hasUnpaidJob || categoryServices.length === 0 || !requestForm.serviceId}
+              >
                 {isSaving ? 'Saving...' : isEdit ? 'Save request' : 'Submit request'}
               </button>
               <button

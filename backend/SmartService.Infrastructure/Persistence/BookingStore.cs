@@ -44,6 +44,22 @@ public sealed class BookingStore : IBookingStore
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Booking>> ListAcceptedForUpdateAsync(CancellationToken cancellationToken)
+    {
+        return await _dbContext.Bookings
+            .Where(booking => booking.Status == BookingStatus.Accepted)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<bool> HasUnpaidCompletedBookingAsync(string customerUserId, CancellationToken cancellationToken)
+    {
+        return _dbContext.Bookings.AnyAsync(
+            booking => booking.CustomerUserId == customerUserId
+                && booking.Status == BookingStatus.Completed
+                && (booking.PaymentStatus == null || booking.PaymentStatus == BookingPaymentStatus.Unpaid),
+            cancellationToken);
+    }
+
     public async Task<int?> FindProviderProfileIdAsync(string userId, CancellationToken cancellationToken)
     {
         return await _dbContext.ProviderProfiles
@@ -89,6 +105,38 @@ public sealed class BookingStore : IBookingStore
         {
             tracked.Property(booking => booking.Status).CurrentValue = toStatus;
             tracked.Property(booking => booking.Status).OriginalValue = toStatus;
+            tracked.Property(booking => booking.UpdatedAtUtc).CurrentValue = nowUtc;
+            tracked.Property(booking => booking.UpdatedAtUtc).OriginalValue = nowUtc;
+        }
+
+        return true;
+    }
+
+    public async Task<bool> TryMarkPaidAsync(int bookingId, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var updatedRows = await _dbContext.Bookings
+            .Where(booking => booking.Id == bookingId
+                && booking.Status == BookingStatus.Completed
+                && (booking.PaymentStatus == null || booking.PaymentStatus == BookingPaymentStatus.Unpaid))
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(booking => booking.PaymentStatus, BookingPaymentStatus.Paid)
+                    .SetProperty(booking => booking.PaidAtUtc, nowUtc)
+                    .SetProperty(booking => booking.UpdatedAtUtc, nowUtc),
+                cancellationToken);
+        if (updatedRows == 0)
+        {
+            return false;
+        }
+
+        var tracked = _dbContext.ChangeTracker.Entries<Booking>()
+            .FirstOrDefault(entry => entry.Entity.Id == bookingId);
+        if (tracked is not null)
+        {
+            tracked.Property(booking => booking.PaymentStatus).CurrentValue = BookingPaymentStatus.Paid;
+            tracked.Property(booking => booking.PaymentStatus).OriginalValue = BookingPaymentStatus.Paid;
+            tracked.Property(booking => booking.PaidAtUtc).CurrentValue = nowUtc;
+            tracked.Property(booking => booking.PaidAtUtc).OriginalValue = nowUtc;
             tracked.Property(booking => booking.UpdatedAtUtc).CurrentValue = nowUtc;
             tracked.Property(booking => booking.UpdatedAtUtc).OriginalValue = nowUtc;
         }

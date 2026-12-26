@@ -40,4 +40,30 @@ public sealed class ProviderBookingsController : ControllerBase
             cancellationToken);
         return Ok(booking);
     }
+
+    [HttpPost("{bookingId:int}/mark-paid")]
+    public async Task<ActionResult<BookingResponse>> MarkBookingPaid(
+        int bookingId,
+        CancellationToken cancellationToken)
+    {
+        var booking = await _bookingService.MarkProviderBookingPaidAsync(
+            User.GetUserId(),
+            bookingId,
+            cancellationToken);
+        return Ok(booking);
+    }
+
+    [HttpPost("{bookingId:int}/start")]
+    public async Task<ActionResult<BookingResponse>> StartBooking(
+        int bookingId,
+        StartBookingRequest request,
+        CancellationToken cancellationToken)
+    {
+        var booking = await _bookingService.StartProviderBookingAsync(
+            User.GetUserId(),
+            bookingId,
+            request,
+            cancellationToken);
+        return Ok(booking);
+    }
 }

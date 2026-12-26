@@ -112,6 +112,22 @@ export function CustomerRequestStatusPage() {
   )
 }
 
+function bookedStatusHint(bookingStatus: string, paymentStatus: string | null, price: number): string {
+  if (bookingStatus === 'Completed' && paymentStatus !== 'Paid') {
+    return `This job is completed. Pay ₹${formatInr(price)} to the provider. New requests stay blocked until the provider marks it paid.`
+  }
+
+  if (bookingStatus === 'Completed') {
+    return 'This job is completed and the provider has marked payment received.'
+  }
+
+  if (bookingStatus === 'InProgress') {
+    return 'The provider has started this job. Pay the published price after the work is completed.'
+  }
+
+  return 'When the provider arrives, share the 4-digit start code from My bookings. The code appears 15 minutes before your slot.'
+}
+
 function RequestStatusDetails({ request, wasRematched }: { request: ServiceRequest; wasRematched: boolean }) {
   const slot = formatPreferredSlot(request.preferredDate, request.preferredTime)
   const heading = (
@@ -183,6 +199,12 @@ function RequestStatusDetails({ request, wasRematched }: { request: ServiceReque
         </p>
         <p>Why we matched you: {provider.reasons.join(' · ')}</p>
         <p className="field-hint">Published price ₹{formatInr(request.customerPrice)}.</p>
+        {provider.bookingStatus === 'Completed' && provider.paymentStatus ? (
+          <p>
+            Payment: <StatusPill status={provider.paymentStatus} />
+          </p>
+        ) : null}
+        <p className="field-hint">{bookedStatusHint(provider.bookingStatus, provider.paymentStatus, request.customerPrice)}</p>
         <Link to="/bookings">Manage this booking</Link>
       </>
     )

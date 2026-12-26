@@ -12,7 +12,17 @@ public interface IBookingStore
 
     Task<IReadOnlyList<Booking>> ListByProviderAsync(int providerProfileId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Tracked accepted bookings, used to issue start codes when a slot window opens.
+    /// </summary>
+    Task<IReadOnlyList<Booking>> ListAcceptedForUpdateAsync(CancellationToken cancellationToken);
+
     Task<int?> FindProviderProfileIdAsync(string userId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// True when the customer has a completed booking whose offline payment is still unpaid.
+    /// </summary>
+    Task<bool> HasUnpaidCompletedBookingAsync(string customerUserId, CancellationToken cancellationToken);
 
     Task<IReadOnlyDictionary<string, string>> GetUserNamesAsync(
         IEnumerable<string> userIds,
@@ -28,6 +38,11 @@ public interface IBookingStore
         BookingStatus toStatus,
         DateTime nowUtc,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Records offline payment only when the booking is still completed and unpaid.
+    /// </summary>
+    Task<bool> TryMarkPaidAsync(int bookingId, DateTime nowUtc, CancellationToken cancellationToken);
 
     Task AddStatusChangeAsync(BookingStatusChange statusChange, CancellationToken cancellationToken);
 
