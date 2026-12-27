@@ -1,8 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-
-const STAR_VALUES = [1, 2, 3, 4, 5] as const
-const MIN_STARS = 1
-const MAX_STARS = 5
+import { MAX_STARS, MIN_STARS, STAR_VALUES } from '../shared/ratingRules'
 
 interface StarRatingDisplayProps {
   stars: number
@@ -10,7 +7,7 @@ interface StarRatingDisplayProps {
 
 export function StarRatingDisplay({ stars }: StarRatingDisplayProps) {
   return (
-    <p className="star-rating star-rating-display" role="img" aria-label={`${stars} out of 5 stars`}>
+    <p className="star-rating star-rating-display" role="img" aria-label={`${stars} out of ${MAX_STARS} stars`}>
       {STAR_VALUES.map((value) => (
         <span key={value} className={value <= stars ? 'star-rating-star is-filled' : 'star-rating-star'} aria-hidden="true">
           {value <= stars ? '★' : '☆'}
@@ -46,7 +43,7 @@ export function StarRatingInput({ value, onChange, disabled = false }: StarRatin
     event.preventDefault()
     setHoveredStars(0)
     onChange(nextStars)
-    starButtons.current[nextStars - 1]?.focus()
+    starButtons.current[nextStars - MIN_STARS]?.focus()
   }
 
   return (
@@ -64,7 +61,7 @@ export function StarRatingInput({ value, onChange, disabled = false }: StarRatin
         <button
           key={stars}
           ref={(button) => {
-            starButtons.current[stars - 1] = button
+            starButtons.current[stars - MIN_STARS] = button
           }}
           type="button"
           className={stars <= visibleStars ? 'star-rating-star is-filled' : 'star-rating-star'}

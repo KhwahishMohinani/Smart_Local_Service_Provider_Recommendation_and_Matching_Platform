@@ -182,6 +182,10 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("PaidAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("PaidByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("PaymentStatus")
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");
@@ -720,6 +724,12 @@ namespace SmartService.Infrastructure.Persistence.Migrations
 
                     b.Property<TimeOnly>("PreferredTime")
                         .HasColumnType("time");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<int>("ServiceId")
                         .HasColumnType("int");

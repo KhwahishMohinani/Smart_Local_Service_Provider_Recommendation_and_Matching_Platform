@@ -46,6 +46,11 @@ public sealed class Booking
 
     public DateTime? PaidAtUtc { get; set; }
 
+    /// <summary>
+    /// The provider or admin who recorded the offline payment.
+    /// </summary>
+    public string? PaidByUserId { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime UpdatedAtUtc { get; set; }

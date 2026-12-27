@@ -204,6 +204,20 @@ public sealed class BookingApiClient
             && (booking.Status == BookingStatus.Accepted || booking.Status == BookingStatus.InProgress));
     }
 
+    public async Task<Booking> GetStoredBookingAsync(int bookingId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        return await dbContext.Bookings.AsNoTracking().SingleAsync(booking => booking.Id == bookingId);
+    }
+
+    public async Task<string> GetUserIdAsync(string email)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        return await dbContext.Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync();
+    }
+
     public async Task<string> RegisterCustomerAsync()
     {
         var email = $"customer-{Guid.NewGuid():N}@example.com";

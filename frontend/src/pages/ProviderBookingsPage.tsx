@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   getProviderBookings,
+  isUnpaidCompleted,
   markProviderBookingPaid,
   startProviderBooking,
   updateProviderBookingStatus,
   type Booking,
 } from '../api/bookingApi'
+import { getOwnProviderProfile } from '../api/providerApi'
 import { useAuth } from '../auth/useAuth'
 import { BookingRatingCell } from '../components/BookingRatingCell'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -14,16 +16,50 @@ import type { RowAction } from '../components/RowActionsMenu'
 import { StartJobDialog } from '../components/StartJobDialog'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
-import { averageRatingOf, formatAverageRatingLabel } from '../shared/formatAverageRating'
+import { formatAverageRatingLabel } from '../shared/formatAverageRating'
 import { formatInr } from '../shared/formatInr'
+import { useAsyncData } from '../shared/useAsyncData'
 
 const BOOKING_REFRESH_MS = 15_000
 const RATING_WATCH_MS = 15 * 60_000
 
+function needsRefresh(booking: Booking, now: number): boolean {
+  return booking.status === 'Accepted' || isAwaitingRecentRating(booking, now)
+}
+
+function isAwaitingRecentRating(booking: Booking, now: number): boolean {
+  if (
+    booking.status !== 'Completed' ||
+    booking.paymentStatus !== 'Paid' ||
+    booking.customerRatingStars !== null ||
+    booking.paidAtUtc === null
+  ) {
+    return false
+  }
+
+  return now - Date.parse(booking.paidAtUtc) < RATING_WATCH_MS
+}
+
 export function ProviderBookingsPage() {
   const { token } = useAuth()
-  const [bookings, setBookings] = useState<Booking[]>([])
-  const [shouldRefresh, setShouldRefresh] = useState(false)
+  const loadBookings = useMemo(() => (token ? () => getProviderBookings(token) : null), [token])
+  const {
+    data: bookings,
+    setData: setBookings,
+    error: loadError,
+    isLoading,
+    reload,
+  } = useAsyncData(loadBookings, 'Unable to load your jobs.', (current) => {
+    const now = Date.now()
+    return current?.some((booking) => needsRefresh(booking, now)) ? BOOKING_REFRESH_MS : undefined
+  })
+  // Reloading the profile when a new rating arrives keeps the stored average in step with the jobs.
+  const ratedCount = bookings?.filter((booking) => booking.customerRatingStars !== null).length ?? null
+  const loadProfile = useMemo(
+    () => (token && ratedCount !== null ? () => getOwnProviderProfile(token) : null),
+    [token, ratedCount],
+  )
+  const { data: profile, error: profileError } = useAsyncData(loadProfile, 'Unable to load your rating.')
   const [bookingPendingCancel, setBookingPendingCancel] = useState<Booking | null>(null)
   const [bookingPendingComplete, setBookingPendingComplete] = useState<Booking | null>(null)
   const [bookingPendingPaid, setBookingPendingPaid] = useState<Booking | null>(null)
@@ -31,58 +67,10 @@ export function ProviderBookingsPage() {
   const [startError, setStartError] = useState('')
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
-
-  useEffect(() => {
-    if (!token) {
-      return
-    }
-
-    let isMounted = true
-
-    async function loadBookings() {
-      if (!token) {
-        return
-      }
-
-      try {
-        const loadedBookings = await getProviderBookings(token)
-        if (isMounted) {
-          setBookings(loadedBookings)
-          setShouldRefresh(needsRefresh(loadedBookings, Date.now()))
-        }
-      } catch (loadError) {
-        if (isMounted) {
-          setError(loadError instanceof Error ? loadError.message : 'Unable to load your jobs.')
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadBookings()
-    const timer = shouldRefresh ? window.setInterval(() => void loadBookings(), BOOKING_REFRESH_MS) : undefined
-    return () => {
-      isMounted = false
-      window.clearInterval(timer)
-    }
-  }, [shouldRefresh, token])
 
   if (!token) {
     return null
-  }
-
-  async function reloadBookings() {
-    if (!token) {
-      return
-    }
-
-    const loadedBookings = await getProviderBookings(token)
-    setBookings(loadedBookings)
-    setShouldRefresh(needsRefresh(loadedBookings, Date.now()))
   }
 
   async function changeStatus(booking: Booking, status: string, message: string) {
@@ -95,16 +83,17 @@ export function ProviderBookingsPage() {
     setIsSaving(true)
 
     try {
-      await updateProviderBookingStatus(token, booking.id, status)
-      await reloadBookings()
+      const updated = await updateProviderBookingStatus(token, booking.id, status)
+      setBookings((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null)
       setStatusMessage(message)
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : 'The job could not be updated.')
-    } finally {
-      setIsSaving(false)
-      setBookingPendingCancel(null)
-      setBookingPendingComplete(null)
     }
+
+    await reload()
+    setIsSaving(false)
+    setBookingPendingCancel(null)
+    setBookingPendingComplete(null)
   }
 
   async function handleMarkPaid() {
@@ -117,16 +106,16 @@ export function ProviderBookingsPage() {
     setIsSaving(true)
 
     try {
-      await markProviderBookingPaid(token, bookingPendingPaid.id)
-      await reloadBookings()
+      const updated = await markProviderBookingPaid(token, bookingPendingPaid.id)
+      setBookings((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null)
       setStatusMessage('Payment marked as received.')
-      setBookingPendingPaid(null)
     } catch (paidError) {
       setError(paidError instanceof Error ? paidError.message : 'Payment could not be recorded.')
-      setBookingPendingPaid(null)
-    } finally {
-      setIsSaving(false)
     }
+
+    await reload()
+    setIsSaving(false)
+    setBookingPendingPaid(null)
   }
 
   async function handleStartJob(otp: string) {
@@ -140,15 +129,16 @@ export function ProviderBookingsPage() {
     setIsSaving(true)
 
     try {
-      await startProviderBooking(token, bookingPendingStart.id, otp)
-      await reloadBookings()
+      const updated = await startProviderBooking(token, bookingPendingStart.id, otp)
+      setBookings((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null)
       setStatusMessage('Job started.')
       setBookingPendingStart(null)
     } catch (startJobError) {
       setStartError(startJobError instanceof Error ? startJobError.message : 'The job could not be started.')
-    } finally {
-      setIsSaving(false)
     }
+
+    await reload()
+    setIsSaving(false)
   }
 
   function getActions(booking: Booking): RowAction[] {
@@ -184,7 +174,7 @@ export function ProviderBookingsPage() {
       ]
     }
 
-    if (booking.status === 'Completed' && booking.paymentStatus !== 'Paid') {
+    if (isUnpaidCompleted(booking.status, booking.paymentStatus)) {
       return [
         {
           id: 'paid',
@@ -273,22 +263,25 @@ export function ProviderBookingsPage() {
             rate the job.
           </p>
         </div>
-        {bookings.length > 0 || !error ? (
+        {profile && !profileError ? (
           <p className="provider-average-rating">
-            Average rating: <strong>{formatAverageRatingLabel(averageRatingOf(ratedStars(bookings)))}</strong>
+            Average rating: <strong>{formatAverageRatingLabel(profile.averageRating)}</strong>
           </p>
         ) : null}
       </section>
 
       <section className="workspace-card">
-        <DataTable
-          columns={columns}
-          rows={bookings}
-          getRowId={(booking) => booking.id}
-          emptyMessage="You have not accepted any requests yet."
-          actionsLabel={(booking) => `Actions for ${booking.serviceName}`}
-          getRowActions={getActions}
-        />
+        {bookings ? (
+          <DataTable
+            columns={columns}
+            rows={bookings}
+            getRowId={(booking) => booking.id}
+            emptyMessage="You have not accepted any requests yet."
+            actionsLabel={(booking) => `Actions for ${booking.serviceName}`}
+            getRowActions={getActions}
+          />
+        ) : null}
+        {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
       </section>
@@ -351,27 +344,6 @@ export function ProviderBookingsPage() {
       ) : null}
     </div>
   )
-}
-
-function ratedStars(bookings: Booking[]): number[] {
-  return bookings.flatMap((booking) => (booking.customerRatingStars === null ? [] : [booking.customerRatingStars]))
-}
-
-function needsRefresh(bookings: Booking[], now: number): boolean {
-  return bookings.some((booking) => booking.status === 'Accepted' || isAwaitingRecentRating(booking, now))
-}
-
-function isAwaitingRecentRating(booking: Booking, now: number): boolean {
-  if (
-    booking.status !== 'Completed' ||
-    booking.paymentStatus !== 'Paid' ||
-    booking.customerRatingStars !== null ||
-    booking.paidAtUtc === null
-  ) {
-    return false
-  }
-
-  return now - Date.parse(booking.paidAtUtc) < RATING_WATCH_MS
 }
 
 function ArrivalHint({ booking }: { booking: Booking }) {

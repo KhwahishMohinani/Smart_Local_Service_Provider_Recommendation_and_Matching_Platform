@@ -1,31 +1,51 @@
-import { useEffect, useState } from 'react'
-import { getOwnBookings, hasUnpaidCompletedBooking } from '../api/bookingApi'
+import { createContext, useContext, useEffect, useRef } from 'react'
+import type { Booking } from '../api/bookingApi'
+import type { ServiceRequest } from '../api/serviceRequestApi'
 
-export function useHasUnpaidCompletedBooking(token: string | null) {
-  const [hasUnpaidJob, setHasUnpaidJob] = useState(false)
+export interface UnpaidJobContextValue {
+  hasUnpaidJob: boolean
+  refresh: () => void
+  syncFromBookings: (bookings: Booking[]) => void
+}
+
+export const UnpaidJobContext = createContext<UnpaidJobContextValue | undefined>(undefined)
+
+export function useUnpaidJob(): UnpaidJobContextValue {
+  const context = useContext(UnpaidJobContext)
+  if (!context) {
+    throw new Error('useUnpaidJob must be used within UnpaidJobProvider.')
+  }
+
+  return context
+}
+
+export function useHasUnpaidCompletedBooking(): boolean {
+  return useUnpaidJob().hasUnpaidJob
+}
+
+/**
+ * Refreshes the shared unpaid-job state when a request's job or payment status changes.
+ */
+export function useRefreshUnpaidJobOnChange(requests: ServiceRequest[] | null) {
+  const { refresh } = useUnpaidJob()
+  const previous = useRef<string | null>(null)
+  const signature = requests
+    ? requests
+        .map((request) => {
+          const provider = request.matchedProvider
+          return provider ? `${provider.bookingId}:${provider.bookingStatus}:${provider.paymentStatus ?? ''}` : ''
+        })
+        .join('|')
+    : null
 
   useEffect(() => {
-    if (!token) {
+    if (signature === null) {
       return
     }
 
-    let isMounted = true
-    void getOwnBookings(token)
-      .then((bookings) => {
-        if (isMounted) {
-          setHasUnpaidJob(hasUnpaidCompletedBooking(bookings))
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          setHasUnpaidJob(false)
-        }
-      })
-
-    return () => {
-      isMounted = false
+    if (previous.current !== null && previous.current !== signature) {
+      refresh()
     }
-  }, [token])
-
-  return Boolean(token) && hasUnpaidJob
+    previous.current = signature
+  }, [refresh, signature])
 }

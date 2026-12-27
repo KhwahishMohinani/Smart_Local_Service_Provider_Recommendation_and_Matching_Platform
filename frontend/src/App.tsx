@@ -4,6 +4,7 @@ import { AdminRoute } from './auth/AdminRoute'
 import { CustomerRoute } from './auth/CustomerRoute'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 import { ProviderRoute } from './auth/ProviderRoute'
+import { UnpaidJobProvider } from './customers/UnpaidJobProvider'
 import { AppLayout } from './layout/AppLayout'
 import { ProviderProfileIndexRedirect, ProviderProfileLayout } from './layout/ProviderProfileLayout'
 import { AdminAddCategoryPage } from './pages/AdminAddCategoryPage'
@@ -34,7 +35,13 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route element={<ProtectedRoute />}>
-            <Route element={<AppLayout />}>
+            <Route
+              element={
+                <UnpaidJobProvider>
+                  <AppLayout />
+                </UnpaidJobProvider>
+              }
+            >
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route element={<AdminRoute />}>
                 <Route path="/providers" element={<AdminProvidersPage />} />

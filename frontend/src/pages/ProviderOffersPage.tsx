@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   acceptProviderOffer,
@@ -9,54 +9,28 @@ import {
 import { useAuth } from '../auth/useAuth'
 import { formatPreferredSlot } from '../customers/formatServiceRequest'
 import { formatInr } from '../shared/formatInr'
+import { useAsyncData } from '../shared/useAsyncData'
 
 const OFFERS_REFRESH_MS = 30_000
 
+interface TimedOffer extends ProviderOffer {
+  deadlineMs: number
+}
+
 export function ProviderOffersPage() {
   const { token } = useAuth()
-  const [offers, setOffers] = useState<ProviderOffer[]>([])
+  const loadOffers = useMemo(() => (token ? () => getTimedOffers(token) : null), [token])
+  const {
+    data: offers,
+    setData: setOffers,
+    error: loadError,
+    isLoading,
+    reload,
+  } = useAsyncData(loadOffers, 'Unable to load incoming requests.', OFFERS_REFRESH_MS)
   const [now, setNow] = useState(() => Date.now())
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
   const [busyOfferId, setBusyOfferId] = useState<number | null>(null)
-  const [refreshKey, setRefreshKey] = useState(0)
-
-  useEffect(() => {
-    if (!token) {
-      return
-    }
-
-    let isMounted = true
-
-    async function loadOffers() {
-      if (!token) {
-        return
-      }
-
-      try {
-        const loadedOffers = await getProviderOffers(token)
-        if (isMounted) {
-          setOffers(loadedOffers)
-        }
-      } catch (loadError) {
-        if (isMounted) {
-          setError(loadError instanceof Error ? loadError.message : 'Unable to load incoming requests.')
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadOffers()
-    const refreshTimer = window.setInterval(() => void loadOffers(), OFFERS_REFRESH_MS)
-    return () => {
-      isMounted = false
-      window.clearInterval(refreshTimer)
-    }
-  }, [token, refreshKey])
 
   useEffect(() => {
     const clockTimer = window.setInterval(() => setNow(Date.now()), 1_000)
@@ -68,7 +42,7 @@ export function ProviderOffersPage() {
   }
 
   async function respond(offer: ProviderOffer, action: 'accept' | 'decline') {
-    if (!token) {
+    if (!token || busyOfferId !== null) {
       return
     }
 
@@ -84,15 +58,16 @@ export function ProviderOffersPage() {
         await declineProviderOffer(token, offer.offerId)
         setStatusMessage('Request declined. It has been passed to another provider.')
       }
+      setOffers((current) => current?.filter((item) => item.offerId !== offer.offerId) ?? null)
     } catch (respondError) {
       setError(respondError instanceof Error ? respondError.message : 'The request could not be updated.')
-    } finally {
-      setBusyOfferId(null)
-      setRefreshKey((current) => current + 1)
     }
+
+    await reload()
+    setBusyOfferId(null)
   }
 
-  const liveOffers = offers.filter((offer) => Date.parse(offer.expiresAtUtc) > now)
+  const liveOffers = (offers ?? []).filter((offer) => offer.deadlineMs > now)
 
   if (isLoading) {
     return (
@@ -120,10 +95,12 @@ export function ProviderOffersPage() {
 
       <section className="workspace-card">
         {liveOffers.length === 0 ? (
-          <p className="field-hint">
-            No requests are waiting for you. Requests only arrive for times inside your{' '}
-            <Link to="/availability/weekly">working hours</Link>.
-          </p>
+          loadError ? null : (
+            <p className="field-hint">
+              No requests are waiting for you. Requests only arrive for times inside your{' '}
+              <Link to="/availability/weekly">working hours</Link>.
+            </p>
+          )
         ) : (
           <ul className="item-list">
             {liveOffers.map((offer) => (
@@ -158,17 +135,25 @@ export function ProviderOffersPage() {
                   </div>
                 </div>
                 <span className="status-pill status-pill-pending" aria-live="polite">
-                  {formatCountdown(Date.parse(offer.expiresAtUtc) - now)} left
+                  {formatCountdown(offer.deadlineMs - now)} left
                 </span>
               </li>
             ))}
           </ul>
         )}
+        {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
       </section>
     </div>
   )
+}
+
+/** Anchors the server's remaining time to this device's clock, so a wrong device clock cannot skew it. */
+async function getTimedOffers(token: string): Promise<TimedOffer[]> {
+  const offers = await getProviderOffers(token)
+  const receivedAt = Date.now()
+  return offers.map((offer) => ({ ...offer, deadlineMs: receivedAt + offer.remainingSeconds * 1000 }))
 }
 
 function formatCountdown(remainingMs: number): string {

@@ -35,6 +35,7 @@ public sealed class BookingPaymentApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal("Unpaid", unpaid.PaymentStatus);
         Assert.Equal("Unpaid", customerView.PaymentStatus);
         Assert.Equal("Unpaid", providerView.PaymentStatus);
+        Assert.Null((await _api.GetStoredBookingAsync(booking.Id)).PaidByUserId);
 
         var paid = await _api.MarkBookingPaidAsync(CoolAir, booking.Id);
         var paidResult = await paid.Content.ReadFromJsonAsync<BookingResponse>(JsonOptions);
@@ -44,6 +45,7 @@ public sealed class BookingPaymentApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal("Completed", paidResult.Status);
         Assert.Equal("Paid", paidResult.PaymentStatus);
         Assert.NotNull(paidResult.PaidAtUtc);
+        Assert.Equal(await _api.GetUserIdAsync(CoolAir), (await _api.GetStoredBookingAsync(booking.Id)).PaidByUserId);
     }
 
     [Fact]
@@ -190,6 +192,7 @@ public sealed class BookingPaymentApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal(HttpStatusCode.OK, adminPaid.StatusCode);
         Assert.NotNull(paidResult);
         Assert.Equal("Paid", paidResult.PaymentStatus);
+        Assert.Equal(await _api.GetUserIdAsync(Admin), (await _api.GetStoredBookingAsync(booking.Id)).PaidByUserId);
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
         Assert.DoesNotContain(stillUnpaid, candidate => candidate.Id == booking.Id);
     }

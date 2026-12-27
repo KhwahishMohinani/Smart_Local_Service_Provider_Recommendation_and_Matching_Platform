@@ -53,6 +53,7 @@ export interface ProviderOffer {
   price: number
   offeredAtUtc: string
   expiresAtUtc: string
+  remainingSeconds: number
 }
 
 export function getOwnBookings(token: string): Promise<Booking[]> {
@@ -116,6 +117,10 @@ export function markAdminBookingPaid(token: string, bookingId: number): Promise<
   return sendJson(`/api/admin/bookings/${bookingId}/mark-paid`, { method: 'POST', token })
 }
 
+export function isUnpaidCompleted(status: string, paymentStatus: string | null): boolean {
+  return status === 'Completed' && paymentStatus !== 'Paid'
+}
+
 export function hasUnpaidCompletedBooking(bookings: Booking[]): boolean {
-  return bookings.some((booking) => booking.status === 'Completed' && booking.paymentStatus !== 'Paid')
+  return bookings.some((booking) => isUnpaidCompleted(booking.status, booking.paymentStatus))
 }

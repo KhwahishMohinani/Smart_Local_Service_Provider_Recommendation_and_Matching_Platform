@@ -14,7 +14,7 @@ public sealed class BookingRatingStore : IBookingRatingStore
         _dbContext = dbContext;
     }
 
-    public async Task LockProviderAsync(ProviderProfile provider, CancellationToken cancellationToken)
+    public async Task LockAndReloadProviderAsync(ProviderProfile provider, CancellationToken cancellationToken)
     {
         await _dbContext.Database.ExecuteSqlAsync(
             $"SELECT Id FROM ProviderProfiles WITH (UPDLOCK, ROWLOCK) WHERE Id = {provider.Id}",

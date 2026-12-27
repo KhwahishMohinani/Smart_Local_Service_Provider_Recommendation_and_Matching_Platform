@@ -6,17 +6,16 @@ import {
   type CatalogueService,
   type ServiceCategory,
 } from '../api/catalogueApi'
-import { getOwnBookings, hasUnpaidCompletedBooking } from '../api/bookingApi'
 import {
   createServiceRequest,
   getOwnServiceRequest,
   updateServiceRequest,
   type SaveServiceRequest,
 } from '../api/serviceRequestApi'
+import { MAX_BOOKING_DAYS_AHEAD } from '../shared/matchingRules'
 import { isChangeableRequest, toTimeInputValue } from './formatServiceRequest'
 import { UNPAID_JOB_MESSAGE } from './unpaidJob'
-
-export const MAX_BOOKING_DAYS_AHEAD = 4
+import { useHasUnpaidCompletedBooking } from './useHasUnpaidCompletedBooking'
 
 export const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`)
 
@@ -68,7 +67,8 @@ export function useRequestForm(token: string | null, requestId: string | undefin
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [isUnavailable, setIsUnavailable] = useState(false)
-  const [hasUnpaidJob, setHasUnpaidJob] = useState(false)
+  const hasUnpaidCompletedJob = useHasUnpaidCompletedBooking()
+  const hasUnpaidJob = !isEdit && hasUnpaidCompletedJob
 
   const categoryServices = useMemo(
     () => servicesInCategory(catalogueServices, requestForm.categoryId),
@@ -91,12 +91,11 @@ export function useRequestForm(token: string | null, requestId: string | undefin
       }
 
       try {
-        const [loadedCategories, loadedServices, existingRequest, sourceRequest, bookings] = await Promise.all([
+        const [loadedCategories, loadedServices, existingRequest, sourceRequest] = await Promise.all([
           getCatalogueCategories(authToken),
           getCatalogueServices(authToken),
           isEdit ? getOwnServiceRequest(authToken, parsedRequestId) : Promise.resolve(null),
           isCopy ? getOwnServiceRequest(authToken, copyFromId).catch(() => null) : Promise.resolve(null),
-          isEdit ? Promise.resolve([]) : getOwnBookings(authToken),
         ])
 
         if (!isMounted) {
@@ -105,7 +104,6 @@ export function useRequestForm(token: string | null, requestId: string | undefin
 
         setCategories(loadedCategories)
         setCatalogueServices(loadedServices)
-        setHasUnpaidJob(!isEdit && hasUnpaidCompletedBooking(bookings))
 
         if (existingRequest) {
           if (!isChangeableRequest(existingRequest.status)) {
@@ -135,6 +133,10 @@ export function useRequestForm(token: string | null, requestId: string | undefin
             preferredTime: '',
           })
           return
+        }
+
+        if (isCopy) {
+          setError('We could not copy your earlier request.')
         }
 
         const firstCategoryId = String(loadedCategories[0]?.id ?? '')

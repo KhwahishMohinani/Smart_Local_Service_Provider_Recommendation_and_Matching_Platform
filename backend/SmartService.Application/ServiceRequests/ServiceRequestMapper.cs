@@ -33,9 +33,9 @@ internal static class ServiceRequestMapper
         }
 
         var booking = serviceRequest.Bookings
-            .Where(candidate =>
-                serviceRequest.Status != ServiceRequestStatus.Booked
-                || candidate.Status != BookingStatus.Cancelled)
+            .Where(candidate => serviceRequest.Status == ServiceRequestStatus.Booked
+                ? candidate.Status != BookingStatus.Cancelled
+                : BookingStartRules.WasMissedStart(candidate))
             .OrderByDescending(candidate => candidate.CreatedAtUtc)
             .FirstOrDefault();
         if (booking is null)

@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
+using SmartService.Application.Bookings;
 using SmartService.Application.Bookings.Dtos;
+using SmartService.Domain.Enums;
 using SmartService.Tests.Auth;
 using static SmartService.Tests.Bookings.BookingApiClient;
 
@@ -8,10 +11,12 @@ namespace SmartService.Tests.Bookings;
 
 public sealed class BookingStartApiTests : IClassFixture<SmartServiceApiFactory>
 {
+    private readonly SmartServiceApiFactory _factory;
     private readonly BookingApiClient _api;
 
     public BookingStartApiTests(SmartServiceApiFactory factory)
     {
+        _factory = factory;
         _api = new BookingApiClient(factory);
     }
 
@@ -70,6 +75,98 @@ public sealed class BookingStartApiTests : IClassFixture<SmartServiceApiFactory>
         Assert.Equal("InProgress", result.Status);
         Assert.Null(result.StartOtp);
         Assert.NotNull(result.StartedAtUtc);
+        var stored = await _api.GetStoredBookingAsync(booking.Id);
+        Assert.Null(stored.StartOtp);
+        Assert.Equal(0, stored.StartOtpFailedAttempts);
+    }
+
+    [Fact]
+    public async Task ParallelStartCodeGuesses_CannotExceedTheAttemptLimit()
+    {
+        var booking = await BookAsync(dayOffset: 25);
+        _api.PinClock(dayOffset: 25, hour: 12, minute: 0);
+        var otp = (await _api.GetCustomerBookingsAsync(Customer)).Single(candidate => candidate.Id == booking.Id).StartOtp!;
+        var wrongOtp = otp == "0000" ? "1111" : "0000";
+
+        var responses = await Task.WhenAll(
+            Enumerable.Range(0, 12).Select(_ => _api.StartBookingAsync(CoolAir, booking.Id, wrongOtp)));
+        var messages = await Task.WhenAll(responses.Select(ReadMessageAsync));
+        var correctAfterLock = await _api.StartBookingAsync(CoolAir, booking.Id, otp);
+
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode));
+        Assert.True(messages.Count(message => message == "The start code is incorrect.") < BookingStartRules.MaxFailedAttempts);
+        Assert.All(messages, message => Assert.Contains(
+            message,
+            new[] { "The start code is incorrect.", "Too many incorrect start codes. Ask the customer to generate a new code." }));
+        Assert.Equal(BookingStartRules.MaxFailedAttempts, (await _api.GetStoredBookingAsync(booking.Id)).StartOtpFailedAttempts);
+        Assert.Equal(HttpStatusCode.BadRequest, correctAfterLock.StatusCode);
+    }
+
+    [Fact]
+    public async Task IssuingAStartCodeTwice_KeepsTheFirstCode()
+    {
+        var booking = await BookAsync(dayOffset: 26);
+        _api.PinClock(dayOffset: 26, hour: 12, minute: 0);
+
+        using var first = _factory.Services.CreateScope();
+        using var second = _factory.Services.CreateScope();
+        var firstStore = first.ServiceProvider.GetRequiredService<IBookingStore>();
+        var secondStore = second.ServiceProvider.GetRequiredService<IBookingStore>();
+        var firstView = await firstStore.FindByIdAsync(booking.Id, CancellationToken.None);
+        var secondView = await secondStore.FindByIdAsync(booking.Id, CancellationToken.None);
+        Assert.Null(firstView!.StartOtp);
+        Assert.Null(secondView!.StartOtp);
+
+        await firstStore.IssueStartOtpIfMissingAsync(booking.Id, "1234", CancellationToken.None);
+        await secondStore.IssueStartOtpIfMissingAsync(booking.Id, "5678", CancellationToken.None);
+
+        Assert.Equal("1234", firstView.StartOtp);
+        Assert.Equal("1234", secondView.StartOtp);
+        Assert.Equal("1234", (await _api.GetStoredBookingAsync(booking.Id)).StartOtp);
+    }
+
+    [Fact]
+    public async Task LoadingBookingsOrRequests_OnlyRefreshesTheCallersOwnBookings()
+    {
+        await _api.EnsureQuickCoolAsync();
+        var otherCustomer = await _api.RegisterCustomerAsync();
+        var booking = await BookAsync(dayOffset: 28);
+        var otherRequest = await _api.CreateRequestAsync(otherCustomer, "AC Not Cooling", dayOffset: 28, hour: 15);
+
+        _api.PinClock(dayOffset: 28, hour: 12, minute: 0);
+        await _api.GetCustomerBookingsAsync(otherCustomer);
+        await _api.GetProviderBookingsAsync(QuickCool);
+        Assert.Null((await _api.GetStoredBookingAsync(booking.Id)).StartOtp);
+
+        _api.PinClock(dayOffset: 28, hour: 13, minute: 31);
+        await _api.GetCustomerBookingsAsync(otherCustomer);
+        await _api.GetProviderBookingsAsync(QuickCool);
+        await _api.GetRequestAsync(otherCustomer, otherRequest.Id);
+        Assert.Equal(HttpStatusCode.OK, (await _api.SendAsync(HttpMethod.Get, "/api/service-requests", otherCustomer)).StatusCode);
+        Assert.Equal(BookingStatus.Accepted, (await _api.GetStoredBookingAsync(booking.Id)).Status);
+
+        var request = await _api.GetRequestAsync(Customer, booking.ServiceRequestId);
+        Assert.Equal("Expired", request.Status);
+        Assert.Equal("Cancelled", request.MatchedProvider!.BookingStatus);
+    }
+
+    [Fact]
+    public async Task AnExpiredRequest_AfterTheProviderCancelled_ShowsNoMatchedProvider()
+    {
+        var booking = await BookAsync(dayOffset: 29);
+        var cancelled = await _api.UpdateBookingStatusAsync(CoolAir, booking.Id, "Cancelled");
+        Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
+
+        _api.PinClock(dayOffset: 29, hour: 13, minute: 31);
+        await _api.ProcessDueWorkAsync();
+        var request = await _api.GetRequestAsync(Customer, booking.ServiceRequestId);
+        var customerView = (await _api.GetCustomerBookingsAsync(Customer)).Single(candidate => candidate.Id == booking.Id);
+        var providerView = (await _api.GetProviderBookingsAsync(CoolAir)).Single(candidate => candidate.Id == booking.Id);
+
+        Assert.Equal("Expired", request.Status);
+        Assert.Null(request.MatchedProvider);
+        Assert.False(customerView.HasStartWindowClosed);
+        Assert.False(providerView.HasStartWindowClosed);
     }
 
     [Fact]

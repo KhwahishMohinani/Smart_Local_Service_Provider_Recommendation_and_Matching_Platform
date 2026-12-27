@@ -88,7 +88,7 @@ public sealed class BookingRatingService : IBookingRatingService
         CancellationToken cancellationToken)
     {
         await using var transaction = await _ratingStore.BeginTransactionAsync(cancellationToken);
-        await _ratingStore.LockProviderAsync(booking.ProviderProfile, cancellationToken);
+        await _ratingStore.LockAndReloadProviderAsync(booking.ProviderProfile, cancellationToken);
         var rating = new BookingRating
         {
             BookingId = booking.Id,

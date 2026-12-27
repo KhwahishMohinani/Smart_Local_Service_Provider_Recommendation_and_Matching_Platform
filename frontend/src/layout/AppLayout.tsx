@@ -10,8 +10,8 @@ interface NavItem {
 }
 
 export function AppLayout() {
-  const { user, token, logout } = useAuth()
-  const hasUnpaidJob = useHasUnpaidCompletedBooking(user?.role === 'Customer' ? token : null)
+  const { user, logout } = useAuth()
+  const hasUnpaidJob = useHasUnpaidCompletedBooking()
 
   if (!user) {
     return null
@@ -33,7 +33,7 @@ export function AppLayout() {
               <NavGroup key={item.to} item={item} />
             ) : (
               <NavLink
-                key={item.to}
+                key={item.label}
                 to={item.to}
                 end={item.to === '/requests'}
                 className={({ isActive }) => (isActive ? 'sidebar-link sidebar-link-active' : 'sidebar-link')}

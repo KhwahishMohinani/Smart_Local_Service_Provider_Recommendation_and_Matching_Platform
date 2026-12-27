@@ -99,6 +99,8 @@ export function RowActionsMenu({ label, actions }: RowActionsMenuProps) {
               className={action.tone === 'danger' ? 'row-actions-item row-actions-item-danger' : 'row-actions-item'}
               onClick={() => {
                 setIsOpen(false)
+                // The menu item is about to unmount, so dialogs opened here need a stable element to return to.
+                buttonRef.current?.focus()
                 action.onSelect()
               }}
             >

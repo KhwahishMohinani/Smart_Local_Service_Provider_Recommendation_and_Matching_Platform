@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using SmartService.Application.Availability;
 using SmartService.Application.Bookings;
 using SmartService.Application.Bookings.Dtos;
@@ -12,30 +13,32 @@ namespace SmartService.Application.Matching;
 
 public sealed class MatchingService : IMatchingService
 {
-    private const int MaxWithdrawAttempts = 3;
-
     private readonly IMatchingStore _matchingStore;
     private readonly IBookingStore _bookingStore;
     private readonly IRecommendationService _recommendationService;
     private readonly IProviderAvailabilityChecker _availabilityChecker;
     private readonly IPlatformClock _clock;
+    private readonly ILogger<MatchingService> _logger;
 
     public MatchingService(
         IMatchingStore matchingStore,
         IBookingStore bookingStore,
         IRecommendationService recommendationService,
         IProviderAvailabilityChecker availabilityChecker,
-        IPlatformClock clock)
+        IPlatformClock clock,
+        ILogger<MatchingService> logger)
     {
         _matchingStore = matchingStore;
         _bookingStore = bookingStore;
         _recommendationService = recommendationService;
         _availabilityChecker = availabilityChecker;
         _clock = clock;
+        _logger = logger;
     }
 
     public async Task StartMatchingAsync(ServiceRequest serviceRequest, CancellationToken cancellationToken)
     {
+        await using var transaction = await _matchingStore.BeginTransactionAsync(cancellationToken);
         var slotStartUtc = _clock.ToUtc(SlotStart(serviceRequest));
         serviceRequest.MatchingRound += 1;
         serviceRequest.MatchingDeadlineUtc = MatchingTimeRules.MatchingDeadlineUtc(slotStartUtc);
@@ -59,48 +62,38 @@ public sealed class MatchingService : IMatchingService
         await _matchingStore.AddCandidatesAsync(candidates, cancellationToken);
         await _matchingStore.SaveChangesAsync(cancellationToken);
         await OfferToNextCandidateAsync(serviceRequest, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task WithdrawLiveOfferAsync(ServiceRequest serviceRequest, CancellationToken cancellationToken)
     {
-        // The background job can expire the live offer and create the next one while the
-        // customer is withdrawing, so re-read the live offer a few times before giving up.
-        for (var attempt = 0; attempt < MaxWithdrawAttempts; attempt++)
+        // The caller has already written the request row in this transaction, so no other
+        // matching change can replace the live offer underneath this withdrawal.
+        var liveOffer = await _matchingStore.FindLiveOfferForRequestAsync(serviceRequest.Id, cancellationToken);
+        if (liveOffer is null)
         {
-            var liveOffer = await _matchingStore.FindLiveOfferForRequestAsync(serviceRequest.Id, cancellationToken);
-            if (liveOffer is null)
-            {
-                return;
-            }
-
-            if (await _matchingStore.TryCloseOfferAsync(
-                    liveOffer.Id,
-                    RequestOfferStatus.Withdrawn,
-                    _clock.UtcNow,
-                    OfferExpiryGuard.Any,
-                    cancellationToken))
-            {
-                return;
-            }
-
-            var currentStatus = await _matchingStore.GetRequestStatusAsync(serviceRequest.Id, cancellationToken);
-            if (currentStatus == ServiceRequestStatus.Booked)
-            {
-                throw new RequestValidationException(
-                    "A provider has just accepted this request. Manage it from your bookings instead.");
-            }
+            return;
         }
 
-        throw new RequestValidationException("The request is changing right now. Please try again.");
+        if (!await _matchingStore.TryCloseOfferAsync(
+                liveOffer.Id,
+                RequestOfferStatus.Withdrawn,
+                _clock.UtcNow,
+                OfferExpiryGuard.Any,
+                cancellationToken))
+        {
+            throw new RequestValidationException("The request is changing right now. Please try again.");
+        }
     }
 
     public async Task ResumeMatchingAsync(int requestId, CancellationToken cancellationToken)
     {
-        _matchingStore.ResetTracking();
-        var serviceRequest = await _matchingStore.FindRequestAsync(requestId, cancellationToken);
+        await using var transaction = await _matchingStore.BeginTransactionAsync(cancellationToken);
+        var serviceRequest = await _matchingStore.LockRequestAsync(requestId, cancellationToken);
         if (serviceRequest is not null)
         {
             await OfferToNextCandidateAsync(serviceRequest, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
     }
 
@@ -109,8 +102,9 @@ public sealed class MatchingService : IMatchingService
         CancellationToken cancellationToken)
     {
         var provider = await GetRequiredProviderAsync(providerUserId, cancellationToken);
-        var offers = await _matchingStore.ListLiveOffersForProviderAsync(provider.Id, _clock.UtcNow, cancellationToken);
-        return offers.Select(ToOfferResponse).ToArray();
+        var now = _clock.UtcNow;
+        var offers = await _matchingStore.ListLiveOffersForProviderAsync(provider.Id, now, cancellationToken);
+        return offers.Select(offer => ToOfferResponse(offer, now)).ToArray();
     }
 
     public async Task<BookingResponse> AcceptOfferAsync(
@@ -140,7 +134,11 @@ public sealed class MatchingService : IMatchingService
 
         await using (var transaction = await _matchingStore.BeginTransactionAsync(cancellationToken))
         {
-            if (!await _matchingStore.TryCloseOfferAsync(
+            if (!await _matchingStore.TryBookRequestAsync(
+                    serviceRequest.Id,
+                    offer.MatchCandidate.MatchingRound,
+                    cancellationToken)
+                || !await _matchingStore.TryCloseOfferAsync(
                     offer.Id,
                     RequestOfferStatus.Accepted,
                     now,
@@ -175,7 +173,6 @@ public sealed class MatchingService : IMatchingService
                     }
                 ]
             };
-            serviceRequest.Status = ServiceRequestStatus.Booked;
 
             if (await _matchingStore.TryAddBookingAsync(booking, cancellationToken))
             {
@@ -197,18 +194,40 @@ public sealed class MatchingService : IMatchingService
             "You already have a booking at this time, so this request was passed to another provider.");
     }
 
-    private async Task PassOfferOnAsync(int offerId, int serviceRequestId, CancellationToken cancellationToken)
+    private Task PassOfferOnAsync(int offerId, int serviceRequestId, CancellationToken cancellationToken)
     {
-        _matchingStore.ResetTracking();
-        if (await _matchingStore.TryCloseOfferAsync(
-                offerId,
-                RequestOfferStatus.Declined,
-                _clock.UtcNow,
-                OfferExpiryGuard.Any,
-                cancellationToken))
+        return TryCloseAndPassOnAsync(
+            offerId,
+            serviceRequestId,
+            RequestOfferStatus.Declined,
+            _clock.UtcNow,
+            OfferExpiryGuard.Any,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Closes the offer and creates the next one in one transaction, so a failure leaves the
+    /// original offer live instead of a request that is matching with nobody to answer it.
+    /// </summary>
+    private async Task<bool> TryCloseAndPassOnAsync(
+        int offerId,
+        int serviceRequestId,
+        RequestOfferStatus toStatus,
+        DateTime nowUtc,
+        OfferExpiryGuard guard,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await _matchingStore.BeginTransactionAsync(cancellationToken);
+        var serviceRequest = await _matchingStore.LockRequestAsync(serviceRequestId, cancellationToken);
+        if (serviceRequest is null
+            || !await _matchingStore.TryCloseOfferAsync(offerId, toStatus, nowUtc, guard, cancellationToken))
         {
-            await ResumeMatchingAsync(serviceRequestId, cancellationToken);
+            return false;
         }
+
+        await OfferToNextCandidateAsync(serviceRequest, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     public async Task DeclineOfferAsync(string providerUserId, int offerId, CancellationToken cancellationToken)
@@ -217,8 +236,9 @@ public sealed class MatchingService : IMatchingService
         var offer = await _matchingStore.FindOfferForProviderAsync(offerId, provider.Id, cancellationToken)
             ?? throw new ResourceNotFoundException("The request offer was not found.");
 
-        if (!await _matchingStore.TryCloseOfferAsync(
+        if (!await TryCloseAndPassOnAsync(
                 offer.Id,
+                offer.ServiceRequestId,
                 RequestOfferStatus.Declined,
                 _clock.UtcNow,
                 OfferExpiryGuard.MustBeUnexpired,
@@ -226,8 +246,6 @@ public sealed class MatchingService : IMatchingService
         {
             throw new RequestValidationException("This request is no longer available.");
         }
-
-        await ResumeMatchingAsync(offer.ServiceRequestId, cancellationToken);
     }
 
     public async Task ProcessDueWorkAsync(CancellationToken cancellationToken)
@@ -236,41 +254,71 @@ public sealed class MatchingService : IMatchingService
 
         foreach (var expiredOffer in await _matchingStore.ListExpiredLiveOffersAsync(now, cancellationToken))
         {
-            if (await _matchingStore.TryCloseOfferAsync(
+            try
+            {
+                await TryCloseAndPassOnAsync(
                     expiredOffer.Id,
+                    expiredOffer.ServiceRequestId,
                     RequestOfferStatus.Expired,
                     now,
                     OfferExpiryGuard.MustBeExpired,
-                    cancellationToken))
+                    cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
-                await ResumeMatchingAsync(expiredOffer.ServiceRequestId, cancellationToken);
+                _logger.LogError(exception, "Could not expire offer {OfferId}", expiredOffer.Id);
+                _matchingStore.ResetTracking();
             }
         }
 
         foreach (var requestId in await _matchingStore.ListMatchingRequestsPastDeadlineAsync(now, cancellationToken))
         {
-            _matchingStore.ResetTracking();
-            var liveOffer = await _matchingStore.FindLiveOfferForRequestAsync(requestId, cancellationToken);
-            if (liveOffer is not null
-                && !await _matchingStore.TryCloseOfferAsync(
-                    liveOffer.Id,
-                    RequestOfferStatus.Expired,
-                    now,
-                    OfferExpiryGuard.Any,
-                    cancellationToken))
+            try
             {
-                continue;
+                await EndMatchingPastDeadlineAsync(requestId, now, cancellationToken);
             }
-
-            var serviceRequest = await _matchingStore.FindRequestAsync(requestId, cancellationToken);
-            if (serviceRequest?.Status == ServiceRequestStatus.Matching)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
-                serviceRequest.Status = ServiceRequestStatus.NoProviderFound;
-                await _matchingStore.SaveChangesAsync(cancellationToken);
+                _logger.LogError(exception, "Could not end matching for request {RequestId}", requestId);
+                _matchingStore.ResetTracking();
             }
         }
 
-        await _matchingStore.ExpireUnmatchedRequestsPastSlotAsync(_clock.LocalNow, cancellationToken);
+        try
+        {
+            await _matchingStore.ExpireUnmatchedRequestsPastSlotAsync(_clock.LocalNow, cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogError(exception, "Could not expire unmatched requests past their slot");
+            _matchingStore.ResetTracking();
+        }
+    }
+
+    private async Task EndMatchingPastDeadlineAsync(int requestId, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        await using var transaction = await _matchingStore.BeginTransactionAsync(cancellationToken);
+        var serviceRequest = await _matchingStore.LockRequestAsync(requestId, cancellationToken);
+        if (serviceRequest is not { Status: ServiceRequestStatus.Matching } || serviceRequest.MatchingDeadlineUtc > nowUtc)
+        {
+            return;
+        }
+
+        var liveOffer = await _matchingStore.FindLiveOfferForRequestAsync(requestId, cancellationToken);
+        if (liveOffer is not null
+            && !await _matchingStore.TryCloseOfferAsync(
+                liveOffer.Id,
+                RequestOfferStatus.Expired,
+                nowUtc,
+                OfferExpiryGuard.Any,
+                cancellationToken))
+        {
+            return;
+        }
+
+        serviceRequest.Status = ServiceRequestStatus.NoProviderFound;
+        await _matchingStore.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private async Task OfferToNextCandidateAsync(ServiceRequest serviceRequest, CancellationToken cancellationToken)
@@ -322,6 +370,7 @@ public sealed class MatchingService : IMatchingService
                     ExpiresAtUtc = MatchingTimeRules.OfferExpiryUtc(now, deadline)
                 },
                 cancellationToken);
+            _matchingStore.MarkRequestChanged(serviceRequest);
             await _matchingStore.SaveChangesAsync(cancellationToken);
             return;
         }
@@ -344,7 +393,7 @@ public sealed class MatchingService : IMatchingService
     private static DateTime SlotStart(ServiceRequest serviceRequest) =>
         serviceRequest.PreferredDate.ToDateTime(serviceRequest.PreferredTime);
 
-    private static ProviderOfferResponse ToOfferResponse(RequestOffer offer)
+    private static ProviderOfferResponse ToOfferResponse(RequestOffer offer, DateTime nowUtc)
     {
         var serviceRequest = offer.ServiceRequest;
         return new ProviderOfferResponse(
@@ -358,7 +407,8 @@ public sealed class MatchingService : IMatchingService
             serviceRequest.PreferredDate,
             serviceRequest.PreferredTime,
             serviceRequest.Service.CustomerPrice,
-            DateTime.SpecifyKind(offer.OfferedAtUtc, DateTimeKind.Utc),
-            DateTime.SpecifyKind(offer.ExpiresAtUtc, DateTimeKind.Utc));
+            offer.OfferedAtUtc,
+            offer.ExpiresAtUtc,
+            Math.Max(0, (int)Math.Ceiling((offer.ExpiresAtUtc - nowUtc).TotalSeconds)));
     }
 }

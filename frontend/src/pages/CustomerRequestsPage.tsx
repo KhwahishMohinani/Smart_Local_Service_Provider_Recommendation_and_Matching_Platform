@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { cancelServiceRequest, type ServiceRequest } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
@@ -25,8 +25,17 @@ export function CustomerRequestsPage() {
   const { token } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const { requests, error: loadError, isLoading, refresh } = useOwnServiceRequests(token)
-  const hasUnpaidJob = useHasUnpaidCompletedBooking(token)
+  const {
+    requests,
+    error: loadError,
+    isLoading,
+    refresh,
+  } = useOwnServiceRequests(token, (current) =>
+    current?.some((request) => request.status === 'Matching' || request.status === 'Booked')
+      ? REQUEST_REFRESH_MS
+      : undefined,
+  )
+  const hasUnpaidJob = useHasUnpaidCompletedBooking()
   const [requestPendingCancel, setRequestPendingCancel] = useState<ServiceRequest | null>(null)
   const [cancelError, setCancelError] = useState('')
   const [statusMessage, setStatusMessage] = useState(
@@ -34,20 +43,6 @@ export function CustomerRequestsPage() {
   )
   const [isSaving, setIsSaving] = useState(false)
   const error = cancelError || loadError
-  const shouldRefresh = requests.some(
-    (request) => request.status === 'Matching' || request.status === 'Booked',
-  )
-
-  useEffect(() => {
-    if (!token || !shouldRefresh) {
-      return
-    }
-
-    const timer = window.setInterval(() => void refresh(), REQUEST_REFRESH_MS)
-    return () => {
-      window.clearInterval(timer)
-    }
-  }, [refresh, shouldRefresh, token])
 
   if (!token) {
     return null

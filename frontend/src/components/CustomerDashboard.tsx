@@ -14,7 +14,7 @@ import { StatusPill } from './StatusPill'
 export function CustomerDashboard() {
   const { user, token } = useAuth()
   const { requests, error, isLoading } = useOwnServiceRequests(token)
-  const hasUnpaidJob = useHasUnpaidCompletedBooking(token)
+  const hasUnpaidJob = useHasUnpaidCompletedBooking()
 
   if (!user || !token) {
     return null

@@ -37,6 +37,11 @@ public sealed class ServiceRequest
     /// </summary>
     public DateTime? MatchingDeadlineUtc { get; set; }
 
+    /// <summary>
+    /// Changes on every write, so a stale copy of the request cannot overwrite a newer one.
+    /// </summary>
+    public byte[] RowVersion { get; set; } = [];
+
     public Service Service { get; set; } = null!;
 
     public ICollection<Booking> Bookings { get; set; } = new List<Booking>();

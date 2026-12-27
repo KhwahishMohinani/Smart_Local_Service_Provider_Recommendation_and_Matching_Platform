@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using SmartService.Domain.Entities;
+using SmartService.Domain.Enums;
 
 namespace SmartService.Application.Bookings;
 
@@ -27,6 +29,17 @@ public static class BookingStartRules
 
     public static bool HasWindowClosed(DateTime localNow, DateTime slotEnd) =>
         localNow > WindowClosesAt(slotEnd);
+
+    /// <summary>
+    /// True when the system cancelled the booking because nobody started it in time.
+    /// Needs <see cref="Booking.StatusChanges"/> to be loaded.
+    /// </summary>
+    public static bool WasMissedStart(Booking booking) =>
+        booking.Status == BookingStatus.Cancelled
+        && booking.StatusChanges.Any(change =>
+            change.FromStatus == BookingStatus.Accepted
+            && change.ToStatus == BookingStatus.Cancelled
+            && change.ChangedByUserId == BookingActors.SystemUserId);
 
     public static string GenerateOtp() =>
         RandomNumberGenerator.GetInt32(0, 10_000).ToString($"D{OtpLength}");
