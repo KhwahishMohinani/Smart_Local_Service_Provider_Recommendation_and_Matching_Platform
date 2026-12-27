@@ -64,6 +64,7 @@ public static class DependencyInjection
         services.AddScoped<IAvailabilityStore, AvailabilityStore>();
         services.AddScoped<IMatchingStore, MatchingStore>();
         services.AddScoped<IBookingStore, BookingStore>();
+        services.AddScoped<IBookingRatingStore, BookingRatingStore>();
         services.AddScoped<IIdentityDocumentStore, IdentityDocumentStore>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddHttpClient<IGeocodingService, NominatimGeocodingService>(client =>

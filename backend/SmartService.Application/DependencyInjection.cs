@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<IProviderAvailabilityChecker, ProviderAvailabilityChecker>();
         services.AddScoped<IMatchingService, MatchingService>();
         services.AddScoped<IBookingService, BookingService>();
+        services.AddScoped<IBookingRatingService, BookingRatingService>();
         return services;
     }
 }

@@ -246,6 +246,45 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.ToTable("Bookings");
                 });
 
+            modelBuilder.Entity("SmartService.Domain.Entities.BookingRating", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BookingId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CustomerUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("ProviderProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Stars")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique();
+
+                    b.HasIndex("ProviderProfileId");
+
+                    b.ToTable("BookingRatings");
+                });
+
             modelBuilder.Entity("SmartService.Domain.Entities.BookingStatusChange", b =>
                 {
                     b.Property<int>("Id")
@@ -867,6 +906,25 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.Navigation("ServiceRequest");
                 });
 
+            modelBuilder.Entity("SmartService.Domain.Entities.BookingRating", b =>
+                {
+                    b.HasOne("SmartService.Domain.Entities.Booking", "Booking")
+                        .WithOne("Rating")
+                        .HasForeignKey("SmartService.Domain.Entities.BookingRating", "BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SmartService.Domain.Entities.ProviderProfile", "ProviderProfile")
+                        .WithMany()
+                        .HasForeignKey("ProviderProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Booking");
+
+                    b.Navigation("ProviderProfile");
+                });
+
             modelBuilder.Entity("SmartService.Domain.Entities.BookingStatusChange", b =>
                 {
                     b.HasOne("SmartService.Domain.Entities.Booking", "Booking")
@@ -1008,6 +1066,8 @@ namespace SmartService.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("SmartService.Domain.Entities.Booking", b =>
                 {
+                    b.Navigation("Rating");
+
                     b.Navigation("StatusChanges");
                 });
 

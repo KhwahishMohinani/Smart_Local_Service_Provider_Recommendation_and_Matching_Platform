@@ -7,6 +7,9 @@ export interface MatchedProvider {
   businessName: string
   bookingStatus: string
   paymentStatus: string | null
+  customerRatingStars: number | null
+  customerRatingComment: string | null
+  canRate: boolean
   matchScore: number
   reasons: string[]
 }

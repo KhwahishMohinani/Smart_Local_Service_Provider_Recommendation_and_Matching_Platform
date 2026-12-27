@@ -12,19 +12,19 @@ internal static class BookingMapper
         IBookingStore bookingStore,
         IPlatformClock clock,
         int bookingId,
-        bool includeStartOtp,
+        bool isCustomerView,
         CancellationToken cancellationToken)
     {
         var booking = await bookingStore.FindByIdAsync(bookingId, cancellationToken)
             ?? throw new ResourceNotFoundException("The booking was not found.");
-        return (await ToResponsesAsync(bookingStore, clock, [booking], includeStartOtp, cancellationToken))[0];
+        return (await ToResponsesAsync(bookingStore, clock, [booking], isCustomerView, cancellationToken))[0];
     }
 
     public static async Task<IReadOnlyList<BookingResponse>> ToResponsesAsync(
         IBookingStore bookingStore,
         IPlatformClock clock,
         IReadOnlyList<Booking> bookings,
-        bool includeStartOtp,
+        bool isCustomerView,
         CancellationToken cancellationToken)
     {
         var userIds = bookings
@@ -33,14 +33,14 @@ internal static class BookingMapper
             .Distinct()
             .ToArray();
         var userNames = await bookingStore.GetUserNamesAsync(userIds, cancellationToken);
-        return bookings.Select(booking => ToResponse(booking, userNames, clock, includeStartOtp)).ToArray();
+        return bookings.Select(booking => ToResponse(booking, userNames, clock, isCustomerView)).ToArray();
     }
 
     public static BookingResponse ToResponse(
         Booking booking,
         IReadOnlyDictionary<string, string> userNames,
         IPlatformClock clock,
-        bool includeStartOtp)
+        bool isCustomerView)
     {
         var customerName = userNames.GetValueOrDefault(booking.CustomerUserId, string.Empty);
         var history = booking.StatusChanges
@@ -55,7 +55,7 @@ internal static class BookingMapper
 
         var windowOpen = booking.Status == BookingStatus.Accepted
             && BookingStartRules.IsWindowOpen(clock.LocalNow, booking.SlotStart, booking.SlotEnd);
-        var startOtp = includeStartOtp && windowOpen ? booking.StartOtp : null;
+        var startOtp = isCustomerView && windowOpen ? booking.StartOtp : null;
 
         return new BookingResponse(
             booking.Id,
@@ -83,7 +83,10 @@ internal static class BookingMapper
             startOtp,
             booking.StartedAtUtc,
             DescribePaymentStatus(booking),
-            booking.PaidAtUtc,
+            booking.PaidAtUtc is { } paidAtUtc ? DateTime.SpecifyKind(paidAtUtc, DateTimeKind.Utc) : null,
+            booking.Rating?.Stars,
+            booking.Rating?.Comment,
+            isCustomerView && BookingRatingRules.CanCustomerRate(booking),
             history);
     }
 

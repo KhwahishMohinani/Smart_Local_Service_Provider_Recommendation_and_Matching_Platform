@@ -48,6 +48,9 @@ internal static class ServiceRequestMapper
             booking.ProviderProfile.BusinessName,
             booking.Status.ToString(),
             BookingMapper.DescribePaymentStatus(booking),
+            booking.Rating?.Stars,
+            booking.Rating?.Comment,
+            BookingRatingRules.CanCustomerRate(booking),
             booking.MatchScore,
             BookingMapper.SplitReasons(booking.MatchReasons));
     }

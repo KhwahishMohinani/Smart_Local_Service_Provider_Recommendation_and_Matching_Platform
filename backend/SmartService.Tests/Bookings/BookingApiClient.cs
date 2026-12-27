@@ -161,6 +161,17 @@ public sealed class BookingApiClient
     public Task<HttpResponseMessage> CancelBookingAsync(string customerEmail, int bookingId) =>
         SendAsync(HttpMethod.Post, $"/api/bookings/{bookingId}/cancel", customerEmail);
 
+    public Task<HttpResponseMessage> RateBookingAsync(
+        string customerEmail,
+        int bookingId,
+        int stars,
+        string? comment = null) =>
+        SendAsync(
+            HttpMethod.Post,
+            $"/api/bookings/{bookingId}/rating",
+            customerEmail,
+            new RateBookingRequest(stars, comment));
+
     public async Task<BookingResponse[]> GetCustomerBookingsAsync(string customerEmail)
     {
         var response = await SendAsync(HttpMethod.Get, "/api/bookings/my-bookings", customerEmail);

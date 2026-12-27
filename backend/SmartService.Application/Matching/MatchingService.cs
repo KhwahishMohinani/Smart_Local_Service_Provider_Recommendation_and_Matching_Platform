@@ -181,7 +181,7 @@ public sealed class MatchingService : IMatchingService
                     _bookingStore,
                     _clock,
                     booking.Id,
-                    includeStartOtp: false,
+                    isCustomerView: false,
                     cancellationToken);
             }
         }

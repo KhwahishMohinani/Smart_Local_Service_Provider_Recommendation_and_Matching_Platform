@@ -7,17 +7,38 @@ import {
   updateProviderBookingStatus,
   type Booking,
 } from '../api/bookingApi'
+import { getOwnProviderProfile } from '../api/providerApi'
 import { useAuth } from '../auth/useAuth'
+import { BookingRatingCell } from '../components/BookingRatingCell'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../components/DataTable'
 import type { RowAction } from '../components/RowActionsMenu'
 import { StartJobDialog } from '../components/StartJobDialog'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
+import { formatAverageRatingLabel } from '../shared/formatAverageRating'
 import { formatInr } from '../shared/formatInr'
 import { useAsyncData } from '../shared/useAsyncData'
 
 const BOOKING_REFRESH_MS = 15_000
+const RATING_WATCH_MS = 15 * 60_000
+
+function needsRefresh(booking: Booking, now: number): boolean {
+  return booking.status === 'Accepted' || isAwaitingRecentRating(booking, now)
+}
+
+function isAwaitingRecentRating(booking: Booking, now: number): boolean {
+  if (
+    booking.status !== 'Completed' ||
+    booking.paymentStatus !== 'Paid' ||
+    booking.customerRatingStars !== null ||
+    booking.paidAtUtc === null
+  ) {
+    return false
+  }
+
+  return now - Date.parse(booking.paidAtUtc) < RATING_WATCH_MS
+}
 
 export function ProviderBookingsPage() {
   const { token } = useAuth()
@@ -28,9 +49,17 @@ export function ProviderBookingsPage() {
     error: loadError,
     isLoading,
     reload,
-  } = useAsyncData(loadBookings, 'Unable to load your jobs.', (current) =>
-    current?.some((booking) => booking.status === 'Accepted') ? BOOKING_REFRESH_MS : undefined,
+  } = useAsyncData(loadBookings, 'Unable to load your jobs.', (current) => {
+    const now = Date.now()
+    return current?.some((booking) => needsRefresh(booking, now)) ? BOOKING_REFRESH_MS : undefined
+  })
+  // Reloading the profile when a new rating arrives keeps the stored average in step with the jobs.
+  const ratedCount = bookings?.filter((booking) => booking.customerRatingStars !== null).length ?? null
+  const loadProfile = useMemo(
+    () => (token && ratedCount !== null ? () => getOwnProviderProfile(token) : null),
+    [token, ratedCount],
   )
+  const { data: profile, error: profileError } = useAsyncData(loadProfile, 'Unable to load your rating.')
   const [bookingPendingCancel, setBookingPendingCancel] = useState<Booking | null>(null)
   const [bookingPendingComplete, setBookingPendingComplete] = useState<Booking | null>(null)
   const [bookingPendingPaid, setBookingPendingPaid] = useState<Booking | null>(null)
@@ -199,6 +228,19 @@ export function ProviderBookingsPage() {
       header: 'Arrival',
       render: (booking) => <ArrivalHint booking={booking} />,
     },
+    {
+      key: 'rating',
+      header: 'Rating',
+      render: (booking) => (
+        <BookingRatingCell
+          stars={booking.customerRatingStars}
+          comment={booking.customerRatingComment}
+          emptyHint={
+            booking.status === 'Completed' && booking.paymentStatus === 'Paid' ? 'Not rated yet' : '—'
+          }
+        />
+      ),
+    },
   ]
 
   if (isLoading) {
@@ -217,9 +259,15 @@ export function ProviderBookingsPage() {
           <h1>My jobs</h1>
           <p>
             Bookings you accepted. When you arrive, ask the customer for the 4-digit start code, mark the job
-            completed when you finish, then mark it paid after the customer pays.
+            completed when you finish, then mark it paid after the customer pays. After payment, the customer can
+            rate the job.
           </p>
         </div>
+        {profile && !profileError ? (
+          <p className="provider-average-rating">
+            Average rating: <strong>{formatAverageRatingLabel(profile.averageRating)}</strong>
+          </p>
+        ) : null}
       </section>
 
       <section className="workspace-card">

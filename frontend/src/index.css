@@ -449,7 +449,7 @@ h1 {
 .stack-form button[type="submit"],
 .inline-form button[type="submit"],
 .workspace-card > button,
-.workspace-card button[type="button"]:not(.secondary-button):not(.icon-button):not(.row-actions-item),
+.workspace-card button[type="button"]:not(.secondary-button):not(.icon-button):not(.row-actions-item):not(.booking-rating-toggle),
 .action-row button,
 .primary-link,
 .secondary-button,
@@ -463,7 +463,7 @@ h1 {
 .stack-form button[type="submit"],
 .inline-form button[type="submit"],
 .workspace-card > button,
-.workspace-card button[type="button"]:not(.secondary-button):not(.icon-button):not(.row-actions-item),
+.workspace-card button[type="button"]:not(.secondary-button):not(.icon-button):not(.row-actions-item):not(.booking-rating-toggle),
 .action-row button:not(.secondary-button),
 .primary-link {
   background: var(--accent);
@@ -489,7 +489,7 @@ h1 {
 .stack-form button[type="submit"]:hover:not(:disabled),
 .inline-form button[type="submit"]:hover:not(:disabled),
 .workspace-card > button:hover:not(:disabled),
-.workspace-card button[type="button"]:not(.secondary-button):not(.icon-button):not(.row-actions-item):hover:not(:disabled),
+.workspace-card button[type="button"]:not(.secondary-button):not(.icon-button):not(.row-actions-item):not(.booking-rating-toggle):hover:not(:disabled),
 .action-row button:not(.secondary-button):hover:not(:disabled),
 .primary-link:hover {
   background: var(--accent-dark);
@@ -1021,6 +1021,72 @@ h1 {
   color: var(--ink);
 }
 
+.star-rating-field {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.star-rating {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+}
+
+.star-rating-star {
+  font-size: 1.7rem;
+  line-height: 1;
+  color: #c8bba8;
+}
+
+.star-rating-star.is-filled {
+  color: var(--accent);
+}
+
+.star-rating-input .star-rating-star {
+  border: 0;
+  padding: 2px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.star-rating-input .star-rating-star:disabled {
+  cursor: wait;
+}
+
+.star-rating-display .star-rating-star {
+  font-size: 1.15rem;
+}
+
+.provider-average-rating {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.data-table .booking-rating {
+  min-width: 9rem;
+  max-width: 16rem;
+}
+
+.booking-rating-comment {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.booking-rating-comment.is-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.booking-rating-toggle {
+  margin-top: 4px;
+  font-size: 0.85rem;
+  text-decoration: underline;
+}
+
 .confirm-dialog-overlay {
   position: fixed;
   inset: 0;
@@ -1028,6 +1094,7 @@ h1 {
   display: grid;
   place-items: center;
   padding: 24px;
+  overflow: auto;
   background: rgba(29, 42, 50, 0.45);
 }
 

@@ -20,5 +20,8 @@ public sealed record MatchedProviderResponse(
     string BusinessName,
     string BookingStatus,
     string? PaymentStatus,
+    int? CustomerRatingStars,
+    string? CustomerRatingComment,
+    bool CanRate,
     int MatchScore,
     IReadOnlyList<string> Reasons);
