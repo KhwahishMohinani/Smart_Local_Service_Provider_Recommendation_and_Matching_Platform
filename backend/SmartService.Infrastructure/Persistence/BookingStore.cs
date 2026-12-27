@@ -180,6 +180,7 @@ public sealed class BookingStore : IBookingStore
             .Include(booking => booking.ServiceRequest)
             .Include(booking => booking.ProviderProfile)
             .Include(booking => booking.StatusChanges)
+            .Include(booking => booking.Rating)
             .AsSplitQuery();
     }
 }

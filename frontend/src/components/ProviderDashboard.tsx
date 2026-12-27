@@ -8,6 +8,7 @@ import {
 } from '../providers/providerSetup'
 import { useActionRunner } from '../providers/useActionRunner'
 import { useProviderProfile } from '../providers/useProviderProfile'
+import { formatAverageRatingLabel } from '../shared/formatAverageRating'
 
 export function ProviderDashboard() {
   const { user, token } = useAuth()
@@ -83,6 +84,7 @@ export function ProviderDashboard() {
                 ? `${profile.businessName} · ${profile.services.length} services`
                 : 'Save your business details to start onboarding.'}
             </p>
+            {profile ? <p>Average rating: {formatAverageRatingLabel(profile.averageRating)}</p> : null}
             <Link className="secondary-link" to="/profile">
               View profile
             </Link>

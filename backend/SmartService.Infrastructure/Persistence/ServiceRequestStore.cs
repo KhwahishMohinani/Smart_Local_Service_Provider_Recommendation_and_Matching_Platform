@@ -50,6 +50,8 @@ public sealed class ServiceRequestStore : IServiceRequestStore
             .ThenInclude(service => service.Category)
             .Include(serviceRequest => serviceRequest.Bookings)
             .ThenInclude(booking => booking.ProviderProfile)
+            .Include(serviceRequest => serviceRequest.Bookings)
+            .ThenInclude(booking => booking.Rating)
             .AsSplitQuery();
     }
 }

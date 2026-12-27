@@ -7,19 +7,23 @@ import {
   type Booking,
 } from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
+import { BookingRatingCell } from '../components/BookingRatingCell'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../components/DataTable'
 import type { RowAction } from '../components/RowActionsMenu'
 import { StartJobDialog } from '../components/StartJobDialog'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
+import { averageRatingOf, formatAverageRatingLabel } from '../shared/formatAverageRating'
 import { formatInr } from '../shared/formatInr'
 
 const BOOKING_REFRESH_MS = 15_000
+const RATING_WATCH_MS = 15 * 60_000
 
 export function ProviderBookingsPage() {
   const { token } = useAuth()
   const [bookings, setBookings] = useState<Booking[]>([])
+  const [shouldRefresh, setShouldRefresh] = useState(false)
   const [bookingPendingCancel, setBookingPendingCancel] = useState<Booking | null>(null)
   const [bookingPendingComplete, setBookingPendingComplete] = useState<Booking | null>(null)
   const [bookingPendingPaid, setBookingPendingPaid] = useState<Booking | null>(null)
@@ -29,8 +33,6 @@ export function ProviderBookingsPage() {
   const [statusMessage, setStatusMessage] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
-
-  const hasAcceptedBooking = bookings.some((booking) => booking.status === 'Accepted')
 
   useEffect(() => {
     if (!token) {
@@ -48,6 +50,7 @@ export function ProviderBookingsPage() {
         const loadedBookings = await getProviderBookings(token)
         if (isMounted) {
           setBookings(loadedBookings)
+          setShouldRefresh(needsRefresh(loadedBookings, Date.now()))
         }
       } catch (loadError) {
         if (isMounted) {
@@ -61,15 +64,25 @@ export function ProviderBookingsPage() {
     }
 
     void loadBookings()
-    const timer = hasAcceptedBooking ? window.setInterval(() => void loadBookings(), BOOKING_REFRESH_MS) : undefined
+    const timer = shouldRefresh ? window.setInterval(() => void loadBookings(), BOOKING_REFRESH_MS) : undefined
     return () => {
       isMounted = false
       window.clearInterval(timer)
     }
-  }, [hasAcceptedBooking, token])
+  }, [shouldRefresh, token])
 
   if (!token) {
     return null
+  }
+
+  async function reloadBookings() {
+    if (!token) {
+      return
+    }
+
+    const loadedBookings = await getProviderBookings(token)
+    setBookings(loadedBookings)
+    setShouldRefresh(needsRefresh(loadedBookings, Date.now()))
   }
 
   async function changeStatus(booking: Booking, status: string, message: string) {
@@ -83,7 +96,7 @@ export function ProviderBookingsPage() {
 
     try {
       await updateProviderBookingStatus(token, booking.id, status)
-      setBookings(await getProviderBookings(token))
+      await reloadBookings()
       setStatusMessage(message)
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : 'The job could not be updated.')
@@ -105,7 +118,7 @@ export function ProviderBookingsPage() {
 
     try {
       await markProviderBookingPaid(token, bookingPendingPaid.id)
-      setBookings(await getProviderBookings(token))
+      await reloadBookings()
       setStatusMessage('Payment marked as received.')
       setBookingPendingPaid(null)
     } catch (paidError) {
@@ -128,7 +141,7 @@ export function ProviderBookingsPage() {
 
     try {
       await startProviderBooking(token, bookingPendingStart.id, otp)
-      setBookings(await getProviderBookings(token))
+      await reloadBookings()
       setStatusMessage('Job started.')
       setBookingPendingStart(null)
     } catch (startJobError) {
@@ -225,6 +238,19 @@ export function ProviderBookingsPage() {
       header: 'Arrival',
       render: (booking) => <ArrivalHint booking={booking} />,
     },
+    {
+      key: 'rating',
+      header: 'Rating',
+      render: (booking) => (
+        <BookingRatingCell
+          stars={booking.customerRatingStars}
+          comment={booking.customerRatingComment}
+          emptyHint={
+            booking.status === 'Completed' && booking.paymentStatus === 'Paid' ? 'Not rated yet' : '—'
+          }
+        />
+      ),
+    },
   ]
 
   if (isLoading) {
@@ -243,9 +269,15 @@ export function ProviderBookingsPage() {
           <h1>My jobs</h1>
           <p>
             Bookings you accepted. When you arrive, ask the customer for the 4-digit start code, mark the job
-            completed when you finish, then mark it paid after the customer pays.
+            completed when you finish, then mark it paid after the customer pays. After payment, the customer can
+            rate the job.
           </p>
         </div>
+        {bookings.length > 0 || !error ? (
+          <p className="provider-average-rating">
+            Average rating: <strong>{formatAverageRatingLabel(averageRatingOf(ratedStars(bookings)))}</strong>
+          </p>
+        ) : null}
       </section>
 
       <section className="workspace-card">
@@ -319,6 +351,27 @@ export function ProviderBookingsPage() {
       ) : null}
     </div>
   )
+}
+
+function ratedStars(bookings: Booking[]): number[] {
+  return bookings.flatMap((booking) => (booking.customerRatingStars === null ? [] : [booking.customerRatingStars]))
+}
+
+function needsRefresh(bookings: Booking[], now: number): boolean {
+  return bookings.some((booking) => booking.status === 'Accepted' || isAwaitingRecentRating(booking, now))
+}
+
+function isAwaitingRecentRating(booking: Booking, now: number): boolean {
+  if (
+    booking.status !== 'Completed' ||
+    booking.paymentStatus !== 'Paid' ||
+    booking.customerRatingStars !== null ||
+    booking.paidAtUtc === null
+  ) {
+    return false
+  }
+
+  return now - Date.parse(booking.paidAtUtc) < RATING_WATCH_MS
 }
 
 function ArrivalHint({ booking }: { booking: Booking }) {

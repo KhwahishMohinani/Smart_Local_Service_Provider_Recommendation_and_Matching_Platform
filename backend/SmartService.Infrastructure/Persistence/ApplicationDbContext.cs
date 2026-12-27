@@ -37,6 +37,8 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<BookingStatusChange> BookingStatusChanges => Set<BookingStatusChange>();
 
+    public DbSet<BookingRating> BookingRatings => Set<BookingRating>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -389,6 +391,31 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .WithMany(booking => booking.StatusChanges)
                 .HasForeignKey(change => change.BookingId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<BookingRating>(entity =>
+        {
+            entity.Property(rating => rating.CustomerUserId)
+                .HasMaxLength(450)
+                .IsRequired();
+
+            entity.Property(rating => rating.Comment)
+                .HasMaxLength(BookingRating.CommentMaxLength);
+
+            entity.HasIndex(rating => rating.BookingId)
+                .IsUnique();
+
+            entity.HasIndex(rating => rating.ProviderProfileId);
+
+            entity.HasOne(rating => rating.Booking)
+                .WithOne(booking => booking.Rating)
+                .HasForeignKey<BookingRating>(rating => rating.BookingId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(rating => rating.ProviderProfile)
+                .WithMany()
+                .HasForeignKey(rating => rating.ProviderProfileId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

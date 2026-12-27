@@ -57,4 +57,6 @@ public sealed class Booking
     public Service Service { get; set; } = null!;
 
     public ICollection<BookingStatusChange> StatusChanges { get; set; } = new List<BookingStatusChange>();
+
+    public BookingRating? Rating { get; set; }
 }

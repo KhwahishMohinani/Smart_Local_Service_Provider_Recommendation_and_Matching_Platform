@@ -27,7 +27,7 @@ public sealed class BookingService : IBookingService
         EnsureUserIsIdentified(customerUserId);
         await RefreshAcceptedBookingsAsync(cancellationToken);
         var bookings = await _bookingStore.ListByCustomerAsync(customerUserId, cancellationToken);
-        return await BookingMapper.ToResponsesAsync(_bookingStore, _clock, bookings, includeStartOtp: true, cancellationToken);
+        return await BookingMapper.ToResponsesAsync(_bookingStore, _clock, bookings, isCustomerView: true, cancellationToken);
     }
 
     public async Task<BookingResponse> CancelCustomerBookingAsync(
@@ -76,7 +76,7 @@ public sealed class BookingService : IBookingService
         var providerProfileId = await GetRequiredProviderProfileIdAsync(providerUserId, cancellationToken);
         await RefreshAcceptedBookingsAsync(cancellationToken);
         var bookings = await _bookingStore.ListByProviderAsync(providerProfileId, cancellationToken);
-        return await BookingMapper.ToResponsesAsync(_bookingStore, _clock, bookings, includeStartOtp: false, cancellationToken);
+        return await BookingMapper.ToResponsesAsync(_bookingStore, _clock, bookings, isCustomerView: false, cancellationToken);
     }
 
     public async Task<BookingResponse> UpdateProviderBookingStatusAsync(
@@ -200,7 +200,7 @@ public sealed class BookingService : IBookingService
             _bookingStore,
             _clock,
             bookings,
-            includeStartOtp: false,
+            isCustomerView: false,
             cancellationToken);
     }
 
@@ -233,7 +233,7 @@ public sealed class BookingService : IBookingService
             _bookingStore,
             _clock,
             bookingId,
-            includeStartOtp: false,
+            isCustomerView: false,
             cancellationToken);
     }
 
@@ -411,10 +411,10 @@ public sealed class BookingService : IBookingService
     }
 
     private Task<BookingResponse> LoadCustomerBookingAsync(int bookingId, CancellationToken cancellationToken) =>
-        BookingMapper.LoadResponseAsync(_bookingStore, _clock, bookingId, includeStartOtp: true, cancellationToken);
+        BookingMapper.LoadResponseAsync(_bookingStore, _clock, bookingId, isCustomerView: true, cancellationToken);
 
     private Task<BookingResponse> LoadProviderBookingAsync(int bookingId, CancellationToken cancellationToken) =>
-        BookingMapper.LoadResponseAsync(_bookingStore, _clock, bookingId, includeStartOtp: false, cancellationToken);
+        BookingMapper.LoadResponseAsync(_bookingStore, _clock, bookingId, isCustomerView: false, cancellationToken);
 
     private async Task<int> GetRequiredProviderProfileIdAsync(string providerUserId, CancellationToken cancellationToken)
     {

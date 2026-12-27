@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { cancelOwnBooking, getOwnBookings, regenerateStartCode, type Booking } from '../api/bookingApi'
+import { cancelOwnBooking, getOwnBookings, rateOwnBooking, regenerateStartCode, type Booking } from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
+import { BookingRatingCell } from '../components/BookingRatingCell'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../components/DataTable'
+import { RateJobDialog } from '../components/RateJobDialog'
 import type { RowAction } from '../components/RowActionsMenu'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
@@ -14,7 +16,9 @@ export function CustomerBookingsPage() {
   const { token } = useAuth()
   const [bookings, setBookings] = useState<Booking[]>([])
   const [bookingPendingCancel, setBookingPendingCancel] = useState<Booking | null>(null)
+  const [bookingPendingRate, setBookingPendingRate] = useState<Booking | null>(null)
   const [error, setError] = useState('')
+  const [ratingError, setRatingError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
@@ -89,6 +93,28 @@ export function CustomerBookingsPage() {
     }
   }
 
+  async function handleRateBooking(stars: number, comment: string) {
+    if (!token || !bookingPendingRate) {
+      return
+    }
+
+    setRatingError('')
+    setError('')
+    setStatusMessage('')
+    setIsSaving(true)
+
+    try {
+      await rateOwnBooking(token, bookingPendingRate.id, stars, comment)
+      setBookings(await getOwnBookings(token))
+      setStatusMessage('Thanks for rating this job.')
+      setBookingPendingRate(null)
+    } catch (rateError) {
+      setRatingError(rateError instanceof Error ? rateError.message : 'The rating could not be saved.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   async function handleRegenerateStartCode(booking: Booking) {
     if (!token) {
       return
@@ -145,6 +171,17 @@ export function CustomerBookingsPage() {
       header: 'Start code',
       render: (booking) => <StartCodeCell booking={booking} />,
     },
+    {
+      key: 'rating',
+      header: 'Rating',
+      render: (booking) => (
+        <BookingRatingCell
+          stars={booking.customerRatingStars}
+          comment={booking.customerRatingComment}
+          emptyHint={booking.canRate ? 'Ready to rate' : '—'}
+        />
+      ),
+    },
   ]
 
   if (isLoading) {
@@ -165,6 +202,7 @@ export function CustomerBookingsPage() {
             Providers who accepted your requests. Share the start code only when the provider is at your door.
             You can cancel a booking until the job starts. After a job is completed, pay the published price
             to the provider offline. New requests stay blocked until the provider marks that payment received.
+            Once payment is recorded, you can rate the job with 1 to 5 stars and an optional comment.
             If nobody starts the job before the arrival window closes, the booking is cancelled.
           </p>
         </div>
@@ -178,6 +216,19 @@ export function CustomerBookingsPage() {
           emptyMessage="No provider has accepted one of your requests yet."
           actionsLabel={(booking) => `Actions for ${booking.serviceName}`}
           getRowActions={(booking) => {
+            if (booking.canRate) {
+              return [
+                {
+                  id: 'rate',
+                  label: 'Rate this job',
+                  onSelect: () => {
+                    setRatingError('')
+                    setBookingPendingRate(booking)
+                  },
+                },
+              ]
+            }
+
             if (booking.status !== 'Accepted') {
               return []
             }
@@ -215,6 +266,22 @@ export function CustomerBookingsPage() {
           isBusy={isSaving}
           onConfirm={() => void handleCancelBooking()}
           onCancel={() => setBookingPendingCancel(null)}
+        />
+      ) : null}
+
+      {bookingPendingRate ? (
+        <RateJobDialog
+          providerBusinessName={bookingPendingRate.providerBusinessName}
+          serviceName={bookingPendingRate.serviceName}
+          isBusy={isSaving}
+          error={ratingError}
+          onConfirm={(stars, comment) => void handleRateBooking(stars, comment)}
+          onCancel={() => {
+            if (!isSaving) {
+              setBookingPendingRate(null)
+              setRatingError('')
+            }
+          }}
         />
       ) : null}
     </div>

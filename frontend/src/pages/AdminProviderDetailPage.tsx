@@ -10,6 +10,7 @@ import {
 import { DataTable, type DataTableColumn } from '../components/DataTable'
 import { StatusPill } from '../components/StatusPill'
 import { useAuth } from '../auth/useAuth'
+import { formatAverageRating } from '../shared/formatAverageRating'
 import { formatInr } from '../shared/formatInr'
 import { openBlobInNewTab } from '../shared/openBlobInNewTab'
 
@@ -186,7 +187,7 @@ export function AdminProviderDetailPage() {
           </div>
           <div>
             <dt>Average rating</dt>
-            <dd>{profile.averageRating}</dd>
+            <dd>{formatAverageRating(profile.averageRating)}</dd>
           </div>
           <div>
             <dt>Categories</dt>

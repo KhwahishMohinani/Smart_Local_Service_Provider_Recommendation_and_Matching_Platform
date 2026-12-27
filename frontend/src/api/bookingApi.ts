@@ -34,6 +34,9 @@ export interface Booking {
   startedAtUtc: string | null
   paymentStatus: string | null
   paidAtUtc: string | null
+  customerRatingStars: number | null
+  customerRatingComment: string | null
+  canRate: boolean
   history: BookingStatusChange[]
 }
 
@@ -62,6 +65,19 @@ export function cancelOwnBooking(token: string, bookingId: number): Promise<Book
 
 export function regenerateStartCode(token: string, bookingId: number): Promise<Booking> {
   return sendJson(`/api/bookings/${bookingId}/start-code`, { method: 'POST', token })
+}
+
+export function rateOwnBooking(
+  token: string,
+  bookingId: number,
+  stars: number,
+  comment: string,
+): Promise<Booking> {
+  return sendJson(`/api/bookings/${bookingId}/rating`, {
+    method: 'POST',
+    token,
+    body: { stars, comment },
+  })
 }
 
 export function getProviderOffers(token: string): Promise<ProviderOffer[]> {

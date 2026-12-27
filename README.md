@@ -62,6 +62,8 @@ After a provider accepts a request, the customer sees a 4-digit start code from 
 
 When the provider marks a job completed, payment stays unpaid until the provider records that the customer paid offline. A customer cannot send a new request while a completed job is unpaid. An admin can mark an unpaid job paid from **Unpaid jobs** if the provider does not record it.
 
+After a job is completed and paid, the customer can rate it once from **My bookings** with 1 to 5 stars and an optional comment. The provider's average rating is updated from those stars and is used when later requests are matched. Comments are stored with the rating and are not used in matching.
+
 ## Tests
 
 ```powershell

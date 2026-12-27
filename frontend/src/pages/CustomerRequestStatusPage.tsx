@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { getOwnServiceRequest, type ServiceRequest } from '../api/serviceRequestApi'
+import { getOwnServiceRequest, type MatchedProvider, type ServiceRequest } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
+import { BookingRatingCell } from '../components/BookingRatingCell'
 import { StatusPill } from '../components/StatusPill'
 import { formatPreferredSlot, isChangeableRequest, isExpiredRequest } from '../customers/formatServiceRequest'
 import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
@@ -122,7 +123,9 @@ export function CustomerRequestStatusPage() {
   )
 }
 
-function bookedStatusHint(bookingStatus: string, paymentStatus: string | null, price: number): string {
+function bookedStatusHint(provider: MatchedProvider, price: number): string {
+  const { bookingStatus, paymentStatus } = provider
+
   if (bookingStatus === 'Cancelled') {
     return 'The start window closed before this job began, so the request expired. You can send a new request.'
   }
@@ -131,8 +134,14 @@ function bookedStatusHint(bookingStatus: string, paymentStatus: string | null, p
     return `This job is completed. Pay ₹${formatInr(price)} to the provider offline. New requests stay blocked until the provider marks it paid.`
   }
 
+  if (provider.canRate) {
+    return 'This job is completed and the provider has marked payment received. You can rate it from My bookings.'
+  }
+
   if (bookingStatus === 'Completed') {
-    return 'This job is completed and the provider has marked payment received.'
+    return provider.customerRatingStars !== null
+      ? 'This job is completed, paid, and rated.'
+      : 'This job is completed and the provider has marked payment received.'
   }
 
   if (bookingStatus === 'InProgress') {
@@ -242,7 +251,10 @@ function RequestStatusDetails({
             Payment: <StatusPill status={provider.paymentStatus} />
           </p>
         ) : null}
-        <p className="field-hint">{bookedStatusHint(provider.bookingStatus, provider.paymentStatus, request.customerPrice)}</p>
+        {provider.customerRatingStars !== null ? (
+          <BookingRatingCell stars={provider.customerRatingStars} comment={provider.customerRatingComment} />
+        ) : null}
+        <p className="field-hint">{bookedStatusHint(provider, request.customerPrice)}</p>
         <Link to="/bookings">Manage this booking</Link>
       </>
     )

@@ -33,8 +33,13 @@ public sealed record BookingResponse(
     DateTime? StartedAtUtc,
     string? PaymentStatus,
     DateTime? PaidAtUtc,
+    int? CustomerRatingStars,
+    string? CustomerRatingComment,
+    bool CanRate,
     IReadOnlyList<BookingStatusChangeResponse> History);
 
 public sealed record UpdateBookingStatusRequest(string Status);
 
 public sealed record StartBookingRequest(string Otp);
+
+public sealed record RateBookingRequest(int Stars, string? Comment);

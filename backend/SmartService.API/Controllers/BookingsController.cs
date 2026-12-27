@@ -13,10 +13,12 @@ namespace SmartService.API.Controllers;
 public sealed class BookingsController : ControllerBase
 {
     private readonly IBookingService _bookingService;
+    private readonly IBookingRatingService _bookingRatingService;
 
-    public BookingsController(IBookingService bookingService)
+    public BookingsController(IBookingService bookingService, IBookingRatingService bookingRatingService)
     {
         _bookingService = bookingService;
+        _bookingRatingService = bookingRatingService;
     }
 
     [HttpGet("my-bookings")]
@@ -47,6 +49,20 @@ public sealed class BookingsController : ControllerBase
         var booking = await _bookingService.RegenerateCustomerStartOtpAsync(
             User.GetUserId(),
             bookingId,
+            cancellationToken);
+        return Ok(booking);
+    }
+
+    [HttpPost("{bookingId:int}/rating")]
+    public async Task<ActionResult<BookingResponse>> RateOwnBooking(
+        int bookingId,
+        RateBookingRequest request,
+        CancellationToken cancellationToken)
+    {
+        var booking = await _bookingRatingService.RateCustomerBookingAsync(
+            User.GetUserId(),
+            bookingId,
+            request,
             cancellationToken);
         return Ok(booking);
     }
