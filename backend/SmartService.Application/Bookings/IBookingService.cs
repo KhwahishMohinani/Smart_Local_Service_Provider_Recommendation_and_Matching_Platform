@@ -55,4 +55,13 @@ public interface IBookingService
     /// Cancels accepted bookings whose start window has closed and expires the request.
     /// </summary>
     Task ExpireMissedStartsAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Same as <see cref="ExpireMissedStartsAsync"/>, limited to one customer's bookings
+    /// and optionally to one service request.
+    /// </summary>
+    Task ExpireCustomerMissedStartsAsync(
+        string customerUserId,
+        int? serviceRequestId,
+        CancellationToken cancellationToken);
 }

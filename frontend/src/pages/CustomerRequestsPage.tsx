@@ -35,7 +35,7 @@ export function CustomerRequestsPage() {
       ? REQUEST_REFRESH_MS
       : undefined,
   )
-  const hasUnpaidJob = useHasUnpaidCompletedBooking(token)
+  const hasUnpaidJob = useHasUnpaidCompletedBooking()
   const [requestPendingCancel, setRequestPendingCancel] = useState<ServiceRequest | null>(null)
   const [cancelError, setCancelError] = useState('')
   const [statusMessage, setStatusMessage] = useState(

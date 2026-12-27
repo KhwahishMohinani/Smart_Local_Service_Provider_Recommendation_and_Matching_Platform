@@ -365,6 +365,9 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .HasConversion<string>()
                 .HasMaxLength(16);
 
+            entity.Property(booking => booking.PaidByUserId)
+                .HasMaxLength(450);
+
             // The database, not the application, guarantees a provider is never booked twice
             // for the same hour. Slots are fixed one-hour blocks on the hour, so equal starts
             // are the only way two bookings can overlap.

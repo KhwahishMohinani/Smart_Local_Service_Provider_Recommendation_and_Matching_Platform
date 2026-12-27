@@ -1,11 +1,15 @@
 import { useMemo } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
+import { isUnpaidCompleted } from '../api/bookingApi'
 import { getOwnServiceRequest, type ServiceRequest } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
 import { StatusPill } from '../components/StatusPill'
 import { formatPreferredSlot, isChangeableRequest, isExpiredRequest } from '../customers/formatServiceRequest'
 import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
-import { useHasUnpaidCompletedBooking } from '../customers/useHasUnpaidCompletedBooking'
+import {
+  useHasUnpaidCompletedBooking,
+  useRefreshUnpaidJobOnChange,
+} from '../customers/useHasUnpaidCompletedBooking'
 import { formatInr } from '../shared/formatInr'
 import { CONFIRMATION_CUTOFF_MINUTES, formatDuration, OFFER_WINDOW_MINUTES } from '../shared/matchingRules'
 import { useAsyncData } from '../shared/useAsyncData'
@@ -23,7 +27,7 @@ function needsRefresh(request: ServiceRequest): boolean {
     provider !== null &&
     (provider.bookingStatus === 'Accepted' ||
       provider.bookingStatus === 'InProgress' ||
-      (provider.bookingStatus === 'Completed' && provider.paymentStatus !== 'Paid'))
+      isUnpaidCompleted(provider.bookingStatus, provider.paymentStatus))
   )
 }
 
@@ -36,7 +40,7 @@ export function CustomerRequestStatusPage() {
   const wasRematched = locationState?.wasRematched ?? false
   const parsedRequestId = Number(requestId)
   const isValidId = Number.isInteger(parsedRequestId) && parsedRequestId > 0
-  const hasUnpaidJob = useHasUnpaidCompletedBooking(token)
+  const hasUnpaidJob = useHasUnpaidCompletedBooking()
   const loadRequest = useMemo(
     () => (token && isValidId ? () => getOwnServiceRequest(token, parsedRequestId) : null),
     [isValidId, parsedRequestId, token],
@@ -46,6 +50,7 @@ export function CustomerRequestStatusPage() {
     'Unable to load the request.',
     (current) => (current && needsRefresh(current) ? MATCHING_REFRESH_MS : undefined),
   )
+  useRefreshUnpaidJobOnChange(request ? [request] : null)
 
   if (!token) {
     return null
@@ -99,11 +104,7 @@ export function CustomerRequestStatusPage() {
 }
 
 function bookedStatusHint(bookingStatus: string, paymentStatus: string | null, price: number): string {
-  if (bookingStatus === 'Cancelled') {
-    return 'The start window closed before this job began, so the request expired. You can send a new request.'
-  }
-
-  if (bookingStatus === 'Completed' && paymentStatus !== 'Paid') {
+  if (isUnpaidCompleted(bookingStatus, paymentStatus)) {
     return `This job is completed. Pay ₹${formatInr(price)} to the provider offline. New requests stay blocked until the provider marks it paid.`
   }
 

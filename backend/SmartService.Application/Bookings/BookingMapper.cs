@@ -78,9 +78,7 @@ internal static class BookingMapper
             BookingStartRules.WindowOpensAt(booking.SlotStart),
             BookingStartRules.WindowClosesAt(booking.SlotEnd),
             windowOpen,
-            booking.StartedAtUtc is null
-                && booking.Status is BookingStatus.Accepted or BookingStatus.Cancelled
-                && BookingStartRules.HasWindowClosed(clock.LocalNow, booking.SlotEnd),
+            HasStartWindowClosed(booking, clock),
             windowOpen && booking.StartOtpFailedAttempts >= BookingStartRules.MaxFailedAttempts,
             startOtp,
             booking.StartedAtUtc,
@@ -101,8 +99,17 @@ internal static class BookingMapper
             return null;
         }
 
-        return (booking.PaymentStatus ?? BookingPaymentStatus.Unpaid).ToString();
+        return (BookingPaymentRules.IsUnpaid(booking) ? BookingPaymentStatus.Unpaid : BookingPaymentStatus.Paid)
+            .ToString();
     }
+
+    private static bool HasStartWindowClosed(Booking booking, IPlatformClock clock) => booking.Status switch
+    {
+        BookingStatus.Accepted => booking.StartedAtUtc is null
+            && BookingStartRules.HasWindowClosed(clock.LocalNow, booking.SlotEnd),
+        BookingStatus.Cancelled => BookingStartRules.WasMissedStart(booking),
+        _ => false
+    };
 
     private static string DescribeActor(Booking booking, string userId, IReadOnlyDictionary<string, string> userNames)
     {

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   getProviderBookings,
+  isUnpaidCompleted,
   markProviderBookingPaid,
   startProviderBooking,
   updateProviderBookingStatus,
@@ -144,7 +145,7 @@ export function ProviderBookingsPage() {
       ]
     }
 
-    if (booking.status === 'Completed' && booking.paymentStatus !== 'Paid') {
+    if (isUnpaidCompleted(booking.status, booking.paymentStatus)) {
       return [
         {
           id: 'paid',

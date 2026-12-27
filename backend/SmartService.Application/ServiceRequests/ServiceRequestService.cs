@@ -46,7 +46,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         CancellationToken cancellationToken)
     {
         ServiceRequestGuard.EnsureCustomerIsIdentified(customerUserId);
-        await _bookingService.ExpireMissedStartsAsync(cancellationToken);
+        await _bookingService.ExpireCustomerMissedStartsAsync(customerUserId, serviceRequestId: null, cancellationToken);
 
         var requests = await _serviceRequestStore.ListByCustomerAsync(customerUserId, cancellationToken);
         return requests.Select(ServiceRequestMapper.ToResponse).ToArray();
@@ -57,7 +57,8 @@ public sealed class ServiceRequestService : IServiceRequestService
         int requestId,
         CancellationToken cancellationToken)
     {
-        await _bookingService.ExpireMissedStartsAsync(cancellationToken);
+        ServiceRequestGuard.EnsureCustomerIsIdentified(customerUserId);
+        await _bookingService.ExpireCustomerMissedStartsAsync(customerUserId, requestId, cancellationToken);
         var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
         return ServiceRequestMapper.ToResponse(serviceRequest);
     }

@@ -1,11 +1,18 @@
-import { useMemo, useState } from 'react'
-import { cancelOwnBooking, getOwnBookings, regenerateStartCode, type Booking } from '../api/bookingApi'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  cancelOwnBooking,
+  getOwnBookings,
+  isUnpaidCompleted,
+  regenerateStartCode,
+  type Booking,
+} from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../components/DataTable'
 import type { RowAction } from '../components/RowActionsMenu'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
+import { useUnpaidJob } from '../customers/useHasUnpaidCompletedBooking'
 import { formatInr } from '../shared/formatInr'
 import { useAsyncData } from '../shared/useAsyncData'
 
@@ -15,7 +22,7 @@ function needsRefresh(booking: Booking): boolean {
   return (
     booking.status === 'Accepted' ||
     booking.status === 'InProgress' ||
-    (booking.status === 'Completed' && booking.paymentStatus !== 'Paid')
+    isUnpaidCompleted(booking.status, booking.paymentStatus)
   )
 }
 
@@ -35,6 +42,13 @@ export function CustomerBookingsPage() {
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  const { syncFromBookings } = useUnpaidJob()
+
+  useEffect(() => {
+    if (bookings) {
+      syncFromBookings(bookings)
+    }
+  }, [bookings, syncFromBookings])
 
   if (!token) {
     return null
@@ -207,9 +221,9 @@ function PaymentCell({ booking }: { booking: Booking }) {
     <div>
       <StatusPill status={booking.paymentStatus} />
       <p className="field-hint">
-        {booking.paymentStatus === 'Paid'
-          ? 'The provider confirmed payment.'
-          : `Pay ₹${formatInr(booking.price)} to the provider offline.`}
+        {isUnpaidCompleted(booking.status, booking.paymentStatus)
+          ? `Pay ₹${formatInr(booking.price)} to the provider offline.`
+          : 'The provider confirmed payment.'}
       </p>
     </div>
   )

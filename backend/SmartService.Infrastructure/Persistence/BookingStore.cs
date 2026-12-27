@@ -46,9 +46,29 @@ public sealed class BookingStore : IBookingStore
 
     public async Task<IReadOnlyList<Booking>> ListAcceptedForUpdateAsync(CancellationToken cancellationToken)
     {
-        return await _dbContext.Bookings
-            .Include(booking => booking.ServiceRequest)
-            .Where(booking => booking.Status == BookingStatus.Accepted)
+        return await QueryAcceptedForUpdate().ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Booking>> ListAcceptedForCustomerAsync(
+        string customerUserId,
+        int? serviceRequestId,
+        CancellationToken cancellationToken)
+    {
+        var query = QueryAcceptedForUpdate().Where(booking => booking.CustomerUserId == customerUserId);
+        if (serviceRequestId is not null)
+        {
+            query = query.Where(booking => booking.ServiceRequestId == serviceRequestId);
+        }
+
+        return await query.ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Booking>> ListAcceptedForProviderAsync(
+        int providerProfileId,
+        CancellationToken cancellationToken)
+    {
+        return await QueryAcceptedForUpdate()
+            .Where(booking => booking.ProviderProfileId == providerProfileId)
             .ToListAsync(cancellationToken);
     }
 
@@ -56,9 +76,7 @@ public sealed class BookingStore : IBookingStore
     {
         return await QueryBookings()
             .AsNoTracking()
-            .Where(booking =>
-                booking.Status == BookingStatus.Completed
-                && (booking.PaymentStatus == null || booking.PaymentStatus == BookingPaymentStatus.Unpaid))
+            .Where(BookingPaymentRules.IsUnpaidCompleted)
             .OrderByDescending(booking => booking.UpdatedAtUtc)
             .ThenByDescending(booking => booking.Id)
             .ToListAsync(cancellationToken);
@@ -66,11 +84,9 @@ public sealed class BookingStore : IBookingStore
 
     public Task<bool> HasUnpaidCompletedBookingAsync(string customerUserId, CancellationToken cancellationToken)
     {
-        return _dbContext.Bookings.AnyAsync(
-            booking => booking.CustomerUserId == customerUserId
-                && booking.Status == BookingStatus.Completed
-                && (booking.PaymentStatus == null || booking.PaymentStatus == BookingPaymentStatus.Unpaid),
-            cancellationToken);
+        return _dbContext.Bookings
+            .Where(BookingPaymentRules.IsUnpaidCompleted)
+            .AnyAsync(booking => booking.CustomerUserId == customerUserId, cancellationToken);
     }
 
     public async Task<int?> FindProviderProfileIdAsync(string userId, CancellationToken cancellationToken)
@@ -122,16 +138,20 @@ public sealed class BookingStore : IBookingStore
         return true;
     }
 
-    public async Task<bool> TryMarkPaidAsync(int bookingId, DateTime nowUtc, CancellationToken cancellationToken)
+    public async Task<bool> TryMarkPaidAsync(
+        int bookingId,
+        string paidByUserId,
+        DateTime nowUtc,
+        CancellationToken cancellationToken)
     {
         var updatedRows = await _dbContext.Bookings
-            .Where(booking => booking.Id == bookingId
-                && booking.Status == BookingStatus.Completed
-                && (booking.PaymentStatus == null || booking.PaymentStatus == BookingPaymentStatus.Unpaid))
+            .Where(BookingPaymentRules.IsUnpaidCompleted)
+            .Where(booking => booking.Id == bookingId)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(booking => booking.PaymentStatus, BookingPaymentStatus.Paid)
                     .SetProperty(booking => booking.PaidAtUtc, nowUtc)
+                    .SetProperty(booking => booking.PaidByUserId, paidByUserId)
                     .SetProperty(booking => booking.UpdatedAtUtc, nowUtc),
                 cancellationToken);
         if (updatedRows == 0)
@@ -144,10 +164,60 @@ public sealed class BookingStore : IBookingStore
         {
             tracked.SyncTrackedValue(booking => booking.PaymentStatus, BookingPaymentStatus.Paid);
             tracked.SyncTrackedValue(booking => booking.PaidAtUtc, nowUtc);
+            tracked.SyncTrackedValue(booking => booking.PaidByUserId, paidByUserId);
             tracked.SyncTrackedValue(booking => booking.UpdatedAtUtc, nowUtc);
         }
 
         return true;
+    }
+
+    public async Task IssueStartOtpIfMissingAsync(int bookingId, string otp, CancellationToken cancellationToken)
+    {
+        await _dbContext.Bookings
+            .Where(booking => booking.Id == bookingId
+                && booking.Status == BookingStatus.Accepted
+                && booking.StartOtp == null)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(booking => booking.StartOtp, otp)
+                    .SetProperty(booking => booking.StartOtpFailedAttempts, 0),
+                cancellationToken);
+
+        await SyncTrackedStartStateAsync(bookingId, cancellationToken);
+    }
+
+    public async Task<bool> TryReplaceStartOtpAsync(int bookingId, string otp, CancellationToken cancellationToken)
+    {
+        var updatedRows = await _dbContext.Bookings
+            .Where(booking => booking.Id == bookingId && booking.Status == BookingStatus.Accepted)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(booking => booking.StartOtp, otp)
+                    .SetProperty(booking => booking.StartOtpFailedAttempts, 0),
+                cancellationToken);
+
+        await SyncTrackedStartStateAsync(bookingId, cancellationToken);
+        return updatedRows == 1;
+    }
+
+    public async Task<bool> TryReserveStartOtpAttemptAsync(
+        int bookingId,
+        string expectedOtp,
+        CancellationToken cancellationToken)
+    {
+        var updatedRows = await _dbContext.Bookings
+            .Where(booking => booking.Id == bookingId
+                && booking.Status == BookingStatus.Accepted
+                && booking.StartOtp == expectedOtp
+                && booking.StartOtpFailedAttempts < BookingStartRules.MaxFailedAttempts)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(
+                    booking => booking.StartOtpFailedAttempts,
+                    booking => booking.StartOtpFailedAttempts + 1),
+                cancellationToken);
+
+        await SyncTrackedStartStateAsync(bookingId, cancellationToken);
+        return updatedRows == 1;
     }
 
     public async Task AddStatusChangeAsync(BookingStatusChange statusChange, CancellationToken cancellationToken)
@@ -163,6 +233,36 @@ public sealed class BookingStore : IBookingStore
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         return _dbContext.SaveChangesOrConflictAsync(cancellationToken);
+    }
+
+    private async Task SyncTrackedStartStateAsync(int bookingId, CancellationToken cancellationToken)
+    {
+        var tracked = _dbContext.FindTracked<Booking>(booking => booking.Id == bookingId);
+        if (tracked is null)
+        {
+            return;
+        }
+
+        var stored = await _dbContext.Bookings
+            .AsNoTracking()
+            .Where(booking => booking.Id == bookingId)
+            .Select(booking => new { booking.Status, booking.StartOtp, booking.StartOtpFailedAttempts })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (stored is null)
+        {
+            return;
+        }
+
+        tracked.SyncTrackedValue(booking => booking.Status, stored.Status);
+        tracked.SyncTrackedValue(booking => booking.StartOtp, stored.StartOtp);
+        tracked.SyncTrackedValue(booking => booking.StartOtpFailedAttempts, stored.StartOtpFailedAttempts);
+    }
+
+    private IQueryable<Booking> QueryAcceptedForUpdate()
+    {
+        return _dbContext.Bookings
+            .Include(booking => booking.ServiceRequest)
+            .Where(booking => booking.Status == BookingStatus.Accepted);
     }
 
     private IQueryable<Booking> QueryBookings()
