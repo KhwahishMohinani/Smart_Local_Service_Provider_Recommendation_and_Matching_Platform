@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   getProviderBookings,
   markProviderBookingPaid,
@@ -14,12 +14,22 @@ import { StartJobDialog } from '../components/StartJobDialog'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
 import { formatInr } from '../shared/formatInr'
+import { useAsyncData } from '../shared/useAsyncData'
 
 const BOOKING_REFRESH_MS = 15_000
 
 export function ProviderBookingsPage() {
   const { token } = useAuth()
-  const [bookings, setBookings] = useState<Booking[]>([])
+  const loadBookings = useMemo(() => (token ? () => getProviderBookings(token) : null), [token])
+  const {
+    data: bookings,
+    setData: setBookings,
+    error: loadError,
+    isLoading,
+    reload,
+  } = useAsyncData(loadBookings, 'Unable to load your jobs.', (current) =>
+    current?.some((booking) => booking.status === 'Accepted') ? BOOKING_REFRESH_MS : undefined,
+  )
   const [bookingPendingCancel, setBookingPendingCancel] = useState<Booking | null>(null)
   const [bookingPendingComplete, setBookingPendingComplete] = useState<Booking | null>(null)
   const [bookingPendingPaid, setBookingPendingPaid] = useState<Booking | null>(null)
@@ -27,46 +37,7 @@ export function ProviderBookingsPage() {
   const [startError, setStartError] = useState('')
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
-
-  const hasAcceptedBooking = bookings.some((booking) => booking.status === 'Accepted')
-
-  useEffect(() => {
-    if (!token) {
-      return
-    }
-
-    let isMounted = true
-
-    async function loadBookings() {
-      if (!token) {
-        return
-      }
-
-      try {
-        const loadedBookings = await getProviderBookings(token)
-        if (isMounted) {
-          setBookings(loadedBookings)
-        }
-      } catch (loadError) {
-        if (isMounted) {
-          setError(loadError instanceof Error ? loadError.message : 'Unable to load your jobs.')
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadBookings()
-    const timer = hasAcceptedBooking ? window.setInterval(() => void loadBookings(), BOOKING_REFRESH_MS) : undefined
-    return () => {
-      isMounted = false
-      window.clearInterval(timer)
-    }
-  }, [hasAcceptedBooking, token])
 
   if (!token) {
     return null
@@ -82,16 +53,17 @@ export function ProviderBookingsPage() {
     setIsSaving(true)
 
     try {
-      await updateProviderBookingStatus(token, booking.id, status)
-      setBookings(await getProviderBookings(token))
+      const updated = await updateProviderBookingStatus(token, booking.id, status)
+      setBookings((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null)
       setStatusMessage(message)
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : 'The job could not be updated.')
-    } finally {
-      setIsSaving(false)
-      setBookingPendingCancel(null)
-      setBookingPendingComplete(null)
     }
+
+    await reload()
+    setIsSaving(false)
+    setBookingPendingCancel(null)
+    setBookingPendingComplete(null)
   }
 
   async function handleMarkPaid() {
@@ -104,16 +76,16 @@ export function ProviderBookingsPage() {
     setIsSaving(true)
 
     try {
-      await markProviderBookingPaid(token, bookingPendingPaid.id)
-      setBookings(await getProviderBookings(token))
+      const updated = await markProviderBookingPaid(token, bookingPendingPaid.id)
+      setBookings((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null)
       setStatusMessage('Payment marked as received.')
-      setBookingPendingPaid(null)
     } catch (paidError) {
       setError(paidError instanceof Error ? paidError.message : 'Payment could not be recorded.')
-      setBookingPendingPaid(null)
-    } finally {
-      setIsSaving(false)
     }
+
+    await reload()
+    setIsSaving(false)
+    setBookingPendingPaid(null)
   }
 
   async function handleStartJob(otp: string) {
@@ -127,15 +99,16 @@ export function ProviderBookingsPage() {
     setIsSaving(true)
 
     try {
-      await startProviderBooking(token, bookingPendingStart.id, otp)
-      setBookings(await getProviderBookings(token))
+      const updated = await startProviderBooking(token, bookingPendingStart.id, otp)
+      setBookings((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null)
       setStatusMessage('Job started.')
       setBookingPendingStart(null)
     } catch (startJobError) {
       setStartError(startJobError instanceof Error ? startJobError.message : 'The job could not be started.')
-    } finally {
-      setIsSaving(false)
     }
+
+    await reload()
+    setIsSaving(false)
   }
 
   function getActions(booking: Booking): RowAction[] {
@@ -249,14 +222,17 @@ export function ProviderBookingsPage() {
       </section>
 
       <section className="workspace-card">
-        <DataTable
-          columns={columns}
-          rows={bookings}
-          getRowId={(booking) => booking.id}
-          emptyMessage="You have not accepted any requests yet."
-          actionsLabel={(booking) => `Actions for ${booking.serviceName}`}
-          getRowActions={getActions}
-        />
+        {bookings ? (
+          <DataTable
+            columns={columns}
+            rows={bookings}
+            getRowId={(booking) => booking.id}
+            emptyMessage="You have not accepted any requests yet."
+            actionsLabel={(booking) => `Actions for ${booking.serviceName}`}
+            getRowActions={getActions}
+          />
+        ) : null}
+        {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
       </section>

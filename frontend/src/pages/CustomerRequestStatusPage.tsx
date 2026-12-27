@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { getOwnServiceRequest, type ServiceRequest } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
@@ -7,8 +7,25 @@ import { formatPreferredSlot, isChangeableRequest, isExpiredRequest } from '../c
 import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
 import { useHasUnpaidCompletedBooking } from '../customers/useHasUnpaidCompletedBooking'
 import { formatInr } from '../shared/formatInr'
+import { CONFIRMATION_CUTOFF_MINUTES, formatDuration, OFFER_WINDOW_MINUTES } from '../shared/matchingRules'
+import { useAsyncData } from '../shared/useAsyncData'
 
 const MATCHING_REFRESH_MS = 15_000
+
+function needsRefresh(request: ServiceRequest): boolean {
+  if (request.status === 'Matching') {
+    return true
+  }
+
+  const provider = request.matchedProvider
+  return (
+    request.status === 'Booked' &&
+    provider !== null &&
+    (provider.bookingStatus === 'Accepted' ||
+      provider.bookingStatus === 'InProgress' ||
+      (provider.bookingStatus === 'Completed' && provider.paymentStatus !== 'Paid'))
+  )
+}
 
 export function CustomerRequestStatusPage() {
   const { token } = useAuth()
@@ -18,58 +35,17 @@ export function CustomerRequestStatusPage() {
   const statusMessage = locationState?.statusMessage ?? ''
   const wasRematched = locationState?.wasRematched ?? false
   const parsedRequestId = Number(requestId)
-  const [request, setRequest] = useState<ServiceRequest | null>(null)
-  const [error, setError] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
-
   const isValidId = Number.isInteger(parsedRequestId) && parsedRequestId > 0
   const hasUnpaidJob = useHasUnpaidCompletedBooking(token)
-  const shouldRefresh =
-    request?.status === 'Matching' ||
-    (request?.status === 'Booked' &&
-      request.matchedProvider !== null &&
-      (request.matchedProvider.bookingStatus === 'Accepted' ||
-        request.matchedProvider.bookingStatus === 'InProgress' ||
-        (request.matchedProvider.bookingStatus === 'Completed' &&
-          request.matchedProvider.paymentStatus !== 'Paid')))
-
-  useEffect(() => {
-    if (!token || !isValidId) {
-      return
-    }
-
-    let isMounted = true
-
-    async function loadRequest() {
-      if (!token) {
-        return
-      }
-
-      try {
-        const loadedRequest = await getOwnServiceRequest(token, parsedRequestId)
-        if (isMounted) {
-          setRequest(loadedRequest)
-          setError('')
-        }
-      } catch (loadError) {
-        if (isMounted) {
-          setError(loadError instanceof Error ? loadError.message : 'Unable to load the request.')
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadRequest()
-
-    const timer = shouldRefresh ? window.setInterval(() => void loadRequest(), MATCHING_REFRESH_MS) : undefined
-    return () => {
-      isMounted = false
-      window.clearInterval(timer)
-    }
-  }, [isValidId, parsedRequestId, shouldRefresh, token])
+  const loadRequest = useMemo(
+    () => (token && isValidId ? () => getOwnServiceRequest(token, parsedRequestId) : null),
+    [isValidId, parsedRequestId, token],
+  )
+  const { data: request, error, isLoading } = useAsyncData(
+    loadRequest,
+    'Unable to load the request.',
+    (current) => (current && needsRefresh(current) ? MATCHING_REFRESH_MS : undefined),
+  )
 
   if (!token) {
     return null
@@ -164,11 +140,12 @@ function RequestStatusDetails({
       <>
         {heading}
         <p>
-          We are offering your request to verified providers near you, one at a time. Each provider has up to
-          15 minutes to respond. This page refreshes on its own.
+          We are offering your request to verified providers near you, one at a time. Each provider has up to{' '}
+          {formatDuration(OFFER_WINDOW_MINUTES)} to respond. This page refreshes on its own.
         </p>
         <p className="field-hint">
-          A provider must confirm at least 2 hours before your slot. Published price ₹
+          A provider must confirm at least {formatDuration(CONFIRMATION_CUTOFF_MINUTES)} before your slot. Published
+          price ₹
           {formatInr(request.customerPrice)}.
         </p>
         <Link to={`/requests/${request.id}/edit`}>Edit request</Link>

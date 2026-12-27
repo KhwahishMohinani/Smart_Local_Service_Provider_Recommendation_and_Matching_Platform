@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { cancelOwnBooking, getOwnBookings, regenerateStartCode, type Booking } from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -7,61 +7,34 @@ import type { RowAction } from '../components/RowActionsMenu'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
 import { formatInr } from '../shared/formatInr'
+import { useAsyncData } from '../shared/useAsyncData'
 
 const BOOKING_REFRESH_MS = 15_000
 
+function needsRefresh(booking: Booking): boolean {
+  return (
+    booking.status === 'Accepted' ||
+    booking.status === 'InProgress' ||
+    (booking.status === 'Completed' && booking.paymentStatus !== 'Paid')
+  )
+}
+
 export function CustomerBookingsPage() {
   const { token } = useAuth()
-  const [bookings, setBookings] = useState<Booking[]>([])
+  const loadBookings = useMemo(() => (token ? () => getOwnBookings(token) : null), [token])
+  const {
+    data: bookings,
+    setData: setBookings,
+    error: loadError,
+    isLoading,
+    reload,
+  } = useAsyncData(loadBookings, 'Unable to load your bookings.', (current) =>
+    current?.some(needsRefresh) ? BOOKING_REFRESH_MS : undefined,
+  )
   const [bookingPendingCancel, setBookingPendingCancel] = useState<Booking | null>(null)
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
-
-  const shouldRefresh = bookings.some(
-    (booking) =>
-      booking.status === 'Accepted' ||
-      booking.status === 'InProgress' ||
-      (booking.status === 'Completed' && booking.paymentStatus !== 'Paid'),
-  )
-
-  useEffect(() => {
-    if (!token) {
-      return
-    }
-
-    let isMounted = true
-
-    async function loadBookings() {
-      if (!token) {
-        return
-      }
-
-      try {
-        const loadedBookings = await getOwnBookings(token)
-        if (isMounted) {
-          setBookings(loadedBookings)
-          setError('')
-        }
-      } catch (loadError) {
-        if (isMounted) {
-          setError(loadError instanceof Error ? loadError.message : 'Unable to load your bookings.')
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadBookings()
-    const timer = shouldRefresh ? window.setInterval(() => void loadBookings(), BOOKING_REFRESH_MS) : undefined
-    return () => {
-      isMounted = false
-      window.clearInterval(timer)
-    }
-  }, [shouldRefresh, token])
 
   if (!token) {
     return null
@@ -77,16 +50,16 @@ export function CustomerBookingsPage() {
     setIsSaving(true)
 
     try {
-      await cancelOwnBooking(token, bookingPendingCancel.id)
-      setBookings(await getOwnBookings(token))
+      const updated = await cancelOwnBooking(token, bookingPendingCancel.id)
+      setBookings((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null)
       setStatusMessage('Booking cancelled.')
-      setBookingPendingCancel(null)
     } catch (cancelError) {
       setError(cancelError instanceof Error ? cancelError.message : 'The booking could not be cancelled.')
-      setBookingPendingCancel(null)
-    } finally {
-      setIsSaving(false)
     }
+
+    await reload()
+    setIsSaving(false)
+    setBookingPendingCancel(null)
   }
 
   async function handleRegenerateStartCode(booking: Booking) {
@@ -99,14 +72,15 @@ export function CustomerBookingsPage() {
     setIsSaving(true)
 
     try {
-      await regenerateStartCode(token, booking.id)
-      setBookings(await getOwnBookings(token))
+      const updated = await regenerateStartCode(token, booking.id)
+      setBookings((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null)
       setStatusMessage('A new start code is ready. Share it only when the provider is at your door.')
     } catch (regenerateError) {
       setError(regenerateError instanceof Error ? regenerateError.message : 'A new start code could not be generated.')
-    } finally {
-      setIsSaving(false)
     }
+
+    await reload()
+    setIsSaving(false)
   }
 
   const columns: DataTableColumn<Booking>[] = [
@@ -171,37 +145,40 @@ export function CustomerBookingsPage() {
       </section>
 
       <section className="workspace-card">
-        <DataTable
-          columns={columns}
-          rows={bookings}
-          getRowId={(booking) => booking.id}
-          emptyMessage="No provider has accepted one of your requests yet."
-          actionsLabel={(booking) => `Actions for ${booking.serviceName}`}
-          getRowActions={(booking) => {
-            if (booking.status !== 'Accepted') {
-              return []
-            }
+        {bookings ? (
+          <DataTable
+            columns={columns}
+            rows={bookings}
+            getRowId={(booking) => booking.id}
+            emptyMessage="No provider has accepted one of your requests yet."
+            actionsLabel={(booking) => `Actions for ${booking.serviceName}`}
+            getRowActions={(booking) => {
+              if (booking.status !== 'Accepted') {
+                return []
+              }
 
-            const actions: RowAction[] = [
-              {
-                id: 'cancel',
-                label: 'Cancel booking',
-                tone: 'danger',
-                onSelect: () => setBookingPendingCancel(booking),
-              },
-            ]
+              const actions: RowAction[] = [
+                {
+                  id: 'cancel',
+                  label: 'Cancel booking',
+                  tone: 'danger',
+                  onSelect: () => setBookingPendingCancel(booking),
+                },
+              ]
 
-            if (booking.isStartWindowOpen) {
-              actions.unshift({
-                id: 'new-code',
-                label: 'Generate new code',
-                onSelect: () => void handleRegenerateStartCode(booking),
-              })
-            }
+              if (booking.isStartWindowOpen) {
+                actions.unshift({
+                  id: 'new-code',
+                  label: 'Generate new code',
+                  onSelect: () => void handleRegenerateStartCode(booking),
+                })
+              }
 
-            return actions
-          }}
-        />
+              return actions
+            }}
+          />
+        ) : null}
+        {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
       </section>

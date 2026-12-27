@@ -49,6 +49,16 @@ public sealed class MatchingTimeRulesTests
     }
 
     [Theory]
+    [InlineData(135, "2 hours 15 minutes")]
+    [InlineData(120, "2 hours")]
+    [InlineData(61, "1 hour 1 minute")]
+    [InlineData(15, "15 minutes")]
+    public void Describe_FormatsHoursAndMinutes(int minutes, string expected)
+    {
+        Assert.Equal(expected, MatchingTimeRules.Describe(TimeSpan.FromMinutes(minutes)));
+    }
+
+    [Theory]
     [InlineData(10, 0, true)]
     [InlineData(0, 0, true)]
     [InlineData(10, 30, false)]

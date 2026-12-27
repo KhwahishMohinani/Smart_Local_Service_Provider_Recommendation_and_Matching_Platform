@@ -15,21 +15,60 @@ public sealed class MatchingStore : IMatchingStore
         _dbContext = dbContext;
     }
 
-    public Task<ServiceRequest?> FindRequestAsync(int requestId, CancellationToken cancellationToken)
+    public async Task<ServiceRequest?> LockRequestAsync(int requestId, CancellationToken cancellationToken)
     {
-        return _dbContext.ServiceRequests
+        ResetTracking();
+
+        // Rewriting the status with its own value takes the row lock and moves the RowVersion on.
+        var updatedRows = await _dbContext.ServiceRequests
+            .Where(serviceRequest => serviceRequest.Id == requestId)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(serviceRequest => serviceRequest.Status, serviceRequest => serviceRequest.Status),
+                cancellationToken);
+        if (updatedRows == 0)
+        {
+            return null;
+        }
+
+        return await _dbContext.ServiceRequests
             .Include(serviceRequest => serviceRequest.Service)
             .ThenInclude(service => service.Category)
             .FirstOrDefaultAsync(serviceRequest => serviceRequest.Id == requestId, cancellationToken);
     }
 
-    public async Task<ServiceRequestStatus?> GetRequestStatusAsync(int requestId, CancellationToken cancellationToken)
+    public async Task<bool> TryBookRequestAsync(int requestId, int matchingRound, CancellationToken cancellationToken)
     {
-        return await _dbContext.ServiceRequests
-            .AsNoTracking()
-            .Where(serviceRequest => serviceRequest.Id == requestId)
-            .Select(serviceRequest => (ServiceRequestStatus?)serviceRequest.Status)
-            .FirstOrDefaultAsync(cancellationToken);
+        var updatedRows = await _dbContext.ServiceRequests
+            .Where(serviceRequest =>
+                serviceRequest.Id == requestId
+                && serviceRequest.Status == ServiceRequestStatus.Matching
+                && serviceRequest.MatchingRound == matchingRound)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(serviceRequest => serviceRequest.Status, ServiceRequestStatus.Booked),
+                cancellationToken);
+        if (updatedRows == 0)
+        {
+            return false;
+        }
+
+        var tracked = _dbContext.FindTracked<ServiceRequest>(serviceRequest => serviceRequest.Id == requestId);
+        if (tracked is not null)
+        {
+            var rowVersion = await _dbContext.ServiceRequests
+                .AsNoTracking()
+                .Where(serviceRequest => serviceRequest.Id == requestId)
+                .Select(serviceRequest => serviceRequest.RowVersion)
+                .SingleAsync(cancellationToken);
+            tracked.SyncTrackedValue(serviceRequest => serviceRequest.Status, ServiceRequestStatus.Booked);
+            tracked.SyncTrackedValue(serviceRequest => serviceRequest.RowVersion, rowVersion);
+        }
+
+        return true;
+    }
+
+    public void MarkRequestChanged(ServiceRequest serviceRequest)
+    {
+        _dbContext.MarkRequestChanged(serviceRequest);
     }
 
     public async Task<IReadOnlyList<MatchCandidate>> ListPendingCandidatesAsync(
@@ -178,12 +217,11 @@ public sealed class MatchingStore : IMatchingStore
             return false;
         }
 
-        var tracked = _dbContext.ChangeTracker.Entries<RequestOffer>()
-            .FirstOrDefault(entry => entry.Entity.Id == offerId);
+        var tracked = _dbContext.FindTracked<RequestOffer>(offer => offer.Id == offerId);
         if (tracked is not null)
         {
-            SyncTrackedValue(tracked.Property(offer => offer.Status), toStatus);
-            SyncTrackedValue(tracked.Property(offer => offer.ClosedAtUtc), nowUtc);
+            tracked.SyncTrackedValue(offer => offer.Status, toStatus);
+            tracked.SyncTrackedValue(offer => offer.ClosedAtUtc, nowUtc);
         }
 
         return true;
@@ -194,7 +232,7 @@ public sealed class MatchingStore : IMatchingStore
         await _dbContext.Bookings.AddAsync(booking, cancellationToken);
         try
         {
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await _dbContext.SaveChangesOrConflictAsync(cancellationToken);
             return true;
         }
         catch (DbUpdateException exception) when (SqlErrors.IsUniqueViolation(exception))
@@ -215,7 +253,7 @@ public sealed class MatchingStore : IMatchingStore
 
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
-        return _dbContext.SaveChangesAsync(cancellationToken);
+        return _dbContext.SaveChangesOrConflictAsync(cancellationToken);
     }
 
     private IQueryable<RequestOffer> QueryOffersWithDetails()
@@ -225,13 +263,5 @@ public sealed class MatchingStore : IMatchingStore
             .Include(offer => offer.ServiceRequest)
             .ThenInclude(serviceRequest => serviceRequest.Service)
             .ThenInclude(service => service.Category);
-    }
-
-    private static void SyncTrackedValue<T>(
-        Microsoft.EntityFrameworkCore.ChangeTracking.PropertyEntry<RequestOffer, T> property,
-        T value)
-    {
-        property.CurrentValue = value;
-        property.OriginalValue = value;
     }
 }

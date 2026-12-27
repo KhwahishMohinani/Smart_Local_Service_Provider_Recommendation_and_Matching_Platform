@@ -1,18 +1,13 @@
-import { useCallback, useMemo } from 'react'
-import { getOwnServiceRequests } from '../api/serviceRequestApi'
+import { useMemo } from 'react'
+import { getOwnServiceRequests, type ServiceRequest } from '../api/serviceRequestApi'
 import { useAsyncData } from '../shared/useAsyncData'
 
-export function useOwnServiceRequests(token: string | null) {
+export function useOwnServiceRequests(
+  token: string | null,
+  refreshMs?: (requests: ServiceRequest[] | null) => number | undefined,
+) {
   const loadRequests = useMemo(() => (token ? () => getOwnServiceRequests(token) : null), [token])
-  const { data, setData, error, isLoading } = useAsyncData(loadRequests, 'Unable to load your requests.')
+  const { data, error, isLoading, reload } = useAsyncData(loadRequests, 'Unable to load your requests.', refreshMs)
 
-  const refresh = useCallback(async () => {
-    if (!token) {
-      return
-    }
-
-    setData(await getOwnServiceRequests(token))
-  }, [token, setData])
-
-  return { requests: data ?? [], error, isLoading, refresh }
+  return { requests: data ?? [], error, isLoading, refresh: reload }
 }

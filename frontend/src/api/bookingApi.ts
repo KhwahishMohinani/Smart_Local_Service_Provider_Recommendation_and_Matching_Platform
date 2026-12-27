@@ -50,6 +50,7 @@ export interface ProviderOffer {
   price: number
   offeredAtUtc: string
   expiresAtUtc: string
+  remainingSeconds: number
 }
 
 export function getOwnBookings(token: string): Promise<Booking[]> {

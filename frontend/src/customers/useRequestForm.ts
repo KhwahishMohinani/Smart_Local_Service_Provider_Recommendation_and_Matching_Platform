@@ -13,10 +13,9 @@ import {
   updateServiceRequest,
   type SaveServiceRequest,
 } from '../api/serviceRequestApi'
+import { MAX_BOOKING_DAYS_AHEAD } from '../shared/matchingRules'
 import { isChangeableRequest, toTimeInputValue } from './formatServiceRequest'
 import { UNPAID_JOB_MESSAGE } from './unpaidJob'
-
-export const MAX_BOOKING_DAYS_AHEAD = 4
 
 export const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`)
 
@@ -135,6 +134,10 @@ export function useRequestForm(token: string | null, requestId: string | undefin
             preferredTime: '',
           })
           return
+        }
+
+        if (isCopy) {
+          setError('We could not copy your earlier request.')
         }
 
         const firstCategoryId = String(loadedCategories[0]?.id ?? '')

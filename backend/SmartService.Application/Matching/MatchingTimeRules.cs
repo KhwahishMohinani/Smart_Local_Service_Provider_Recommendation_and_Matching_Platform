@@ -32,4 +32,25 @@ public static class MatchingTimeRules
 
     public static bool HasMinimumLeadTime(DateTime nowUtc, DateTime slotStartUtc) =>
         slotStartUtc - nowUtc >= MinimumLeadTime;
+
+    /// <summary>
+    /// Formats a duration such as "2 hours 15 minutes".
+    /// </summary>
+    public static string Describe(TimeSpan duration)
+    {
+        var hours = (int)duration.TotalHours;
+        var minutes = duration.Minutes;
+        var parts = new List<string>(2);
+        if (hours > 0)
+        {
+            parts.Add(hours == 1 ? "1 hour" : $"{hours} hours");
+        }
+
+        if (minutes > 0 || hours == 0)
+        {
+            parts.Add(minutes == 1 ? "1 minute" : $"{minutes} minutes");
+        }
+
+        return string.Join(' ', parts);
+    }
 }

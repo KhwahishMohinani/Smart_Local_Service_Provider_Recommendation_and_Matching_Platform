@@ -29,6 +29,11 @@ public static class BookingStateMachine
         };
     }
 
-    public static bool IsActive(BookingStatus status) =>
-        status is BookingStatus.Accepted or BookingStatus.InProgress;
+    /// <summary>
+    /// A list rather than only a method, so database queries can filter on it.
+    /// </summary>
+    public static IReadOnlyCollection<BookingStatus> ActiveStatuses { get; } =
+        [BookingStatus.Accepted, BookingStatus.InProgress];
+
+    public static bool IsActive(BookingStatus status) => ActiveStatuses.Contains(status);
 }

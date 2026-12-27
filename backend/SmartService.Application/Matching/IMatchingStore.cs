@@ -13,12 +13,22 @@ public enum OfferExpiryGuard
 
 public interface IMatchingStore
 {
-    Task<ServiceRequest?> FindRequestAsync(int requestId, CancellationToken cancellationToken);
+    /// <summary>
+    /// Discards tracked entities, locks the request row for the current transaction and returns
+    /// its latest state. Every matching change takes this lock before touching offers.
+    /// </summary>
+    Task<ServiceRequest?> LockRequestAsync(int requestId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Reads the stored status without touching tracked entities.
+    /// Atomically moves a Matching request in <paramref name="matchingRound"/> to Booked.
+    /// Returns false when the request is no longer being matched in that round.
     /// </summary>
-    Task<ServiceRequestStatus?> GetRequestStatusAsync(int requestId, CancellationToken cancellationToken);
+    Task<bool> TryBookRequestAsync(int requestId, int matchingRound, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Makes the next save write the request row, so a stale copy fails with a concurrency conflict.
+    /// </summary>
+    void MarkRequestChanged(ServiceRequest serviceRequest);
 
     Task<IReadOnlyList<MatchCandidate>> ListPendingCandidatesAsync(
         int requestId,
