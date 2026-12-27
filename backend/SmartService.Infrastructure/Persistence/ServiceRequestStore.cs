@@ -1,0 +1,52 @@
+using Microsoft.EntityFrameworkCore;
+using SmartService.Application.ServiceRequests;
+using SmartService.Domain.Entities;
+
+namespace SmartService.Infrastructure.Persistence;
+
+public sealed class ServiceRequestStore : IServiceRequestStore
+{
+    private readonly ApplicationDbContext _dbContext;
+
+    public ServiceRequestStore(ApplicationDbContext dbContext)
+    {
+        _dbContext = dbContext;
+    }
+
+    public async Task<IReadOnlyList<ServiceRequest>> ListByCustomerAsync(
+        string customerUserId,
+        CancellationToken cancellationToken)
+    {
+        return await QueryRequests()
+            .Where(serviceRequest => serviceRequest.CustomerUserId == customerUserId)
+            .OrderByDescending(serviceRequest => serviceRequest.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<ServiceRequest?> FindByIdForCustomerAsync(
+        int requestId,
+        string customerUserId,
+        CancellationToken cancellationToken)
+    {
+        return QueryRequests().FirstOrDefaultAsync(
+            serviceRequest => serviceRequest.Id == requestId && serviceRequest.CustomerUserId == customerUserId,
+            cancellationToken);
+    }
+
+    public async Task AddAsync(ServiceRequest serviceRequest, CancellationToken cancellationToken)
+    {
+        await _dbContext.ServiceRequests.AddAsync(serviceRequest, cancellationToken);
+    }
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        return _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private IQueryable<ServiceRequest> QueryRequests()
+    {
+        return _dbContext.ServiceRequests
+            .Include(serviceRequest => serviceRequest.Service)
+            .ThenInclude(service => service.Category);
+    }
+}

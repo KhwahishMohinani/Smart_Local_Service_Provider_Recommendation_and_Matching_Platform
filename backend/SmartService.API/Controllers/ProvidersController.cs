@@ -1,6 +1,6 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SmartService.API.Extensions;
 using SmartService.Application.Providers;
 using SmartService.Application.Providers.Dtos;
 using SmartService.Domain.Identity;
@@ -22,7 +22,7 @@ public sealed class ProvidersController : ControllerBase
     [HttpGet("me")]
     public async Task<ActionResult<ProviderProfileResponse>> GetOwnProfile(CancellationToken cancellationToken)
     {
-        var profile = await _providerProfileService.GetOwnProfileAsync(GetCurrentUserId(), cancellationToken);
+        var profile = await _providerProfileService.GetOwnProfileAsync(User.GetUserId(), cancellationToken);
         return Ok(profile);
     }
 
@@ -32,7 +32,7 @@ public sealed class ProvidersController : ControllerBase
         CancellationToken cancellationToken)
     {
         var profile = await _providerProfileService.UpdateOwnProfileAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             request,
             cancellationToken);
         return Ok(profile);
@@ -48,7 +48,7 @@ public sealed class ProvidersController : ControllerBase
     {
         await using var fileStream = file?.OpenReadStream();
         var profile = await _providerProfileService.UpdateOwnIdentityAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             new UpdateProviderIdentityRequest(
                 documentType,
                 documentNumber,
@@ -63,7 +63,7 @@ public sealed class ProvidersController : ControllerBase
     public async Task<IActionResult> GetOwnIdentityDocument(CancellationToken cancellationToken)
     {
         var document = await _providerProfileService.GetOwnIdentityDocumentAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             cancellationToken);
         return File(document.Content, document.ContentType, document.FileName);
     }
@@ -74,7 +74,7 @@ public sealed class ProvidersController : ControllerBase
         CancellationToken cancellationToken)
     {
         var profile = await _providerProfileService.AddOwnServicesAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             request,
             cancellationToken);
         return Ok(profile);
@@ -86,7 +86,7 @@ public sealed class ProvidersController : ControllerBase
         CancellationToken cancellationToken)
     {
         var profile = await _providerProfileService.RemoveOwnServiceAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             offeredServiceId,
             cancellationToken);
         return Ok(profile);
@@ -97,7 +97,7 @@ public sealed class ProvidersController : ControllerBase
         CancellationToken cancellationToken)
     {
         var profile = await _providerProfileService.AcceptOwnRateCardAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             cancellationToken);
         return Ok(profile);
     }
@@ -107,15 +107,8 @@ public sealed class ProvidersController : ControllerBase
         CancellationToken cancellationToken)
     {
         var profile = await _providerProfileService.SubmitOwnProfileForVerificationAsync(
-            GetCurrentUserId(),
+            User.GetUserId(),
             cancellationToken);
         return Ok(profile);
-    }
-
-    private string GetCurrentUserId()
-    {
-        return User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? User.FindFirstValue("sub")
-            ?? string.Empty;
     }
 }

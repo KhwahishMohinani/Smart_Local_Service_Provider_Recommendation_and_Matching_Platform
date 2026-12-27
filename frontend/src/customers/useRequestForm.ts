@@ -1,0 +1,213 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  getCatalogueCategories,
+  getCatalogueServices,
+  type CatalogueService,
+  type ServiceCategory,
+} from '../api/catalogueApi'
+import {
+  createServiceRequest,
+  getOwnServiceRequest,
+  updateServiceRequest,
+  type SaveServiceRequest,
+} from '../api/serviceRequestApi'
+import { isOpenRequest, toTimeInputValue } from './formatServiceRequest'
+
+export interface RequestFormState {
+  categoryId: string
+  serviceId: string
+  description: string
+  address: string
+  preferredDate: string
+  preferredTime: string
+}
+
+const emptyRequestForm: RequestFormState = {
+  categoryId: '',
+  serviceId: '',
+  description: '',
+  address: '',
+  preferredDate: '',
+  preferredTime: '',
+}
+
+function servicesInCategory(services: CatalogueService[], categoryId: string): CatalogueService[] {
+  return services.filter((service) => String(service.categoryId) === categoryId)
+}
+
+function firstServiceIdInCategory(services: CatalogueService[], categoryId: string): string {
+  return String(servicesInCategory(services, categoryId)[0]?.id ?? '')
+}
+
+/**
+ * Loads the catalogue (and the request being edited) and owns the form state.
+ * Mount it with a distinct `key` per request so state never leaks between routes.
+ */
+export function useRequestForm(token: string | null, requestId: string | undefined) {
+  const navigate = useNavigate()
+  const isEdit = requestId !== undefined
+  const parsedRequestId = Number(requestId)
+  const [categories, setCategories] = useState<ServiceCategory[]>([])
+  const [catalogueServices, setCatalogueServices] = useState<CatalogueService[]>([])
+  const [requestForm, setRequestForm] = useState<RequestFormState>(emptyRequestForm)
+  const [error, setError] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
+  const [isUnavailable, setIsUnavailable] = useState(false)
+
+  const categoryServices = useMemo(
+    () => servicesInCategory(catalogueServices, requestForm.categoryId),
+    [catalogueServices, requestForm.categoryId],
+  )
+
+  useEffect(() => {
+    if (!token) {
+      return
+    }
+
+    let isMounted = true
+
+    async function loadFormData(authToken: string) {
+      if (isEdit && (!Number.isInteger(parsedRequestId) || parsedRequestId <= 0)) {
+        setIsUnavailable(true)
+        setError('The service request was not found.')
+        setIsLoading(false)
+        return
+      }
+
+      try {
+        const [loadedCategories, loadedServices, existingRequest] = await Promise.all([
+          getCatalogueCategories(authToken),
+          getCatalogueServices(authToken),
+          isEdit ? getOwnServiceRequest(authToken, parsedRequestId) : Promise.resolve(null),
+        ])
+
+        if (!isMounted) {
+          return
+        }
+
+        setCategories(loadedCategories)
+        setCatalogueServices(loadedServices)
+
+        if (existingRequest) {
+          if (!isOpenRequest(existingRequest.status)) {
+            setIsUnavailable(true)
+            setError('Only an open request can be edited.')
+            return
+          }
+
+          setRequestForm({
+            categoryId: String(existingRequest.categoryId),
+            serviceId: String(existingRequest.serviceId),
+            description: existingRequest.description,
+            address: existingRequest.address,
+            preferredDate: existingRequest.preferredDate,
+            preferredTime: toTimeInputValue(existingRequest.preferredTime),
+          })
+          return
+        }
+
+        const firstCategoryId = String(loadedCategories[0]?.id ?? '')
+        setRequestForm({
+          ...emptyRequestForm,
+          categoryId: firstCategoryId,
+          serviceId: firstServiceIdInCategory(loadedServices, firstCategoryId),
+          preferredDate: tomorrowDateValue(),
+        })
+      } catch (loadError) {
+        if (isMounted) {
+          setIsUnavailable(true)
+          setError(loadError instanceof Error ? loadError.message : 'Unable to load the request form.')
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoading(false)
+        }
+      }
+    }
+
+    void loadFormData(token)
+    return () => {
+      isMounted = false
+    }
+  }, [isEdit, parsedRequestId, token])
+
+  function updateField(field: keyof RequestFormState, value: string) {
+    setRequestForm((current) => ({ ...current, [field]: value }))
+  }
+
+  function selectCategory(categoryId: string) {
+    setRequestForm((current) => ({
+      ...current,
+      categoryId,
+      serviceId: firstServiceIdInCategory(catalogueServices, categoryId),
+    }))
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!token) {
+      return
+    }
+
+    setError('')
+    setIsSaving(true)
+
+    try {
+      const request = toSaveRequest(requestForm)
+      if (isEdit) {
+        await updateServiceRequest(token, parsedRequestId, request)
+        navigate('/requests', { state: { statusMessage: 'Request updated.' } })
+      } else {
+        await createServiceRequest(token, request)
+        navigate('/requests', { state: { statusMessage: 'Request submitted.' } })
+      }
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : 'The request could not be completed.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  return {
+    isEdit,
+    categories,
+    categoryServices,
+    requestForm,
+    error,
+    isLoading,
+    isSaving,
+    isUnavailable,
+    updateField,
+    selectCategory,
+    submit,
+  }
+}
+
+function toSaveRequest(form: RequestFormState): SaveServiceRequest {
+  return {
+    serviceId: Number(form.serviceId),
+    description: form.description,
+    address: form.address,
+    preferredDate: form.preferredDate,
+    preferredTime: form.preferredTime,
+  }
+}
+
+export function todayDateValue(): string {
+  return toDateInputValue(new Date())
+}
+
+function tomorrowDateValue(): string {
+  const tomorrow = new Date()
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  return toDateInputValue(tomorrow)
+}
+
+function toDateInputValue(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}

@@ -28,6 +28,7 @@ export function AppLayout() {
             <NavLink
               key={item.to}
               to={item.to}
+              end={item.to === '/requests'}
               className={({ isActive }) => (isActive ? 'sidebar-link sidebar-link-active' : 'sidebar-link')}
             >
               {item.label}
@@ -70,5 +71,9 @@ function getNavItems(role: string): NavItem[] {
     ]
   }
 
-  return [{ to: '/dashboard', label: 'Dashboard' }]
+  return [
+    { to: '/dashboard', label: 'Dashboard' },
+    { to: '/requests/new', label: 'Request a service' },
+    { to: '/requests', label: 'My requests' },
+  ]
 }

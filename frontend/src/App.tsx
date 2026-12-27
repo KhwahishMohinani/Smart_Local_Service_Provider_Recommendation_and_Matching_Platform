@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
 import { AdminRoute } from './auth/AdminRoute'
+import { CustomerRoute } from './auth/CustomerRoute'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 import { ProviderRoute } from './auth/ProviderRoute'
 import { AppLayout } from './layout/AppLayout'
@@ -10,6 +11,8 @@ import { AdminCataloguePage } from './pages/AdminCataloguePage'
 import { AdminCatalogueServiceFormPage } from './pages/AdminCatalogueServiceFormPage'
 import { AdminProviderDetailPage } from './pages/AdminProviderDetailPage'
 import { AdminProvidersPage } from './pages/AdminProvidersPage'
+import { CustomerRequestFormPage } from './pages/CustomerRequestFormPage'
+import { CustomerRequestsPage } from './pages/CustomerRequestsPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
 import { ProviderProfilePage } from './pages/ProviderProfilePage'
@@ -42,6 +45,11 @@ export default function App() {
                   <Route path=":section" element={<ProviderProfilePage />} />
                 </Route>
                 <Route path="/services" element={<ProviderServicesPage />} />
+              </Route>
+              <Route element={<CustomerRoute />}>
+                <Route path="/requests" element={<CustomerRequestsPage />} />
+                <Route path="/requests/new" element={<CustomerRequestFormPage />} />
+                <Route path="/requests/:requestId/edit" element={<CustomerRequestFormPage />} />
               </Route>
             </Route>
           </Route>
