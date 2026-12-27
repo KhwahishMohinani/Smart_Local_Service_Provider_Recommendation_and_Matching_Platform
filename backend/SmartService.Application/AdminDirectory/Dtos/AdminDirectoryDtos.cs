@@ -82,6 +82,11 @@ public sealed record AdminServiceRequestResponse(
     string? ProviderBusinessName,
     DateTime CreatedAtUtc);
 
+public sealed record AdminServiceRequestDetailResponse(
+    AdminServiceRequestResponse Request,
+    int? MatchedBookingId,
+    IReadOnlyList<AdminBookingResponse> Bookings);
+
 public sealed record AdminBookingResponse(
     int Id,
     int ServiceRequestId,

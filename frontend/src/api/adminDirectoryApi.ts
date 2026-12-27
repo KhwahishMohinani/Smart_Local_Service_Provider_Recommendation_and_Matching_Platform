@@ -58,6 +58,12 @@ export interface AdminBooking {
   paymentStatus: string | null
 }
 
+export interface AdminServiceRequestDetail {
+  request: AdminServiceRequest
+  matchedBookingId: number | null
+  bookings: AdminBooking[]
+}
+
 export function listAdminCustomers(token: string, query: AdminListQuery): Promise<PagedList<AdminCustomer>> {
   return sendJson(`/api/admin/customers?${toSearchParams(query)}`, { token })
 }
@@ -68,6 +74,10 @@ export function listAdminRequests(token: string, query: AdminListQuery): Promise
 
 export function listAdminBookings(token: string, query: AdminListQuery): Promise<PagedList<AdminBooking>> {
   return sendJson(`/api/admin/bookings?${toSearchParams(query)}`, { token })
+}
+
+export function getAdminRequest(token: string, requestId: number): Promise<AdminServiceRequestDetail> {
+  return sendJson(`/api/admin/requests/${requestId}`, { token })
 }
 
 function toSearchParams(query: AdminListQuery): string {

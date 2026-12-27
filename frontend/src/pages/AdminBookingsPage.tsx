@@ -1,11 +1,10 @@
-import { Link } from 'react-router-dom'
 import { AdminListPage } from '../admin/AdminListPage'
 import { listAdminBookings, type AdminBooking } from '../api/adminDirectoryApi'
 import type { DataTableColumn } from '../components/DataTable'
 import { BOOKING_STATUS_OPTIONS, PAYMENT_STATUS_OPTIONS } from '../components/filters/bookingFilters'
 import type { FilterDefinition } from '../components/filters/tableFilters'
+import { SlotCell } from '../components/SlotCell'
 import { StatusPill } from '../components/StatusPill'
-import { formatLocalDateTime } from '../customers/formatServiceRequest'
 import { formatInr } from '../shared/formatInr'
 
 const filters: FilterDefinition[] = [
@@ -22,22 +21,11 @@ const columns: DataTableColumn<AdminBooking>[] = [
   {
     key: 'service',
     header: 'Job',
-    render: (booking) => (
-      <div>
-        <strong>
-          {booking.categoryName} · {booking.serviceName}
-        </strong>
-        <p className="field-hint">{booking.address}</p>
-      </div>
-    ),
+    render: (booking) => `${booking.categoryName} · ${booking.serviceName}`,
   },
   { key: 'customer', header: 'Customer', render: (booking) => booking.customerName },
-  {
-    key: 'provider',
-    header: 'Provider',
-    render: (booking) => <Link to={`/providers/${booking.providerProfileId}`}>{booking.providerBusinessName}</Link>,
-  },
-  { key: 'slot', header: 'Slot', render: (booking) => formatLocalDateTime(booking.slotStart) },
+  { key: 'provider', header: 'Provider', render: (booking) => booking.providerBusinessName },
+  { key: 'slot', header: 'Slot', render: (booking) => <SlotCell value={booking.slotStart} /> },
   { key: 'price', header: 'Price', align: 'right', render: (booking) => `₹${formatInr(booking.price)}` },
   { key: 'status', header: 'Status', render: (booking) => <StatusPill status={booking.status} /> },
   {
@@ -57,6 +45,7 @@ export function AdminBookingsPage() {
       loadList={listAdminBookings}
       columns={columns}
       getRowId={(booking) => booking.id}
+      getRowHref={(booking) => `/admin/bookings/${booking.id}`}
       getCustomerName={(booking) => booking.customerName}
     />
   )

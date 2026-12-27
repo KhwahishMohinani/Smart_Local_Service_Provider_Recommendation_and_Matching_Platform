@@ -8,14 +8,17 @@ import { UnpaidJobProvider } from './customers/UnpaidJobProvider'
 import { AppLayout } from './layout/AppLayout'
 import { ProviderProfileIndexRedirect, ProviderProfileLayout } from './layout/ProviderProfileLayout'
 import { AdminAddCategoryPage } from './pages/AdminAddCategoryPage'
+import { AdminBookingDetailPage } from './pages/AdminBookingDetailPage'
 import { AdminBookingsPage } from './pages/AdminBookingsPage'
 import { AdminCataloguePage } from './pages/AdminCataloguePage'
 import { AdminCatalogueServiceFormPage } from './pages/AdminCatalogueServiceFormPage'
 import { AdminCustomersPage } from './pages/AdminCustomersPage'
 import { AdminProviderDetailPage } from './pages/AdminProviderDetailPage'
 import { AdminProvidersPage } from './pages/AdminProvidersPage'
+import { AdminRequestDetailPage } from './pages/AdminRequestDetailPage'
 import { AdminRequestsPage } from './pages/AdminRequestsPage'
 import { AdminUnpaidJobsPage } from './pages/AdminUnpaidJobsPage'
+import { CustomerBookingDetailPage } from './pages/CustomerBookingDetailPage'
 import { CustomerBookingsPage } from './pages/CustomerBookingsPage'
 import { CustomerRequestFormPage } from './pages/CustomerRequestFormPage'
 import { CustomerRequestStatusPage } from './pages/CustomerRequestStatusPage'
@@ -24,6 +27,7 @@ import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
 import { MyProfilePage } from './pages/MyProfilePage'
 import { ProviderAvailabilityPage } from './pages/ProviderAvailabilityPage'
+import { ProviderBookingDetailPage } from './pages/ProviderBookingDetailPage'
 import { ProviderBookingsPage } from './pages/ProviderBookingsPage'
 import { ProviderOffersPage } from './pages/ProviderOffersPage'
 import { ProviderProfilePage } from './pages/ProviderProfilePage'
@@ -51,10 +55,20 @@ export default function App() {
               <Route element={<AdminRoute />}>
                 <Route path="/customers" element={<AdminCustomersPage />} />
                 <Route path="/admin/requests" element={<AdminRequestsPage />} />
+                <Route path="/admin/requests/:requestId" element={<AdminRequestDetailPage />} />
                 <Route path="/admin/bookings" element={<AdminBookingsPage />} />
+                <Route path="/admin/bookings/:bookingId" element={<AdminBookingDetailPage />} />
                 <Route path="/providers" element={<AdminProvidersPage />} />
                 <Route path="/providers/:providerId" element={<AdminProviderDetailPage />} />
-                <Route path="/catalogue" element={<AdminCataloguePage />} />
+                <Route path="/catalogue" element={<Navigate to="/catalogue/services" replace />} />
+                <Route
+                  path="/catalogue/services"
+                  element={<AdminCataloguePage key="services" section="services" />}
+                />
+                <Route
+                  path="/catalogue/categories"
+                  element={<AdminCataloguePage key="categories" section="categories" />}
+                />
                 <Route path="/catalogue/categories/Create" element={<AdminAddCategoryPage />} />
                 <Route path="/catalogue/services/Create" element={<AdminCatalogueServiceFormPage />} />
                 <Route path="/catalogue/services/:serviceId/edit" element={<AdminCatalogueServiceFormPage />} />
@@ -69,6 +83,7 @@ export default function App() {
                 <Route path="/services" element={<ProviderServicesPage />} />
                 <Route path="/offers" element={<ProviderOffersPage />} />
                 <Route path="/jobs" element={<ProviderBookingsPage />} />
+                <Route path="/jobs/:bookingId" element={<ProviderBookingDetailPage />} />
                 <Route path="/availability" element={<Navigate to="/availability/weekly" replace />} />
                 <Route
                   path="/availability/weekly"
@@ -86,6 +101,7 @@ export default function App() {
                 <Route path="/requests/:requestId/edit" element={<CustomerRequestFormPage />} />
                 <Route path="/requests/:requestId/recommendations" element={<RecommendationsRedirect />} />
                 <Route path="/bookings" element={<CustomerBookingsPage />} />
+                <Route path="/bookings/:bookingId" element={<CustomerBookingDetailPage />} />
               </Route>
             </Route>
           </Route>

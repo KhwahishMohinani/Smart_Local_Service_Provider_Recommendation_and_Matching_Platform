@@ -32,6 +32,13 @@ public sealed class AdminBookingsController : ControllerBase
         return Ok(bookings);
     }
 
+    [HttpGet("{bookingId:int}")]
+    public async Task<ActionResult<BookingResponse>> GetBooking(int bookingId, CancellationToken cancellationToken)
+    {
+        var booking = await _bookingService.GetAdminBookingAsync(bookingId, cancellationToken);
+        return Ok(booking);
+    }
+
     [HttpGet("unpaid")]
     public async Task<ActionResult<IReadOnlyList<BookingResponse>>> GetUnpaidCompletedBookings(
         CancellationToken cancellationToken)

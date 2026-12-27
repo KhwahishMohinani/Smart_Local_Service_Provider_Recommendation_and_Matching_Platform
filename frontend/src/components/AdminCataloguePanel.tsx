@@ -1,5 +1,6 @@
+import { Plus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   deleteCatalogueService,
   getAdminCatalogueCategories,
@@ -12,8 +13,11 @@ import { DataTable, type DataTableColumn } from './DataTable'
 import { FilteredDataTable } from './filters/FilteredDataTable'
 import type { RowFilter } from './filters/tableFilters'
 
+export type CatalogueSection = 'services' | 'categories'
+
 interface AdminCataloguePanelProps {
   token: string
+  section: CatalogueSection
 }
 
 interface AdminCatalogueData {
@@ -25,7 +29,7 @@ interface CatalogueLocationState {
   statusMessage?: string
 }
 
-export function AdminCataloguePanel({ token }: AdminCataloguePanelProps) {
+export function AdminCataloguePanel({ token, section }: AdminCataloguePanelProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const [categories, setCategories] = useState<ServiceCategory[]>([])
@@ -147,65 +151,90 @@ export function AdminCataloguePanel({ token }: AdminCataloguePanelProps) {
     },
   ]
 
+  const isServices = section === 'services'
+  const canAdd = !isLoading && (!isServices || activeCategories.length > 0)
+
+  const header = (
+    <section className="workspace-hero">
+      <div>
+        <h1>{isServices ? 'Service Catalogue' : 'Service Category'}</h1>
+        <p>
+          {isServices
+            ? 'Review published catalogue services, then add, edit, or delete jobs providers can offer.'
+            : 'Review the categories that services and providers use, and add new ones.'}
+        </p>
+      </div>
+      {canAdd ? (
+        <Link
+          className="primary-link"
+          to={isServices ? '/catalogue/services/Create' : '/catalogue/categories/Create'}
+        >
+          <Plus size={18} aria-hidden="true" />
+          {isServices ? 'Add service' : 'Add category'}
+        </Link>
+      ) : null}
+    </section>
+  )
+
   if (isLoading) {
     return (
-      <section className="workspace-card">
-        <p>Loading services...</p>
-      </section>
+      <>
+        {header}
+        <section className="workspace-card">
+          <p>{isServices ? 'Loading services...' : 'Loading categories...'}</p>
+        </section>
+      </>
     )
   }
 
   return (
     <>
-      <section className="workspace-card">
-        <div className="section-heading">
-          <h2>Catalogue services</h2>
-          <button
-            type="button"
-            disabled={isSaving || activeCategories.length === 0}
-            onClick={() => navigate('/catalogue/services/Create')}
-          >
-            Add service
-          </button>
-        </div>
-        {activeCategories.length === 0 ? (
-          <p className="field-hint">Add a category before publishing a service.</p>
-        ) : null}
+      {header}
 
-        <FilteredDataTable
-          filters={serviceFilters}
-          columns={serviceColumns}
-          rows={activeServices}
-          getRowId={(service) => service.id}
-          emptyMessage="No services have been added yet."
-          actionsLabel={(service) => `Actions for ${service.name}`}
-          getRowActions={(service) => [
-            { id: 'edit', label: 'Edit', onSelect: () => navigate(`/catalogue/services/${service.id}/edit`) },
-            { id: 'delete', label: 'Delete', tone: 'danger', onSelect: () => void handleDeleteService(service) },
-          ]}
-        />
-      </section>
+      {isServices ? (
+        <section className="workspace-card">
+          {activeCategories.length === 0 && !error ? (
+            <p className="field-hint">
+              <Link to="/catalogue/categories/Create">Add a category</Link> before publishing a service.
+            </p>
+          ) : null}
 
-      <section className="workspace-card">
-        <div className="section-heading">
-          <h2>Categories</h2>
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={isSaving}
-            onClick={() => navigate('/catalogue/categories/Create')}
-          >
-            Add category
-          </button>
-        </div>
-
-        <DataTable
-          columns={categoryColumns}
-          rows={activeCategories}
-          getRowId={(category) => category.id}
-          emptyMessage="No categories have been added yet."
-        />
-      </section>
+          <FilteredDataTable
+            filters={serviceFilters}
+            columns={serviceColumns}
+            rows={activeServices}
+            getRowId={(service) => service.id}
+            emptyMessage="No services have been added yet."
+            actionsLabel={(service) => `Actions for ${service.name}`}
+            getRowActions={(service) =>
+              isSaving
+                ? []
+                : [
+                    {
+                      id: 'edit',
+                      label: 'Edit',
+                      onSelect: () => navigate(`/catalogue/services/${service.id}/edit`),
+                    },
+                    {
+                      id: 'delete',
+                      label: 'Delete',
+                      tone: 'danger',
+                      onSelect: () => void handleDeleteService(service),
+                    },
+                  ]
+            }
+          />
+        </section>
+      ) : (
+        <section className="workspace-card catalogue-categories">
+          <DataTable
+            columns={categoryColumns}
+            rows={activeCategories}
+            getRowId={(category) => category.id}
+            emptyMessage="No categories have been added yet."
+          />
+        </section>
+      )}
 
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       {statusMessage ? <p className="status-message">{statusMessage}</p> : null}

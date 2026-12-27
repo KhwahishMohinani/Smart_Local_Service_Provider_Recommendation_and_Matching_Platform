@@ -115,7 +115,14 @@ function getNavItems(role: string): NavItem[] {
       { to: '/dashboard', label: 'Dashboard' },
       { to: '/customers', label: 'Customers' },
       { to: '/providers', label: 'Service providers' },
-      { to: '/catalogue', label: 'Services' },
+      {
+        to: '/catalogue',
+        label: 'Services',
+        children: [
+          { to: '/catalogue/services', label: 'Service Catalogue' },
+          { to: '/catalogue/categories', label: 'Service Category' },
+        ],
+      },
       { to: '/admin/requests', label: 'Requests' },
       { to: '/admin/bookings', label: 'Bookings' },
       { to: '/unpaid-jobs', label: 'Unpaid jobs' },

@@ -26,4 +26,13 @@ public sealed class AdminRequestsController : ControllerBase
         var requests = await _directoryService.ListServiceRequestsAsync(query, cancellationToken);
         return Ok(requests);
     }
+
+    [HttpGet("{requestId:int}")]
+    public async Task<ActionResult<AdminServiceRequestDetailResponse>> GetRequest(
+        int requestId,
+        CancellationToken cancellationToken)
+    {
+        var request = await _directoryService.GetServiceRequestAsync(requestId, cancellationToken);
+        return Ok(request);
+    }
 }

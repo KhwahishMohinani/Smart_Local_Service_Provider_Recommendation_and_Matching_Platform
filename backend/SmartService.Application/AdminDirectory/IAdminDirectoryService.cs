@@ -12,6 +12,8 @@ public interface IAdminDirectoryService
         AdminServiceRequestQuery query,
         CancellationToken cancellationToken);
 
+    Task<AdminServiceRequestDetailResponse> GetServiceRequestAsync(int requestId, CancellationToken cancellationToken);
+
     Task<PagedResponse<AdminBookingResponse>> ListBookingsAsync(
         AdminBookingQuery query,
         CancellationToken cancellationToken);

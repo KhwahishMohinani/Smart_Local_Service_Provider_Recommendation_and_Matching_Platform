@@ -48,7 +48,25 @@ public sealed class AdminDirectoryStore : IAdminDirectoryStore
         AdminServiceFilter<ServiceRequestStatus> filter,
         CancellationToken cancellationToken)
     {
-        IQueryable<ServiceRequest> requests = _dbContext.ServiceRequests
+        var requests = FilterServiceRequests(QueryServiceRequests(), filter);
+        return ToPageAsync(
+            requests.OrderByDescending(request => request.CreatedAtUtc).ThenByDescending(request => request.Id),
+            filter.List.Page,
+            cancellationToken);
+    }
+
+    public Task<ServiceRequest?> FindServiceRequestAsync(int requestId, CancellationToken cancellationToken)
+    {
+        return QueryServiceRequests()
+            .Include(request => request.Bookings)
+            .ThenInclude(booking => booking.Service)
+            .ThenInclude(service => service.Category)
+            .FirstOrDefaultAsync(request => request.Id == requestId, cancellationToken);
+    }
+
+    private IQueryable<ServiceRequest> QueryServiceRequests()
+    {
+        return _dbContext.ServiceRequests
             .AsNoTracking()
             .Include(request => request.Service)
             .ThenInclude(service => service.Category)
@@ -57,12 +75,6 @@ public sealed class AdminDirectoryStore : IAdminDirectoryStore
             .Include(request => request.Bookings)
             .ThenInclude(booking => booking.StatusChanges)
             .AsSplitQuery();
-
-        requests = FilterServiceRequests(requests, filter);
-        return ToPageAsync(
-            requests.OrderByDescending(request => request.CreatedAtUtc).ThenByDescending(request => request.Id),
-            filter.List.Page,
-            cancellationToken);
     }
 
     public Task<PageResult<Booking>> ListBookingsAsync(

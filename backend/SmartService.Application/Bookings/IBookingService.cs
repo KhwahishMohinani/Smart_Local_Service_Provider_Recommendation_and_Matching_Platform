@@ -41,6 +41,8 @@ public interface IBookingService
 
     Task<IReadOnlyList<BookingResponse>> GetUnpaidCompletedBookingsAsync(CancellationToken cancellationToken);
 
+    Task<BookingResponse> GetAdminBookingAsync(int bookingId, CancellationToken cancellationToken);
+
     Task<BookingResponse> MarkAdminBookingPaidAsync(
         string adminUserId,
         int bookingId,
