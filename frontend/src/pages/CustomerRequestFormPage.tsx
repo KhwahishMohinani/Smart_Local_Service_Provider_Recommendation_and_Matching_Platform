@@ -1,8 +1,15 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
 import { RequiredLabel } from '../components/RequiredLabel'
 import { ServicePicker } from '../components/ServicePicker'
-import { todayDateValue, useRequestForm } from '../customers/useRequestForm'
+import {
+  HOUR_OPTIONS,
+  lastBookableDateValue,
+  todayDateValue,
+  useRequestForm,
+} from '../customers/useRequestForm'
+import { formatDuration, MAX_BOOKING_DAYS_AHEAD, MINIMUM_LEAD_MINUTES } from '../shared/matchingRules'
 
 export function CustomerRequestFormPage() {
   const { requestId } = useParams()
@@ -27,6 +34,7 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
     isLoading,
     isSaving,
     isUnavailable,
+    hasUnpaidJob,
     updateField,
     selectCategory,
     submit,
@@ -72,6 +80,13 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
           {isEdit ? 'Back to my requests' : 'Back to dashboard'}
         </Link>
 
+        {hasUnpaidJob ? (
+          <p className="form-error" role="alert">
+            {UNPAID_JOB_MESSAGE}{' '}
+            <Link to="/bookings">Open my bookings</Link>
+          </p>
+        ) : null}
+
         {categories.length === 0 ? (
           <p className="field-hint">No catalogue services are available yet.</p>
         ) : (
@@ -112,6 +127,7 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
                 <input
                   type="date"
                   min={todayDateValue()}
+                  max={lastBookableDateValue()}
                   value={requestForm.preferredDate}
                   onChange={(event) => updateField('preferredDate', event.target.value)}
                   required
@@ -119,17 +135,30 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
               </label>
               <label>
                 <RequiredLabel>Preferred time</RequiredLabel>
-                <input
-                  type="time"
+                <select
                   value={requestForm.preferredTime}
                   onChange={(event) => updateField('preferredTime', event.target.value)}
                   required
-                />
+                >
+                  <option value="">Choose a time</option>
+                  {HOUR_OPTIONS.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
               </label>
             </div>
+            <span className="field-hint">
+              Each booking is a one-hour slot. You can book up to {MAX_BOOKING_DAYS_AHEAD} days ahead; choose a slot at
+              least {formatDuration(MINIMUM_LEAD_MINUTES)} from now so a provider has time to confirm.
+            </span>
 
             <div className="action-row">
-              <button type="submit" disabled={isSaving || categoryServices.length === 0 || !requestForm.serviceId}>
+              <button
+                type="submit"
+                disabled={isSaving || hasUnpaidJob || categoryServices.length === 0 || !requestForm.serviceId}
+              >
                 {isSaving ? 'Saving...' : isEdit ? 'Save request' : 'Submit request'}
               </button>
               <button

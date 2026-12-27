@@ -35,6 +35,15 @@ export function AdminDashboard() {
             Open services
           </Link>
         </section>
+
+        <section className="workspace-card">
+          <p className="role-pill">Admin</p>
+          <h2>Unpaid jobs</h2>
+          <p>Unblock a customer if a completed job was paid offline but never marked received.</p>
+          <Link className="primary-link" to="/unpaid-jobs">
+            Open unpaid jobs
+          </Link>
+        </section>
       </div>
     </div>
   )

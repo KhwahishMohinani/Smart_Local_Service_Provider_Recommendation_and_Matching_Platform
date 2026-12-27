@@ -5,9 +5,17 @@ import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../components/DataTable'
 import { StatusPill } from '../components/StatusPill'
-import { formatPreferredSlot, isOpenRequest } from '../customers/formatServiceRequest'
+import {
+  formatPreferredSlot,
+  isChangeableRequest,
+  isExpiredRequest,
+} from '../customers/formatServiceRequest'
+import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
+import { useHasUnpaidCompletedBooking } from '../customers/useHasUnpaidCompletedBooking'
 import { useOwnServiceRequests } from '../customers/useOwnServiceRequests'
 import { formatInr } from '../shared/formatInr'
+
+const REQUEST_REFRESH_MS = 15_000
 
 interface RequestsLocationState {
   statusMessage?: string
@@ -17,7 +25,17 @@ export function CustomerRequestsPage() {
   const { token } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const { requests, error: loadError, isLoading, refresh } = useOwnServiceRequests(token)
+  const {
+    requests,
+    error: loadError,
+    isLoading,
+    refresh,
+  } = useOwnServiceRequests(token, (current) =>
+    current?.some((request) => request.status === 'Matching' || request.status === 'Booked')
+      ? REQUEST_REFRESH_MS
+      : undefined,
+  )
+  const hasUnpaidJob = useHasUnpaidCompletedBooking()
   const [requestPendingCancel, setRequestPendingCancel] = useState<ServiceRequest | null>(null)
   const [cancelError, setCancelError] = useState('')
   const [statusMessage, setStatusMessage] = useState(
@@ -77,9 +95,34 @@ export function CustomerRequestsPage() {
       render: (request) => `₹${formatInr(request.customerPrice)}`,
     },
     {
+      key: 'provider',
+      header: 'Provider',
+      render: (request) => request.matchedProvider?.businessName ?? '—',
+    },
+    {
       key: 'status',
       header: 'Status',
       render: (request) => <StatusPill status={request.status} />,
+    },
+    {
+      key: 'job',
+      header: 'Job',
+      render: (request) =>
+        request.matchedProvider ? (
+          <StatusPill status={request.matchedProvider.bookingStatus} />
+        ) : (
+          <span className="field-hint">—</span>
+        ),
+    },
+    {
+      key: 'payment',
+      header: 'Payment',
+      render: (request) =>
+        request.matchedProvider?.paymentStatus ? (
+          <StatusPill status={request.matchedProvider.paymentStatus} />
+        ) : (
+          <span className="field-hint">—</span>
+        ),
     },
   ]
 
@@ -97,12 +140,29 @@ export function CustomerRequestsPage() {
         <div>
           <p className="eyebrow">Customer</p>
           <h1>My requests</h1>
-          <p>Review open requests, edit them while they are still open, or cancel a request you no longer need.</p>
+          <p>
+            Track matching for each request. You can edit or cancel a request until a provider accepts it or its
+            time slot passes.
+          </p>
         </div>
-        <Link className="primary-link" to="/requests/new">
-          Request a service
-        </Link>
+        {hasUnpaidJob ? (
+          <Link className="secondary-link" to="/bookings">
+            View unpaid job
+          </Link>
+        ) : (
+          <Link className="primary-link" to="/requests/new">
+            Request a service
+          </Link>
+        )}
       </section>
+
+      {hasUnpaidJob ? (
+        <section className="workspace-card">
+          <p className="form-error" role="status">
+            {UNPAID_JOB_MESSAGE}
+          </p>
+        </section>
+      ) : null}
 
       <section className="workspace-card">
         <DataTable
@@ -111,14 +171,14 @@ export function CustomerRequestsPage() {
           getRowId={(request) => request.id}
           emptyMessage={error ? '' : 'You have not submitted a service request yet.'}
           actionsLabel={(request) => `Actions for ${request.serviceName}`}
-          getRowActions={(request) =>
-            isOpenRequest(request.status)
+          getRowActions={(request) => [
+            {
+              id: 'status',
+              label: 'View status',
+              onSelect: () => navigate(`/requests/${request.id}`),
+            },
+            ...(isChangeableRequest(request.status)
               ? [
-                  {
-                    id: 'recommendations',
-                    label: 'View recommendations',
-                    onSelect: () => navigate(`/requests/${request.id}/recommendations`),
-                  },
                   {
                     id: 'edit',
                     label: 'Edit',
@@ -127,12 +187,21 @@ export function CustomerRequestsPage() {
                   {
                     id: 'cancel',
                     label: 'Cancel',
-                    tone: 'danger',
+                    tone: 'danger' as const,
                     onSelect: () => setRequestPendingCancel(request),
                   },
                 ]
-              : []
-          }
+              : []),
+            ...(isExpiredRequest(request.status) && !hasUnpaidJob
+              ? [
+                  {
+                    id: 'request-again',
+                    label: 'Request again',
+                    onSelect: () => navigate(`/requests/new?copyFrom=${request.id}`),
+                  },
+                ]
+              : []),
+          ]}
         />
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
@@ -141,7 +210,7 @@ export function CustomerRequestsPage() {
       {requestPendingCancel ? (
         <ConfirmDialog
           title="Cancel this request?"
-          message={`${requestPendingCancel.serviceName} will be marked cancelled and can no longer be edited.`}
+          message={`${requestPendingCancel.serviceName} will be marked cancelled and providers will stop receiving it.`}
           confirmLabel="Cancel request"
           cancelLabel="Keep request"
           isBusy={isSaving}

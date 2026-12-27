@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Identity;
 using SmartService.Infrastructure.Identity;
@@ -25,13 +26,49 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<ServiceRequest> ServiceRequests => Set<ServiceRequest>();
 
+    public DbSet<ProviderWorkingHours> ProviderWorkingHours => Set<ProviderWorkingHours>();
+
+    public DbSet<ProviderTimeOff> ProviderTimeOff => Set<ProviderTimeOff>();
+
+    public DbSet<MatchCandidate> MatchCandidates => Set<MatchCandidate>();
+
+    public DbSet<RequestOffer> RequestOffers => Set<RequestOffer>();
+
+    public DbSet<Booking> Bookings => Set<Booking>();
+
+    public DbSet<BookingStatusChange> BookingStatusChanges => Set<BookingStatusChange>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
         ConfigureUsers(builder);
         ConfigureCatalogue(builder);
         ConfigureProviders(builder);
+        ConfigureAvailability(builder);
         ConfigureServiceRequests(builder);
+        ConfigureMatching(builder);
+        ConfigureBookings(builder);
+        ConfigureUtcTimestamps(builder);
+    }
+
+    /// <summary>
+    /// SQL Server returns DateTime values without a kind. Marking the ...Utc columns as UTC makes
+    /// them serialize with a trailing Z. Local columns such as SlotStart are left alone.
+    /// </summary>
+    private static void ConfigureUtcTimestamps(ModelBuilder builder)
+    {
+        var utcConverter = new ValueConverter<DateTime, DateTime>(
+            value => value,
+            value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+        var utcProperties = builder.Model.GetEntityTypes()
+            .SelectMany(entityType => entityType.GetProperties())
+            .Where(property => property.Name.EndsWith("Utc", StringComparison.Ordinal)
+                && (property.ClrType == typeof(DateTime) || property.ClrType == typeof(DateTime?)));
+        foreach (var property in utcProperties)
+        {
+            property.SetValueConverter(utcConverter);
+        }
     }
 
     private static void ConfigureUsers(ModelBuilder builder)
@@ -203,12 +240,183 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .HasConversion<string>()
                 .HasMaxLength(32);
 
+            entity.Property(serviceRequest => serviceRequest.RowVersion)
+                .IsRowVersion();
+
             entity.HasIndex(serviceRequest => serviceRequest.CustomerUserId);
+
+            entity.HasIndex(serviceRequest => new { serviceRequest.Status, serviceRequest.MatchingDeadlineUtc });
 
             entity.HasOne(serviceRequest => serviceRequest.Service)
                 .WithMany()
                 .HasForeignKey(serviceRequest => serviceRequest.ServiceId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+
+    private static void ConfigureAvailability(ModelBuilder builder)
+    {
+        builder.Entity<ProviderWorkingHours>(entity =>
+        {
+            entity.HasIndex(range => new { range.ProviderProfileId, range.DayOfWeek });
+
+            entity.HasOne(range => range.ProviderProfile)
+                .WithMany(profile => profile.WorkingHours)
+                .HasForeignKey(range => range.ProviderProfileId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ProviderTimeOff>(entity =>
+        {
+            entity.Property(block => block.Reason)
+                .HasMaxLength(200);
+
+            entity.HasIndex(block => new { block.ProviderProfileId, block.EndsAt });
+
+            entity.HasOne(block => block.ProviderProfile)
+                .WithMany(profile => profile.TimeOff)
+                .HasForeignKey(block => block.ProviderProfileId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+    }
+
+    private static void ConfigureMatching(ModelBuilder builder)
+    {
+        builder.Entity<MatchCandidate>(entity =>
+        {
+            entity.Property(candidate => candidate.DistanceKm)
+                .HasPrecision(8, 2);
+
+            entity.Property(candidate => candidate.Reasons)
+                .HasMaxLength(1000);
+
+            entity.Property(candidate => candidate.Status)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.HasIndex(candidate => new { candidate.ServiceRequestId, candidate.MatchingRound, candidate.Rank });
+
+            entity.HasOne(candidate => candidate.ServiceRequest)
+                .WithMany()
+                .HasForeignKey(candidate => candidate.ServiceRequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(candidate => candidate.ProviderProfile)
+                .WithMany()
+                .HasForeignKey(candidate => candidate.ProviderProfileId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<RequestOffer>(entity =>
+        {
+            entity.Property(offer => offer.Status)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            // At most one provider holds a live offer for a request at any moment.
+            entity.HasIndex(offer => offer.ServiceRequestId)
+                .IsUnique()
+                .HasFilter("[Status] = 'Offered'")
+                .HasDatabaseName("IX_RequestOffers_ServiceRequestId_Live");
+
+            entity.HasIndex(offer => new { offer.Status, offer.ExpiresAtUtc });
+
+            entity.HasIndex(offer => new { offer.ProviderProfileId, offer.Status });
+
+            entity.HasOne(offer => offer.ServiceRequest)
+                .WithMany()
+                .HasForeignKey(offer => offer.ServiceRequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(offer => offer.ProviderProfile)
+                .WithMany()
+                .HasForeignKey(offer => offer.ProviderProfileId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(offer => offer.MatchCandidate)
+                .WithMany()
+                .HasForeignKey(offer => offer.MatchCandidateId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+
+    private static void ConfigureBookings(ModelBuilder builder)
+    {
+        builder.Entity<Booking>(entity =>
+        {
+            entity.Property(booking => booking.CustomerUserId)
+                .HasMaxLength(450)
+                .IsRequired();
+
+            entity.Property(booking => booking.Price)
+                .HasPrecision(10, 2);
+
+            entity.Property(booking => booking.MatchReasons)
+                .HasMaxLength(1000);
+
+            entity.Property(booking => booking.Status)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(booking => booking.StartOtp)
+                .HasMaxLength(4);
+
+            entity.Property(booking => booking.PaymentStatus)
+                .HasConversion<string>()
+                .HasMaxLength(16);
+
+            entity.Property(booking => booking.PaidByUserId)
+                .HasMaxLength(450);
+
+            // The database, not the application, guarantees a provider is never booked twice
+            // for the same hour. Slots are fixed one-hour blocks on the hour, so equal starts
+            // are the only way two bookings can overlap.
+            entity.HasIndex(booking => new { booking.ProviderProfileId, booking.SlotStart })
+                .IsUnique()
+                .HasFilter("[Status] IN ('Accepted', 'InProgress')")
+                .HasDatabaseName("IX_Bookings_ProviderProfileId_SlotStart_Active");
+
+            entity.HasIndex(booking => booking.ServiceRequestId)
+                .IsUnique()
+                .HasFilter("[Status] IN ('Accepted', 'InProgress')")
+                .HasDatabaseName("IX_Bookings_ServiceRequestId_Active");
+
+            entity.HasIndex(booking => booking.CustomerUserId);
+
+            entity.HasOne(booking => booking.ServiceRequest)
+                .WithMany(serviceRequest => serviceRequest.Bookings)
+                .HasForeignKey(booking => booking.ServiceRequestId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(booking => booking.ProviderProfile)
+                .WithMany()
+                .HasForeignKey(booking => booking.ProviderProfileId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(booking => booking.Service)
+                .WithMany()
+                .HasForeignKey(booking => booking.ServiceId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<BookingStatusChange>(entity =>
+        {
+            entity.Property(change => change.FromStatus)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(change => change.ToStatus)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(change => change.ChangedByUserId)
+                .HasMaxLength(450)
+                .IsRequired();
+
+            entity.HasOne(change => change.Booking)
+                .WithMany(booking => booking.StatusChanges)
+                .HasForeignKey(change => change.BookingId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }
