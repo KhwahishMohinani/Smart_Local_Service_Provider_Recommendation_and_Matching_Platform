@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SmartService.API.Extensions;
 using SmartService.Application.Providers;
 using SmartService.Application.Providers.Dtos;
 using SmartService.Domain.Identity;
@@ -49,6 +50,17 @@ public sealed class AdminProvidersController : ControllerBase
         return File(document.Content, document.ContentType, document.FileName);
     }
 
+    [HttpGet("{providerId:int}/revision/identity-document")]
+    public async Task<IActionResult> GetProviderRevisionDocument(
+        int providerId,
+        CancellationToken cancellationToken)
+    {
+        var document = await _providerVerificationService.GetProviderRevisionDocumentAsync(
+            providerId,
+            cancellationToken);
+        return File(document.Content, document.ContentType, document.FileName);
+    }
+
     [HttpPatch("{providerId:int}/verification")]
     public async Task<ActionResult<ProviderProfileResponse>> UpdateVerification(
         int providerId,
@@ -57,6 +69,7 @@ public sealed class AdminProvidersController : ControllerBase
     {
         var profile = await _providerVerificationService.UpdateVerificationAsync(
             providerId,
+            User.GetUserId(),
             request,
             cancellationToken);
         return Ok(profile);

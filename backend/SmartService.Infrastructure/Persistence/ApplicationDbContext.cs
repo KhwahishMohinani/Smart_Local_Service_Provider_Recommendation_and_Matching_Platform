@@ -24,6 +24,14 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<ProviderService> ProviderServices => Set<ProviderService>();
 
+    public DbSet<ProviderProfileRevision> ProviderProfileRevisions => Set<ProviderProfileRevision>();
+
+    public DbSet<ProviderRevisionCategory> ProviderRevisionCategories => Set<ProviderRevisionCategory>();
+
+    public DbSet<ProviderRevisionService> ProviderRevisionServices => Set<ProviderRevisionService>();
+
+    public DbSet<ProviderVerificationEvent> ProviderVerificationEvents => Set<ProviderVerificationEvent>();
+
     public DbSet<ServiceRequest> ServiceRequests => Set<ServiceRequest>();
 
     public DbSet<ProviderWorkingHours> ProviderWorkingHours => Set<ProviderWorkingHours>();
@@ -46,6 +54,7 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         ConfigureUsers(builder);
         ConfigureCatalogue(builder);
         ConfigureProviders(builder);
+        ConfigureProviderReviews(builder);
         ConfigureAvailability(builder);
         ConfigureServiceRequests(builder);
         ConfigureMatching(builder);
@@ -176,6 +185,12 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(profile => profile.IdentityDocumentStoredName)
                 .HasMaxLength(80);
 
+            entity.Property(profile => profile.ProfileVersion)
+                .IsConcurrencyToken();
+
+            entity.Property(profile => profile.RejectionReason)
+                .HasMaxLength(ProviderVerificationEvent.ReasonMaxLength);
+
             entity.HasIndex(profile => profile.UserId)
                 .IsUnique();
         });
@@ -213,6 +228,112 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .WithMany(service => service.ProviderServices)
                 .HasForeignKey(offeredService => offeredService.ServiceId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+
+    private static void ConfigureProviderReviews(ModelBuilder builder)
+    {
+        builder.Entity<ProviderProfileRevision>(entity =>
+        {
+            entity.Property(revision => revision.Status)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(revision => revision.FullName)
+                .HasMaxLength(UserConstraints.FullNameMaxLength);
+
+            entity.Property(revision => revision.BusinessName)
+                .HasMaxLength(ProviderProfile.BusinessNameMaxLength)
+                .IsRequired();
+
+            entity.Property(revision => revision.Address)
+                .HasMaxLength(ProviderProfile.AddressMaxLength)
+                .IsRequired();
+
+            entity.Property(revision => revision.Latitude)
+                .HasPrecision(9, 6);
+
+            entity.Property(revision => revision.Longitude)
+                .HasPrecision(9, 6);
+
+            entity.Property(revision => revision.IdentityDocumentType)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(revision => revision.IdentityDocumentNumber)
+                .HasMaxLength(32);
+
+            entity.Property(revision => revision.IdentityDocumentFileName)
+                .HasMaxLength(ProviderProfile.IdentityDocumentFileNameMaxLength);
+
+            entity.Property(revision => revision.IdentityDocumentContentType)
+                .HasMaxLength(100);
+
+            entity.Property(revision => revision.IdentityDocumentStoredName)
+                .HasMaxLength(80);
+
+            entity.HasOne(revision => revision.Provider)
+                .WithOne(profile => profile.Revision)
+                .HasForeignKey<ProviderProfileRevision>(revision => revision.ProviderId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<ProviderRevisionCategory>(entity =>
+        {
+            entity.HasIndex(category => new { category.RevisionId, category.CategoryId })
+                .IsUnique();
+
+            entity.HasOne(category => category.Revision)
+                .WithMany(revision => revision.Categories)
+                .HasForeignKey(category => category.RevisionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(category => category.Category)
+                .WithMany()
+                .HasForeignKey(category => category.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ProviderRevisionService>(entity =>
+        {
+            entity.Property(service => service.IndicativePrice)
+                .HasPrecision(10, 2);
+
+            entity.HasIndex(service => new { service.RevisionId, service.ServiceId })
+                .IsUnique();
+
+            entity.HasOne(service => service.Revision)
+                .WithMany(revision => revision.Services)
+                .HasForeignKey(service => service.RevisionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(service => service.Service)
+                .WithMany()
+                .HasForeignKey(service => service.ServiceId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ProviderVerificationEvent>(entity =>
+        {
+            entity.Property(change => change.Action)
+                .HasConversion<string>()
+                .HasMaxLength(32);
+
+            entity.Property(change => change.Reason)
+                .HasMaxLength(ProviderVerificationEvent.ReasonMaxLength);
+
+            entity.Property(change => change.ActorUserId)
+                .HasMaxLength(450)
+                .IsRequired();
+
+            entity.Property(change => change.ActorName)
+                .HasMaxLength(UserConstraints.FullNameMaxLength)
+                .IsRequired();
+
+            entity.HasOne(change => change.Provider)
+                .WithMany(profile => profile.VerificationHistory)
+                .HasForeignKey(change => change.ProviderId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 

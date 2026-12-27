@@ -1,5 +1,6 @@
 import type { FormEvent } from 'react'
 import type { UpdateProviderProfileRequest } from '../api/providerApi'
+import { SERVICE_RADIUS_MAX_KM } from '../providers/providerReview'
 import type { ProfileSectionId } from '../providers/providerSetup'
 import { RequiredLabel } from './RequiredLabel'
 
@@ -66,12 +67,14 @@ export function ProviderProfileForm({
             <input
               type="number"
               min={1}
+              max={SERVICE_RADIUS_MAX_KM}
               step="0.1"
               value={form.serviceRadiusKm}
               onChange={(event) => onChange({ ...form, serviceRadiusKm: Number(event.target.value) })}
               placeholder="e.g. 10"
               required
             />
+            <span className="field-hint">Up to {SERVICE_RADIUS_MAX_KM} km.</span>
           </label>
           <label className="checkbox-row">
             <input

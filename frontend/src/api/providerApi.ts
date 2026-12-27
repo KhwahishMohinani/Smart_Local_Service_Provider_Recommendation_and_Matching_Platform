@@ -1,3 +1,4 @@
+import type { AccountProfile } from './accountApi'
 import { downloadFile, sendFormData, sendJson } from './http'
 
 export interface ProviderCategoryExperience {
@@ -37,6 +38,39 @@ export interface ProviderProfile {
   identityDocumentFileName: string | null
   categories: ProviderCategoryExperience[]
   services: ProviderOfferedService[]
+  profileVersion: number
+  submittedAtUtc: string | null
+  isResubmission: boolean
+  rejectionReason: string | null
+  revision: ProviderRevision | null
+  account: AccountProfile | null
+  verificationHistory: ProviderVerificationEvent[] | null
+}
+
+export interface ProviderRevision {
+  status: 'Draft' | 'PendingVerification'
+  requiresReview: boolean
+  fullName: string | null
+  businessName: string
+  address: string
+  latitude: number
+  longitude: number
+  rateCardAcceptedAtUtc: string | null
+  identityDocumentType: string | null
+  identityDocumentNumber: string | null
+  identityDocumentFileName: string | null
+  hasNewIdentityDocument: boolean
+  categories: ProviderCategoryExperience[]
+  services: ProviderOfferedService[]
+}
+
+export interface ProviderVerificationEvent {
+  id: number
+  action: 'Submitted' | 'Approved' | 'Rejected' | 'Suspended'
+  isRevision: boolean
+  reason: string | null
+  actorName: string
+  occurredAtUtc: string
 }
 
 export interface UpdateProviderProfileRequest {
@@ -54,6 +88,10 @@ export interface AdminProviderSummary {
   verificationStatus: string
   isActive: boolean
   offeredServiceCount: number
+  profileVersion: number
+  hasPendingRevision: boolean
+  isResubmission: boolean
+  submittedAtUtc: string | null
 }
 
 export function getOwnProviderProfile(token: string): Promise<ProviderProfile> {
@@ -89,6 +127,10 @@ export function downloadAdminIdentityDocument(token: string, providerId: number)
   return downloadFile(`/api/admin/providers/${providerId}/identity-document`, token)
 }
 
+export function downloadAdminRevisionDocument(token: string, providerId: number) {
+  return downloadFile(`/api/admin/providers/${providerId}/revision/identity-document`, token)
+}
+
 export function addOwnProviderServices(
   token: string,
   request: { serviceIds: number[]; experienceYears: number },
@@ -98,6 +140,26 @@ export function addOwnProviderServices(
 
 export function removeOwnProviderService(token: string, offeredServiceId: number): Promise<ProviderProfile> {
   return sendJson(`/api/providers/me/services/${offeredServiceId}`, { method: 'DELETE', token })
+}
+
+export function removeOwnPendingService(token: string, serviceId: number): Promise<ProviderProfile> {
+  return sendJson(`/api/providers/me/pending-services/${serviceId}`, { method: 'DELETE', token })
+}
+
+export function updateOwnProviderExperience(
+  token: string,
+  categoryId: number,
+  experienceYears: number,
+): Promise<ProviderProfile> {
+  return sendJson(`/api/providers/me/categories/${categoryId}`, {
+    method: 'PUT',
+    token,
+    body: { experienceYears },
+  })
+}
+
+export function discardOwnProviderRevision(token: string): Promise<ProviderProfile> {
+  return sendJson('/api/providers/me/revision', { method: 'DELETE', token })
 }
 
 export function acceptOwnRateCard(token: string): Promise<ProviderProfile> {
@@ -123,11 +185,11 @@ export function getAdminProvider(token: string, providerId: number): Promise<Pro
 export function updateProviderVerification(
   token: string,
   providerId: number,
-  status: string,
+  request: { status: string; profileVersion: number; reason?: string },
 ): Promise<ProviderProfile> {
   return sendJson(`/api/admin/providers/${providerId}/verification`, {
     method: 'PATCH',
     token,
-    body: { status },
+    body: request,
   })
 }

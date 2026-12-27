@@ -92,6 +92,42 @@ public sealed class ProvidersController : ControllerBase
         return Ok(profile);
     }
 
+    [HttpDelete("me/pending-services/{serviceId:int}")]
+    public async Task<ActionResult<ProviderProfileResponse>> RemoveOwnPendingService(
+        int serviceId,
+        CancellationToken cancellationToken)
+    {
+        var profile = await _providerProfileService.RemoveOwnPendingServiceAsync(
+            User.GetUserId(),
+            serviceId,
+            cancellationToken);
+        return Ok(profile);
+    }
+
+    [HttpPut("me/categories/{categoryId:int}")]
+    public async Task<ActionResult<ProviderProfileResponse>> UpdateOwnExperience(
+        int categoryId,
+        UpdateProviderExperienceRequest request,
+        CancellationToken cancellationToken)
+    {
+        var profile = await _providerProfileService.UpdateOwnExperienceAsync(
+            User.GetUserId(),
+            categoryId,
+            request,
+            cancellationToken);
+        return Ok(profile);
+    }
+
+    [HttpDelete("me/revision")]
+    public async Task<ActionResult<ProviderProfileResponse>> DiscardOwnRevision(
+        CancellationToken cancellationToken)
+    {
+        var profile = await _providerProfileService.DiscardOwnRevisionAsync(
+            User.GetUserId(),
+            cancellationToken);
+        return Ok(profile);
+    }
+
     [HttpPost("me/accept-rate-card")]
     public async Task<ActionResult<ProviderProfileResponse>> AcceptOwnRateCard(
         CancellationToken cancellationToken)

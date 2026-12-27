@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using SmartService.Application.Account.Dtos;
 using SmartService.Application.Auth.Dtos;
 using SmartService.Application.Catalogue.Dtos;
 using SmartService.Application.Providers.Dtos;
@@ -224,6 +225,107 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
         Assert.NotNull(profile);
         Assert.Equal("CoolAir Services", profile.BusinessName);
         Assert.Equal("Verified", profile.VerificationStatus);
+        Assert.Equal("provider@company.com", profile.Account?.Email);
+        Assert.Equal("9000000002", profile.Account?.MobileNumber);
+    }
+
+    [Fact]
+    public async Task Revision_StaysLiveUntilAdminApproves()
+    {
+        var email = $"provider-{Guid.NewGuid():N}@example.com";
+        var pending = await CreatePendingProviderAsync(email);
+        await DecideAsync(pending, "Verified");
+
+        using var renameRequest = await CreateAuthorizedRequestAsync(HttpMethod.Put, "/api/account/profile", email);
+        renameRequest.Content = JsonContent.Create(new UpdateAccountProfileRequest("Renamed Provider"));
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(renameRequest)).StatusCode);
+
+        var otherCategoryService = (await GetCatalogueServicesAsync())
+            .First(service => service.CategoryId != pending.Services[0].CategoryId && service.CustomerPrice > 0);
+        await AddServicesAsync(email, otherCategoryService.Id);
+
+        using var experienceRequest = await CreateAuthorizedRequestAsync(
+            HttpMethod.Put,
+            $"/api/providers/me/categories/{pending.Services[0].CategoryId}",
+            email);
+        experienceRequest.Content = JsonContent.Create(new UpdateProviderExperienceRequest(9));
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(experienceRequest)).StatusCode);
+
+        using var acceptRequest = await CreateAuthorizedRequestAsync(HttpMethod.Post, "/api/providers/me/accept-rate-card", email);
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(acceptRequest)).StatusCode);
+
+        using var submitRequest = await CreateAuthorizedRequestAsync(HttpMethod.Post, "/api/providers/me/submit-verification", email);
+        var submitResponse = await _client.SendAsync(submitRequest);
+        Assert.Equal(HttpStatusCode.OK, submitResponse.StatusCode);
+        var submitted = (await submitResponse.Content.ReadFromJsonAsync<ProviderProfileResponse>(JsonOptions))!;
+        Assert.Equal("Verified", submitted.VerificationStatus);
+        Assert.Equal("PendingVerification", submitted.Revision?.Status);
+        Assert.Equal("Renamed Provider", submitted.Revision?.FullName);
+        Assert.Single(submitted.Services);
+
+        using var listRequest = await CreateAuthorizedRequestAsync(
+            HttpMethod.Get,
+            "/api/admin/providers?verificationStatus=Pending",
+            "admin@company.com");
+        var list = await (await _client.SendAsync(listRequest)).Content
+            .ReadFromJsonAsync<AdminProviderSummaryResponse[]>(JsonOptions);
+        Assert.Contains(list!, provider => provider.Id == pending.Id && provider.HasPendingRevision);
+
+        var approved = await DecideAsync(submitted, "Verified");
+        Assert.Null(approved.Revision);
+        Assert.Equal("Renamed Provider", approved.Account?.FullName);
+        Assert.Equal(2, approved.Services.Count);
+        Assert.Contains(approved.Categories, category => category.ExperienceYears == 9);
+        Assert.Equal(4, approved.VerificationHistory!.Count);
+    }
+
+    [Fact]
+    public async Task DiscardRevision_RemovesStagedChanges()
+    {
+        var email = $"provider-{Guid.NewGuid():N}@example.com";
+        var pending = await CreatePendingProviderAsync(email);
+        await DecideAsync(pending, "Verified");
+
+        using var updateRequest = await CreateAuthorizedRequestAsync(HttpMethod.Put, "/api/providers/me", email);
+        updateRequest.Content = JsonContent.Create(CreateValidProfileRequest() with { BusinessName = "Changed Name" });
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(updateRequest)).StatusCode);
+
+        using var discardRequest = await CreateAuthorizedRequestAsync(HttpMethod.Delete, "/api/providers/me/revision", email);
+        var response = await _client.SendAsync(discardRequest);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var profile = await response.Content.ReadFromJsonAsync<ProviderProfileResponse>(JsonOptions);
+        Assert.Null(profile!.Revision);
+        Assert.Equal("New Local Services", profile.BusinessName);
+    }
+
+    [Fact]
+    public async Task UpdateVerification_ReturnsConflict_WhenProfileChanged()
+    {
+        var email = $"provider-{Guid.NewGuid():N}@example.com";
+        var pending = await CreatePendingProviderAsync(email);
+
+        using var updateRequest = await CreateAuthorizedRequestAsync(HttpMethod.Put, "/api/providers/me", email);
+        updateRequest.Content = JsonContent.Create(CreateValidProfileRequest() with { Description = "Updated." });
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(updateRequest)).StatusCode);
+
+        using var verifyRequest = await CreateAuthorizedRequestAsync(
+            HttpMethod.Patch,
+            $"/api/admin/providers/{pending.Id}/verification",
+            "admin@company.com");
+        verifyRequest.Content = JsonContent.Create(new UpdateProviderVerificationRequest("Verified", pending.ProfileVersion));
+        Assert.Equal(HttpStatusCode.Conflict, (await _client.SendAsync(verifyRequest)).StatusCode);
+    }
+
+    private async Task<ProviderProfileResponse> DecideAsync(ProviderProfileResponse profile, string status)
+    {
+        using var request = await CreateAuthorizedRequestAsync(
+            HttpMethod.Patch,
+            $"/api/admin/providers/{profile.Id}/verification",
+            "admin@company.com");
+        request.Content = JsonContent.Create(new UpdateProviderVerificationRequest(status, profile.ProfileVersion));
+        var response = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<ProviderProfileResponse>(JsonOptions))!;
     }
 
     [Fact]
@@ -248,7 +350,7 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
             HttpMethod.Patch,
             $"/api/admin/providers/{profile.Id}/verification",
             "admin@company.com");
-        verifyRequest.Content = JsonContent.Create(new UpdateProviderVerificationRequest("Verified"));
+        verifyRequest.Content = JsonContent.Create(new UpdateProviderVerificationRequest("Verified", profile.ProfileVersion));
         var verifyResponse = await _client.SendAsync(verifyRequest);
 
         Assert.Equal(HttpStatusCode.OK, verifyResponse.StatusCode);
@@ -268,7 +370,7 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
             HttpMethod.Patch,
             $"/api/admin/providers/{profile.Id}/verification",
             "admin@company.com");
-        verifyRequest.Content = JsonContent.Create(new UpdateProviderVerificationRequest("Verified"));
+        verifyRequest.Content = JsonContent.Create(new UpdateProviderVerificationRequest("Verified", profile.ProfileVersion));
         var verifyResponse = await _client.SendAsync(verifyRequest);
 
         Assert.Equal(HttpStatusCode.BadRequest, verifyResponse.StatusCode);
@@ -285,7 +387,7 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
             HttpMethod.Patch,
             $"/api/admin/providers/{profile.Id}/verification",
             "admin@company.com");
-        suspendRequest.Content = JsonContent.Create(new UpdateProviderVerificationRequest("Suspended"));
+        suspendRequest.Content = JsonContent.Create(new UpdateProviderVerificationRequest("Suspended", profile.ProfileVersion));
         var suspendResponse = await _client.SendAsync(suspendRequest);
 
         Assert.Equal(HttpStatusCode.BadRequest, suspendResponse.StatusCode);
@@ -300,7 +402,7 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
             HttpMethod.Patch,
             $"/api/admin/providers/{profile.Id}/verification",
             "admin@company.com");
-        verifyRequest.Content = JsonContent.Create(new UpdateProviderVerificationRequest("Verified"));
+        verifyRequest.Content = JsonContent.Create(new UpdateProviderVerificationRequest("Verified", profile.ProfileVersion));
         var verifyResponse = await _client.SendAsync(verifyRequest);
         Assert.Equal(HttpStatusCode.OK, verifyResponse.StatusCode);
 
@@ -308,7 +410,8 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
             HttpMethod.Patch,
             $"/api/admin/providers/{profile.Id}/verification",
             "admin@company.com");
-        suspendRequest.Content = JsonContent.Create(new UpdateProviderVerificationRequest("Suspended"));
+        suspendRequest.Content = JsonContent.Create(
+            new UpdateProviderVerificationRequest("Suspended", profile.ProfileVersion + 1));
         var suspendResponse = await _client.SendAsync(suspendRequest);
 
         Assert.Equal(HttpStatusCode.OK, suspendResponse.StatusCode);
@@ -327,7 +430,7 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
             HttpMethod.Patch,
             $"/api/admin/providers/{profile.Id}/verification",
             "admin@company.com");
-        rejectRequest.Content = JsonContent.Create(new UpdateProviderVerificationRequest("Rejected"));
+        rejectRequest.Content = JsonContent.Create(new UpdateProviderVerificationRequest("Rejected", profile.ProfileVersion, "Unclear document."));
         var rejectResponse = await _client.SendAsync(rejectRequest);
         Assert.Equal(HttpStatusCode.OK, rejectResponse.StatusCode);
 
@@ -335,7 +438,8 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
             HttpMethod.Patch,
             $"/api/admin/providers/{profile.Id}/verification",
             "admin@company.com");
-        verifyRequest.Content = JsonContent.Create(new UpdateProviderVerificationRequest("Verified"));
+        verifyRequest.Content = JsonContent.Create(
+            new UpdateProviderVerificationRequest("Verified", profile.ProfileVersion + 1));
         var verifyResponse = await _client.SendAsync(verifyRequest);
 
         Assert.Equal(HttpStatusCode.BadRequest, verifyResponse.StatusCode);
@@ -354,7 +458,7 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
             HttpMethod.Patch,
             $"/api/admin/providers/{profile.Id}/verification",
             "admin@company.com");
-        request.Content = JsonContent.Create(new UpdateProviderVerificationRequest(status));
+        request.Content = JsonContent.Create(new UpdateProviderVerificationRequest(status, profile.ProfileVersion));
         var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -435,9 +539,9 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
         return profile;
     }
 
-    private async Task<ProviderProfileResponse> CreatePendingProviderAsync()
+    private async Task<ProviderProfileResponse> CreatePendingProviderAsync(string? email = null)
     {
-        var email = $"provider-{Guid.NewGuid():N}@example.com";
+        email ??= $"provider-{Guid.NewGuid():N}@example.com";
         await RegisterProviderAsync(email);
         var profile = await CreateProfileAsync(email);
         await SaveIdentityAsync(email);

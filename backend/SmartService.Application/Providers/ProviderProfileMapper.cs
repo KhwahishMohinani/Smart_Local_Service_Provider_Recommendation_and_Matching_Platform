@@ -1,3 +1,4 @@
+using SmartService.Application.Account.Dtos;
 using SmartService.Application.Catalogue;
 using SmartService.Application.Providers.Dtos;
 using SmartService.Domain.Entities;
@@ -18,7 +19,10 @@ internal static class ProviderProfileMapper
 
         var services = profile.OfferedServices
             .Where(offeredService => offeredService.IsActive)
-            .Select(ToServiceResponse)
+            .Select(offeredService => ToServiceResponse(
+                offeredService.Id,
+                offeredService.Service,
+                offeredService.IndicativePrice))
             .ToArray();
 
         return new ProviderProfileResponse(
@@ -39,7 +43,34 @@ internal static class ProviderProfileMapper
             profile.IdentityDocumentNumber,
             profile.IdentityDocumentFileName,
             categories,
-            services);
+            services,
+            profile.ProfileVersion,
+            profile.SubmittedAtUtc,
+            profile.IsResubmission,
+            profile.RejectionReason,
+            profile.Revision is null ? null : ToRevisionResponse(profile, profile.Revision));
+    }
+
+    public static ProviderProfileResponse ToAdminResponse(
+        ProviderProfile profile,
+        AccountProfileResponse? account,
+        IReadOnlyList<ProviderVerificationEvent> history)
+    {
+        var response = ToResponse(profile);
+        return response with
+        {
+            Revision = ProviderRevisionRules.HasPendingRevision(profile) ? response.Revision : null,
+            Account = account,
+            VerificationHistory = history
+                .Select(change => new ProviderVerificationEventResponse(
+                    change.Id,
+                    change.Action.ToString(),
+                    change.IsRevision,
+                    change.Reason,
+                    change.ActorName,
+                    change.OccurredAtUtc))
+                .ToArray()
+        };
     }
 
     public static AdminProviderSummaryResponse ToSummary(ProviderProfile profile)
@@ -50,19 +81,56 @@ internal static class ProviderProfileMapper
             profile.Address,
             profile.VerificationStatus.ToString(),
             profile.IsActive,
-            profile.OfferedServices.Count(offeredService => offeredService.IsActive));
+            profile.OfferedServices.Count(offeredService => offeredService.IsActive),
+            profile.ProfileVersion,
+            ProviderRevisionRules.HasPendingRevision(profile),
+            profile.IsResubmission,
+            profile.SubmittedAtUtc);
     }
 
-    private static ProviderServiceResponse ToServiceResponse(ProviderService offeredService)
+    private static ProviderRevisionResponse ToRevisionResponse(
+        ProviderProfile profile,
+        ProviderProfileRevision revision)
     {
-        var rateCard = RateCardCalculator.Calculate(offeredService.IndicativePrice);
+        var categories = revision.Categories
+            .OrderBy(category => category.Category.Name)
+            .Select(category => new ProviderCategoryResponse(
+                category.CategoryId,
+                category.Category.Name,
+                category.ExperienceYears))
+            .ToArray();
+
+        var services = ProviderRevisionRules.ActiveServices(revision)
+            .Select(service => ToServiceResponse(service.Id, service.Service, service.IndicativePrice))
+            .ToArray();
+
+        return new ProviderRevisionResponse(
+            revision.Status.ToString(),
+            ProviderRevisionRules.RequiresReview(profile, revision),
+            revision.FullName,
+            revision.BusinessName,
+            revision.Address,
+            revision.Latitude,
+            revision.Longitude,
+            revision.RateCardAcceptedAtUtc,
+            revision.IdentityDocumentType?.ToString(),
+            revision.IdentityDocumentNumber,
+            revision.IdentityDocumentFileName,
+            ProviderRevisionRules.HasNewIdentityDocument(profile, revision),
+            categories,
+            services);
+    }
+
+    private static ProviderServiceResponse ToServiceResponse(int id, Service service, decimal indicativePrice)
+    {
+        var rateCard = RateCardCalculator.Calculate(indicativePrice);
 
         return new ProviderServiceResponse(
-            offeredService.Id,
-            offeredService.ServiceId,
-            offeredService.Service.CategoryId,
-            offeredService.Service.Name,
-            offeredService.Service.Category.Name,
+            id,
+            service.Id,
+            service.CategoryId,
+            service.Name,
+            service.Category.Name,
             rateCard.CustomerPrice,
             rateCard.CommissionPercent,
             rateCard.CommissionAmount,

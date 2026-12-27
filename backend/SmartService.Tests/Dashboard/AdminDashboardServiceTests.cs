@@ -126,6 +126,8 @@ public sealed class AdminDashboardServiceTests
             CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyDictionary<VerificationStatus, int>>(ProvidersByStatus);
 
+        public Task<int> CountPendingRevisionsAsync(CancellationToken cancellationToken) => Task.FromResult(0);
+
         public Task<IReadOnlyList<PendingProviderResponse>> ListPendingProvidersAsync(
             int limit,
             CancellationToken cancellationToken) =>

@@ -8,6 +8,7 @@ public sealed class ProviderProfile
     public const int DescriptionMaxLength = 1000;
     public const int AddressMaxLength = 250;
     public const int IdentityDocumentFileNameMaxLength = 200;
+    public const decimal ServiceRadiusMaxKm = 50m;
 
     public int Id { get; set; }
 
@@ -44,6 +45,18 @@ public sealed class ProviderProfile
     public string? IdentityDocumentContentType { get; set; }
 
     public string? IdentityDocumentStoredName { get; set; }
+
+    public int ProfileVersion { get; set; }
+
+    public DateTime? SubmittedAtUtc { get; set; }
+
+    public bool IsResubmission { get; set; }
+
+    public string? RejectionReason { get; set; }
+
+    public ProviderProfileRevision? Revision { get; set; }
+
+    public ICollection<ProviderVerificationEvent> VerificationHistory { get; set; } = new List<ProviderVerificationEvent>();
 
     public ICollection<ProviderCategory> CategoryExperiences { get; set; } = new List<ProviderCategory>();
 

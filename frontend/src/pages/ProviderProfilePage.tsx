@@ -2,11 +2,16 @@ import { useEffect, useState, type MouseEvent } from 'react'
 import { NavLink, Navigate, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import type { ProviderProfile } from '../api/providerApi'
 import { AccountProfileFields } from '../components/AccountProfileForm'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProviderIdentityForm } from '../components/ProviderIdentityForm'
 import { ProviderProfileForm } from '../components/ProviderProfileForm'
+import { ProviderReviewBanner } from '../components/ProviderReviewBanner'
 import { ProviderServicesPanel } from '../components/ProviderServicesPanel'
 import type { ProviderProfileOutletContext } from '../layout/ProviderProfileLayout'
 import { StatusPill } from '../components/StatusPill'
+import { hasDraftRevision, isSameText, SERVICE_RADIUS_MAX_KM } from '../providers/providerReview'
+import { toErrorMessage } from '../providers/useActionRunner'
+import { validateFullName } from './useRegisterForm'
 import {
   PERSONAL_DETAILS_SECTION,
   PROFILE_SECTIONS,
@@ -18,9 +23,9 @@ import {
 const PROFILE_TABS = [PERSONAL_DETAILS_SECTION, ...PROFILE_SECTIONS]
 
 export function ProviderProfilePage() {
-  const { actions, personal, details, identity, services, isLoading } =
+  const { actions, review, personal, details, identity, services, isLoading } =
     useOutletContext<ProviderProfileOutletContext>()
-  const { profile, form } = details
+  const { profile: liveProfile, editableProfile: profile, form } = details
   const { section } = useParams()
   const navigate = useNavigate()
   const [pageError, setPageError] = useState<{ section: string; message: string; servicesKey: string } | null>(
@@ -92,14 +97,32 @@ export function ProviderProfilePage() {
     navigate(path)
   }
 
-  async function savePersonal(): Promise<boolean> {
+  async function savePersonal(onReloaded?: (latest: ProviderProfile) => void): Promise<boolean> {
     if (!personal.hasChanges) {
       return true
+    }
+
+    const liveName = personal.profile?.fullName ?? ''
+    const shownName = liveProfile?.revision?.fullName ?? liveName
+    const needsReview =
+      !validateFullName(personal.fullName) &&
+      !isSameText(liveName, personal.fullName) &&
+      !isSameText(shownName, personal.fullName)
+    if (needsReview && !(await review.confirmReview(liveProfile))) {
+      return false
     }
 
     const saved = await personal.save()
     if (!saved && section !== PERSONAL_DETAILS_SECTION.id) {
       goTo(PERSONAL_DETAILS_SECTION.path)
+    }
+    if (saved && liveProfile) {
+      try {
+        const latest = await details.reloadProfile()
+        onReloaded?.(latest)
+      } catch (reloadError) {
+        actions.setError(toErrorMessage(reloadError, 'Unable to load provider profile.'))
+      }
     }
     return saved
   }
@@ -113,6 +136,17 @@ export function ProviderProfilePage() {
     if (!hasLocationDetails) {
       showError('Add your address and a service radius of at least 1 km before continuing.', 'location')
       return null
+    }
+
+    if (form.serviceRadiusKm > SERVICE_RADIUS_MAX_KM) {
+      showError(`Service radius must be ${SERVICE_RADIUS_MAX_KM} km or less.`, 'location')
+      return null
+    }
+
+    if (liveProfile && profile && needsDetailsReview(liveProfile, profile, form.businessName, form.address)) {
+      if (!(await review.confirmReview(liveProfile))) {
+        return null
+      }
     }
 
     return details.saveProfile()
@@ -134,7 +168,35 @@ export function ProviderProfilePage() {
       return null
     }
 
+    if (!identity.file && identity.needsNewFile) {
+      showError('Upload a new scan or photo when you change the document type.', 'identity')
+      return null
+    }
+
+    if (identity.hasChanges && !(await review.confirmReview(liveProfile))) {
+      return null
+    }
+
     return identity.save()
+  }
+
+  async function submitFromBanner() {
+    if (isSaving) {
+      return
+    }
+
+    setPageError(null)
+    if (!(await savePersonal())) {
+      return
+    }
+    if (details.hasChanges && !(await saveProfile())) {
+      return
+    }
+    if (identity.hasChanges && !(await saveIdentity())) {
+      return
+    }
+
+    await details.submitVerification()
   }
 
   async function goToNextSection() {
@@ -258,11 +320,11 @@ export function ProviderProfilePage() {
     }
 
     setPageError(null)
-    if (!(await savePersonal())) {
+    let latestProfile = liveProfile
+    if (!(await savePersonal((latest) => (latestProfile = latest)))) {
       return
     }
 
-    let latestProfile = profile
     if (details.hasChanges) {
       latestProfile = await saveProfile()
       if (!latestProfile) {
@@ -287,7 +349,10 @@ export function ProviderProfilePage() {
       return
     }
 
-    if (latestProfile?.verificationStatus !== 'Suspended' && !latestProfile?.rateCardAcceptedAtUtc) {
+    const acceptedAt = latestProfile?.revision
+      ? latestProfile.revision.rateCardAcceptedAtUtc
+      : latestProfile?.rateCardAcceptedAtUtc
+    if (latestProfile?.verificationStatus !== 'Suspended' && !acceptedAt) {
       showError('Accept the rate card before finishing.')
       return
     }
@@ -302,10 +367,17 @@ export function ProviderProfilePage() {
           <h1>Partner profile</h1>
           <p>Complete business details, location, identity proof, services, and the rate card before admin verification.</p>
         </div>
-        {profile?.verificationStatus && profile.verificationStatus !== 'Draft' ? (
+        {profile?.verificationStatus && (profile.verificationStatus !== 'Draft' || profile.submittedAtUtc) ? (
           <StatusPill status={profile.verificationStatus} />
         ) : null}
       </section>
+
+      <ProviderReviewBanner
+        profile={liveProfile}
+        isSaving={isSaving}
+        onSubmit={() => void submitFromBanner()}
+        onDiscard={details.discardRevision}
+      />
 
       <div className="profile-editor">
         <nav className="profile-section-nav" aria-label="Partner profile sections">
@@ -371,7 +443,7 @@ export function ProviderProfilePage() {
             )
           ) : (
             <ProviderServicesPanel
-              profile={profile}
+              profile={liveProfile}
               section={section}
               selection={services}
               isSaving={isSaving}
@@ -398,7 +470,13 @@ export function ProviderProfilePage() {
                 onClick={() => void finishProfile()}
                 disabled={isSaving || (!canFinish && !canSubmitVerification)}
               >
-                {isSaving ? 'Saving...' : canFinish ? 'Done' : 'Submit for verification'}
+                {isSaving
+                  ? 'Saving...'
+                  : canFinish
+                    ? 'Done'
+                    : hasDraftRevision(profile)
+                      ? 'Submit changes'
+                      : 'Submit for verification'}
               </button>
             )}
           </div>
@@ -408,13 +486,39 @@ export function ProviderProfilePage() {
       {currentError ? <p className="form-error" role="alert">{currentError}</p> : null}
       {actions.error ? <p className="form-error" role="alert">{actions.error}</p> : null}
       {actions.statusMessage ? <p className="status-message">{actions.statusMessage}</p> : null}
+      {review.warning ? (
+        <ConfirmDialog
+          title="Save this change for review?"
+          message={review.warning}
+          confirmLabel="Save change"
+          onConfirm={review.confirm}
+          onCancel={review.cancel}
+        />
+      ) : null}
     </div>
   )
 }
 
 function canFinishProfile(profile: ProviderProfile | null): boolean {
   const status = profile?.verificationStatus
+  if (hasDraftRevision(profile)) {
+    return false
+  }
   return status === 'Verified' || status === 'PendingVerification' || status === 'Suspended'
+}
+
+function needsDetailsReview(
+  live: ProviderProfile,
+  shown: ProviderProfile,
+  businessName: string,
+  address: string,
+): boolean {
+  const changes = (current: string, displayed: string, next: string) =>
+    !isSameText(current, next) && !isSameText(displayed, next)
+  return (
+    changes(live.businessName, shown.businessName, businessName) ||
+    changes(live.address, shown.address, address)
+  )
 }
 
 function getSectionFormId(section: string, hasPersonal: boolean, hasProfile: boolean): string | undefined {

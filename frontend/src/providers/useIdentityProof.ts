@@ -5,14 +5,16 @@ import {
   type ProviderProfile,
 } from '../api/providerApi'
 import { openBlobInNewTab } from '../shared/openBlobInNewTab'
+import { toEditableProfile } from './providerReview'
 import { toErrorMessage, type ActionRunner } from './useActionRunner'
 
 export function useIdentityProof(
   token: string,
-  profile: ProviderProfile | null,
+  liveProfile: ProviderProfile | null,
   setProfile: (profile: ProviderProfile) => void,
   actions: ActionRunner,
 ) {
+  const profile = liveProfile ? toEditableProfile(liveProfile) : null
   const savedDocumentType = profile?.identityDocumentType ?? ''
   const savedDocumentNumber = profile?.identityDocumentNumber ?? ''
   const [documentType, setDocumentType] = useState(savedDocumentType)
@@ -28,14 +30,19 @@ export function useIdentityProof(
 
   const hasChanges =
     documentType !== savedDocumentType || documentNumber.trim() !== savedDocumentNumber || file !== null
+  const needsNewFile =
+    Boolean(savedDocumentType) &&
+    documentType !== savedDocumentType &&
+    documentType !== liveProfile?.identityDocumentType
 
   async function save(): Promise<ProviderProfile | null> {
     let savedProfile: ProviderProfile | null = null
     await actions.runAction(async () => {
       const updatedProfile = await updateOwnProviderIdentity(token, { documentType, documentNumber, file })
+      const editable = toEditableProfile(updatedProfile)
       setProfile(updatedProfile)
-      setDocumentType(updatedProfile.identityDocumentType ?? '')
-      setDocumentNumber(updatedProfile.identityDocumentNumber ?? '')
+      setDocumentType(editable.identityDocumentType ?? '')
+      setDocumentNumber(editable.identityDocumentNumber ?? '')
       setFile(null)
       savedProfile = updatedProfile
       return 'Identity proof saved.'
@@ -61,6 +68,7 @@ export function useIdentityProof(
     file,
     setFile,
     hasChanges,
+    needsNewFile,
     save,
     viewSavedDocument,
   }

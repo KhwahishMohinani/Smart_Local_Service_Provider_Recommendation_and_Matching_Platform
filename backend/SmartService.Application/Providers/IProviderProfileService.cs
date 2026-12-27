@@ -30,6 +30,31 @@ public interface IProviderProfileService
         int offeredServiceId,
         CancellationToken cancellationToken);
 
+    Task<ProviderProfileResponse> RemoveOwnPendingServiceAsync(
+        string userId,
+        int serviceId,
+        CancellationToken cancellationToken);
+
+    Task<ProviderProfileResponse> UpdateOwnExperienceAsync(
+        string userId,
+        int categoryId,
+        UpdateProviderExperienceRequest request,
+        CancellationToken cancellationToken);
+
+    Task<ProviderProfileResponse> DiscardOwnRevisionAsync(
+        string userId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Records a provider name change for review. Returns true when the name was held back
+    /// in a revision and must not be applied to the account yet.
+    /// </summary>
+    Task<bool> ReviewFullNameChangeAsync(
+        string userId,
+        string currentFullName,
+        string nextFullName,
+        CancellationToken cancellationToken);
+
     Task<ProviderProfileResponse> AcceptOwnRateCardAsync(
         string userId,
         CancellationToken cancellationToken);

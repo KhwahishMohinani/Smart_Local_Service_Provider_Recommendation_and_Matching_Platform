@@ -29,6 +29,7 @@ public sealed class AdminDashboardService : IAdminDashboardService
             _clock.ToUtc(selectedMonth.EndsAt),
             cancellationToken);
         var providersByStatus = await _dashboardStore.CountProvidersByStatusAsync(cancellationToken);
+        var pendingRevisions = await _dashboardStore.CountPendingRevisionsAsync(cancellationToken);
         var pendingProviders = await _dashboardStore.ListPendingProvidersAsync(PendingProviderLimit, cancellationToken);
         var totalBookings = await _dashboardStore.CountNonCancelledBookingsAsync(cancellationToken);
         var unpaidJobs = await _dashboardStore.CountUnpaidCompletedBookingsAsync(cancellationToken);
@@ -44,7 +45,7 @@ public sealed class AdminDashboardService : IAdminDashboardService
             providersByStatus.Values.Sum(),
             providersByStatus.GetValueOrDefault(VerificationStatus.Verified),
             totalBookings,
-            providersByStatus.GetValueOrDefault(VerificationStatus.PendingVerification),
+            providersByStatus.GetValueOrDefault(VerificationStatus.PendingVerification) + pendingRevisions,
             BuildDailyActivity(selectedMonth, monthBookings),
             SumCompletedValue(monthBookings),
             RateCardCalculator.CommissionPercent,

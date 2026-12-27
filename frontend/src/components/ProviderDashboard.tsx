@@ -10,11 +10,12 @@ import {
 import { useActionRunner } from '../providers/useActionRunner'
 import { useProviderProfile } from '../providers/useProviderProfile'
 import { formatAverageRatingLabel } from '../shared/formatAverageRating'
+import { ProviderReviewBanner } from './ProviderReviewBanner'
 
 export function ProviderDashboard() {
   const { user, token } = useAuth()
   const actions = useActionRunner()
-  const { profile, isLoading } = useProviderProfile(token ?? '', actions)
+  const { profile, isLoading, submitVerification, discardRevision } = useProviderProfile(token ?? '', actions)
 
   if (!user || !token) {
     return null
@@ -28,8 +29,33 @@ export function ProviderDashboard() {
     )
   }
 
+  const reviewBanner = (
+    <>
+      <ProviderReviewBanner
+        profile={profile}
+        isSaving={actions.isSaving}
+        onSubmit={() => void submitVerification()}
+        onDiscard={discardRevision}
+        showProfileLink
+      />
+      {actions.statusMessage ? <p className="status-message" role="status">{actions.statusMessage}</p> : null}
+    </>
+  )
+
   if (profile?.verificationStatus === 'Verified') {
-    return <ProviderWorkDashboard token={token} fullName={user.fullName} profile={profile} />
+    return (
+      <ProviderWorkDashboard
+        token={token}
+        fullName={user.fullName}
+        profile={profile}
+        notice={
+          <>
+            {reviewBanner}
+            {actions.error ? <p className="form-error" role="alert">{actions.error}</p> : null}
+          </>
+        }
+      />
+    )
   }
 
   const steps = getProviderSetupSteps(profile)
@@ -45,6 +71,8 @@ export function ProviderDashboard() {
           <p>Complete your partner profile so customers can discover and book your services.</p>
         </div>
       </section>
+
+      {reviewBanner}
 
       <div className="dashboard-grid">
         <section className="workspace-card">

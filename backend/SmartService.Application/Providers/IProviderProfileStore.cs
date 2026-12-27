@@ -1,3 +1,4 @@
+using SmartService.Application.Common;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
 
@@ -20,6 +21,18 @@ public interface IProviderProfileStore
     void RemoveOfferedService(ProviderService offeredService);
 
     void RemoveCategoryExperience(ProviderCategory categoryExperience);
+
+    void RemoveRevision(ProviderProfileRevision revision);
+
+    void RemoveRevisionCategory(ProviderRevisionCategory category);
+
+    void RemoveRevisionService(ProviderRevisionService service);
+
+    Task<IReadOnlyList<ProviderVerificationEvent>> ListVerificationHistoryAsync(
+        int providerId,
+        CancellationToken cancellationToken);
+
+    Task<IStoreTransaction> BeginTransactionAsync(CancellationToken cancellationToken);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

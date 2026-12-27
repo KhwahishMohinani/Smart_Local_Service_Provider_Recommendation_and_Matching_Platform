@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { PendingProvider } from '../../api/adminDashboardApi'
 import { StatusPill } from '../../components/StatusPill'
+import { formatReviewDate } from '../../providers/providerReview'
 import { DashboardEmpty, DashboardPanel } from '../DashboardPanel'
 
 interface NeedsAttentionPanelProps {
@@ -24,9 +25,16 @@ export function NeedsAttentionPanel({ pendingProviders, pendingVerifications, un
               <div>
                 <strong>{provider.businessName}</strong>
                 <p className="field-hint">{provider.address}</p>
+                {provider.submittedAtUtc ? (
+                  <p className="field-hint">Submitted {formatReviewDate(provider.submittedAtUtc)}</p>
+                ) : null}
               </div>
               <div className="dashboard-list-actions">
-                <StatusPill status="PendingVerification" />
+                {provider.isResubmission ? (
+                  <span className="status-pill status-pill-pending">Resubmitted</span>
+                ) : (
+                  <StatusPill status="PendingVerification" />
+                )}
                 <Link to={`/providers/${provider.id}`}>Review</Link>
               </div>
             </li>

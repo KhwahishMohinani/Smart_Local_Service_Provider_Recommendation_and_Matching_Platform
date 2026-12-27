@@ -1,3 +1,4 @@
+using SmartService.Application.Account;
 using SmartService.Application.Catalogue;
 using SmartService.Application.Common.Exceptions;
 using SmartService.Application.Providers.Dtos;
@@ -12,17 +13,22 @@ public sealed class ProviderProfileService : IProviderProfileService
     private readonly ICatalogueStore _catalogueStore;
     private readonly IGeocodingService _geocodingService;
     private readonly IIdentityDocumentStore _identityDocumentStore;
+    private readonly IAccountProfileStore _accountProfileStore;
+    private readonly ProviderRevisionEditor _revisionEditor;
 
     public ProviderProfileService(
         IProviderProfileStore providerProfileStore,
         ICatalogueStore catalogueStore,
         IGeocodingService geocodingService,
-        IIdentityDocumentStore identityDocumentStore)
+        IIdentityDocumentStore identityDocumentStore,
+        IAccountProfileStore accountProfileStore)
     {
         _providerProfileStore = providerProfileStore;
         _catalogueStore = catalogueStore;
         _geocodingService = geocodingService;
         _identityDocumentStore = identityDocumentStore;
+        _accountProfileStore = accountProfileStore;
+        _revisionEditor = new ProviderRevisionEditor(providerProfileStore);
     }
 
     public async Task<ProviderProfileResponse> GetOwnProfileAsync(
@@ -48,19 +54,21 @@ public sealed class ProviderProfileService : IProviderProfileService
             ApplyProfileChanges(profile, request, coordinates);
             await _providerProfileStore.AddAsync(profile, cancellationToken);
         }
+        else if (IsVerified(profile))
+        {
+            ApplyVerifiedProfileChanges(profile, request, coordinates);
+        }
         else
         {
             var reviewedDetailsChanged = HasReviewedDetailsChanged(profile, request);
             ApplyProfileChanges(profile, request, coordinates);
             if (reviewedDetailsChanged)
             {
-                RequireReverification(profile);
+                WithdrawPendingSubmission(profile);
             }
         }
 
-        await _providerProfileStore.SaveChangesAsync(cancellationToken);
-        var savedProfile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
-        return ProviderProfileMapper.ToResponse(savedProfile);
+        return await SaveAndMapAsync(profile, cancellationToken);
     }
 
     public async Task<ProviderProfileResponse> UpdateOwnIdentityAsync(
@@ -71,9 +79,8 @@ public sealed class ProviderProfileService : IProviderProfileService
         var documentType = IdentityDocumentPolicy.ParseDocumentType(request.DocumentType);
         var documentNumber = IdentityDocumentPolicy.NormalizeDocumentNumber(documentType, request.DocumentNumber);
         var profile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
-        var previousStoredName = profile.IdentityDocumentStoredName;
-        var identityChanged = profile.IdentityDocumentType != documentType
-            || profile.IdentityDocumentNumber != documentNumber;
+        var current = CurrentIdentity(profile);
+        var next = current with { Type = documentType, Number = documentNumber };
         string? newStoredName = null;
 
         if (request.FileContent is not null)
@@ -85,26 +92,47 @@ public sealed class ProviderProfileService : IProviderProfileService
                 request.FileContent,
                 cancellationToken);
 
-            profile.IdentityDocumentFileName = Path.GetFileName(request.OriginalFileName);
-            profile.IdentityDocumentContentType = contentType;
-            profile.IdentityDocumentStoredName = newStoredName;
-            identityChanged = true;
+            next = next with
+            {
+                FileName = Path.GetFileName(request.OriginalFileName),
+                ContentType = contentType,
+                StoredName = newStoredName
+            };
         }
-        else if (string.IsNullOrWhiteSpace(profile.IdentityDocumentStoredName))
+        else if (string.IsNullOrWhiteSpace(current.StoredName))
         {
             throw new RequestValidationException("Upload a scan or photo of the identity document.");
         }
-
-        profile.IdentityDocumentType = documentType;
-        profile.IdentityDocumentNumber = documentNumber;
-        if (identityChanged)
+        else if (current.Type != documentType)
         {
-            RequireReverification(profile);
+            if (!IsVerified(profile) || profile.IdentityDocumentType != documentType)
+            {
+                throw new RequestValidationException(
+                    "Upload a new scan or photo when you change the document type.");
+            }
+
+            var approved = LiveIdentity(profile);
+            next = next with
+            {
+                FileName = approved.FileName,
+                ContentType = approved.ContentType,
+                StoredName = approved.StoredName
+            };
         }
+
+        if (next == current)
+        {
+            return ProviderProfileMapper.ToResponse(profile);
+        }
+
+        var replacedDocument = IsVerified(profile)
+            ? ProviderRevisionRules.RevisionOnlyDocument(profile)
+            : profile.IdentityDocumentStoredName;
+        StoreIdentity(profile, next);
 
         try
         {
-            await _providerProfileStore.SaveChangesAsync(cancellationToken);
+            await SaveAsync(profile, cancellationToken);
         }
         catch when (newStoredName is not null)
         {
@@ -112,10 +140,9 @@ public sealed class ProviderProfileService : IProviderProfileService
             throw;
         }
 
-        if (!string.IsNullOrWhiteSpace(previousStoredName)
-            && !string.Equals(previousStoredName, profile.IdentityDocumentStoredName, StringComparison.Ordinal))
+        if (!string.Equals(replacedDocument, next.StoredName, StringComparison.Ordinal))
         {
-            await _identityDocumentStore.DeleteAsync(profile.Id, previousStoredName, cancellationToken);
+            await _identityDocumentStore.DeleteIfPresentAsync(profile.Id, replacedDocument, cancellationToken);
         }
 
         var savedProfile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
@@ -127,7 +154,9 @@ public sealed class ProviderProfileService : IProviderProfileService
         CancellationToken cancellationToken)
     {
         var profile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
-        return await _identityDocumentStore.OpenProfileDocumentAsync(profile, cancellationToken);
+        return profile.Revision is null
+            ? await _identityDocumentStore.OpenProfileDocumentAsync(profile, cancellationToken)
+            : await _identityDocumentStore.OpenRevisionDocumentAsync(profile, cancellationToken);
     }
 
     public async Task<ProviderProfileResponse> AddOwnServicesAsync(
@@ -137,26 +166,40 @@ public sealed class ProviderProfileService : IProviderProfileService
     {
         var serviceIds = ValidateOfferedServices(request);
         var profile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
-        EnsureIdentityProofIsComplete(profile);
+        ProviderVerificationRules.EnsureIdentityProofIsComplete(profile);
         var catalogueServices = await LoadCatalogueServicesAsync(serviceIds, cancellationToken);
         var category = EnsureServicesShareCategory(catalogueServices);
-
-        UpsertCategoryExperience(profile, category, request.ExperienceYears);
 
         foreach (var catalogueService in catalogueServices)
         {
             EnsureServiceCanBeOffered(profile, catalogueService);
-            await _providerProfileStore.AddOfferedServiceAsync(
-                CreateOfferedService(profile.Id, catalogueService),
-                cancellationToken);
         }
 
-        profile.RateCardAcceptedAtUtc = null;
-        RequireReverification(profile);
-        await _providerProfileStore.SaveChangesAsync(cancellationToken);
+        if (IsVerified(profile))
+        {
+            _revisionEditor.SetExperience(profile, category, request.ExperienceYears);
+            foreach (var catalogueService in catalogueServices)
+            {
+                _revisionEditor.AddService(profile, catalogueService);
+            }
 
-        var updatedProfile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
-        return ProviderProfileMapper.ToResponse(updatedProfile);
+            _revisionEditor.Settle(profile);
+        }
+        else
+        {
+            UpsertCategoryExperience(profile, category, request.ExperienceYears);
+            foreach (var catalogueService in catalogueServices)
+            {
+                await _providerProfileStore.AddOfferedServiceAsync(
+                    CreateOfferedService(profile.Id, catalogueService),
+                    cancellationToken);
+            }
+
+            profile.RateCardAcceptedAtUtc = null;
+            WithdrawPendingSubmission(profile);
+        }
+
+        return await SaveAndMapAsync(profile, cancellationToken);
     }
 
     public async Task<ProviderProfileResponse> RemoveOwnServiceAsync(
@@ -167,15 +210,127 @@ public sealed class ProviderProfileService : IProviderProfileService
         var profile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
         var offeredService = profile.OfferedServices.FirstOrDefault(service => service.Id == offeredServiceId)
             ?? throw new ResourceNotFoundException("The offered service was not found.");
+        EnsureServiceCanBeRemoved(profile, offeredService);
 
-        var categoryId = offeredService.Service.CategoryId;
+        var category = offeredService.Service.Category;
+        var experienceYears = CurrentExperience(profile, category.Id);
         _providerProfileStore.RemoveOfferedService(offeredService);
-        RemoveCategoryExperienceIfUnused(profile, categoryId, offeredServiceId);
-        profile.RateCardAcceptedAtUtc = null;
-        await _providerProfileStore.SaveChangesAsync(cancellationToken);
+        profile.OfferedServices.Remove(offeredService);
+        RemoveCategoryExperienceIfUnused(profile, category.Id);
+        UpdateStagedCategoryAfterRemoval(profile, category, experienceYears);
 
-        var updatedProfile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
-        return ProviderProfileMapper.ToResponse(updatedProfile);
+        return await SaveAndMapAsync(profile, cancellationToken);
+    }
+
+    public async Task<ProviderProfileResponse> RemoveOwnPendingServiceAsync(
+        string userId,
+        int serviceId,
+        CancellationToken cancellationToken)
+    {
+        var profile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
+        var revision = profile.Revision;
+        var service = revision?.Services.FirstOrDefault(item => item.ServiceId == serviceId);
+        if (revision is null || service is null)
+        {
+            throw new ResourceNotFoundException("The offered service was not found.");
+        }
+
+        var wasReviewed = ProviderRevisionRules.NeedsReview(profile, revision, service);
+        _revisionEditor.RemoveService(profile, service);
+        if (!ProviderRevisionRules.ActiveServices(revision).Any())
+        {
+            revision.RateCardAcceptedAtUtc ??= profile.RateCardAcceptedAtUtc;
+        }
+
+        if (wasReviewed || ProviderRevisionRules.IsEmpty(profile, revision))
+        {
+            _revisionEditor.Settle(profile);
+        }
+
+        return await SaveAndMapAsync(profile, cancellationToken);
+    }
+
+    public async Task<ProviderProfileResponse> UpdateOwnExperienceAsync(
+        string userId,
+        int categoryId,
+        UpdateProviderExperienceRequest request,
+        CancellationToken cancellationToken)
+    {
+        EnsureExperienceIsValid(request.ExperienceYears);
+        var profile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
+        var category = profile.CategoryExperiences.FirstOrDefault(item => item.CategoryId == categoryId)?.Category
+            ?? profile.Revision?.Categories.FirstOrDefault(item => item.CategoryId == categoryId)?.Category
+            ?? throw new ResourceNotFoundException("This category is not on the provider profile.");
+
+        if (CurrentExperience(profile, categoryId) == request.ExperienceYears)
+        {
+            return ProviderProfileMapper.ToResponse(profile);
+        }
+
+        if (IsVerified(profile))
+        {
+            _revisionEditor.SetExperience(profile, category, request.ExperienceYears);
+            _revisionEditor.Settle(profile);
+            await PublishAcceptedServicesAsync(profile, cancellationToken);
+        }
+        else
+        {
+            UpsertCategoryExperience(profile, category, request.ExperienceYears);
+            WithdrawPendingSubmission(profile);
+        }
+
+        return await SaveAndMapAsync(profile, cancellationToken);
+    }
+
+    public async Task<ProviderProfileResponse> DiscardOwnRevisionAsync(
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        var profile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
+        var revision = profile.Revision
+            ?? throw new ResourceNotFoundException("There are no pending profile changes.");
+        var revisionDocument = ProviderRevisionRules.RevisionOnlyDocument(profile);
+
+        _providerProfileStore.RemoveRevision(revision);
+        var response = await SaveAndMapAsync(profile, cancellationToken);
+        await _identityDocumentStore.DeleteIfPresentAsync(profile.Id, revisionDocument, cancellationToken);
+        return response;
+    }
+
+    public async Task<bool> ReviewFullNameChangeAsync(
+        string userId,
+        string currentFullName,
+        string nextFullName,
+        CancellationToken cancellationToken)
+    {
+        var profile = await _providerProfileStore.FindByUserIdAsync(userId, cancellationToken);
+        if (profile is null)
+        {
+            return false;
+        }
+
+        var isReviewedChange = !ProviderRevisionRules.IsSameText(currentFullName, nextFullName);
+        if (IsVerified(profile))
+        {
+            if (!isReviewedChange && profile.Revision?.FullName is null)
+            {
+                return false;
+            }
+
+            var revision = ProviderRevisionRules.GetOrCreateRevision(profile);
+            revision.FullName = isReviewedChange ? nextFullName : null;
+            _revisionEditor.Settle(profile);
+            await SaveAsync(profile, cancellationToken);
+            return isReviewedChange;
+        }
+
+        if (isReviewedChange && profile.VerificationStatus == VerificationStatus.PendingVerification)
+        {
+            WithdrawPendingSubmission(profile);
+            await SaveAsync(profile, cancellationToken);
+        }
+
+        return false;
     }
 
     public async Task<ProviderProfileResponse> AcceptOwnRateCardAsync(
@@ -189,8 +344,13 @@ public sealed class ProviderProfileService : IProviderProfileService
         }
 
         profile.RateCardAcceptedAtUtc = DateTime.UtcNow;
-        await _providerProfileStore.SaveChangesAsync(cancellationToken);
-        return ProviderProfileMapper.ToResponse(profile);
+        if (profile.Revision is { } revision)
+        {
+            revision.RateCardAcceptedAtUtc = profile.RateCardAcceptedAtUtc;
+            await PublishAcceptedServicesAsync(profile, cancellationToken);
+        }
+
+        return await SaveAndMapAsync(profile, cancellationToken);
     }
 
     public async Task<ProviderProfileResponse> SubmitOwnProfileForVerificationAsync(
@@ -200,9 +360,30 @@ public sealed class ProviderProfileService : IProviderProfileService
         var profile = await GetRequiredOwnProfileAsync(userId, cancellationToken);
         EnsureProfileCanBeSubmitted(profile);
 
-        profile.VerificationStatus = VerificationStatus.PendingVerification;
-        await _providerProfileStore.SaveChangesAsync(cancellationToken);
-        return ProviderProfileMapper.ToResponse(profile);
+        var history = await _providerProfileStore.ListVerificationHistoryAsync(profile.Id, cancellationToken);
+        profile.IsResubmission = profile.Revision is not null
+            || profile.VerificationStatus == VerificationStatus.Rejected
+            || history.Count > 0;
+        profile.SubmittedAtUtc = DateTime.UtcNow;
+        profile.RejectionReason = null;
+
+        if (profile.Revision is { } revision)
+        {
+            revision.Status = VerificationStatus.PendingVerification;
+        }
+        else
+        {
+            profile.VerificationStatus = VerificationStatus.PendingVerification;
+        }
+
+        var account = await _accountProfileStore.FindAsync(userId, cancellationToken);
+        ProviderVerificationRules.RecordEvent(
+            profile,
+            ProviderVerificationAction.Submitted,
+            userId,
+            account?.FullName ?? profile.BusinessName);
+
+        return await SaveAndMapAsync(profile, cancellationToken);
     }
 
     private async Task<ProviderProfile> GetRequiredOwnProfileAsync(
@@ -218,16 +399,36 @@ public sealed class ProviderProfileService : IProviderProfileService
             ?? throw new ResourceNotFoundException("Create a provider profile before continuing.");
     }
 
+    private Task SaveAsync(ProviderProfile profile, CancellationToken cancellationToken)
+    {
+        profile.ProfileVersion++;
+        return _providerProfileStore.SaveChangesAsync(cancellationToken);
+    }
+
+    private async Task<ProviderProfileResponse> SaveAndMapAsync(
+        ProviderProfile profile,
+        CancellationToken cancellationToken)
+    {
+        await SaveAsync(profile, cancellationToken);
+        var savedProfile = await GetRequiredOwnProfileAsync(profile.UserId, cancellationToken);
+        return ProviderProfileMapper.ToResponse(savedProfile);
+    }
+
     private async Task<GeoCoordinate> ResolveCoordinatesAsync(
         ProviderProfile? existingProfile,
         string address,
         CancellationToken cancellationToken)
     {
         var trimmedAddress = address.Trim();
-        if (existingProfile is not null
-            && string.Equals(existingProfile.Address, trimmedAddress, StringComparison.OrdinalIgnoreCase))
+        if (existingProfile is not null && ProviderRevisionRules.IsSameText(existingProfile.Address, trimmedAddress))
         {
             return new GeoCoordinate(existingProfile.Latitude, existingProfile.Longitude);
+        }
+
+        if (existingProfile?.Revision is { } revision
+            && ProviderRevisionRules.IsSameText(revision.Address, trimmedAddress))
+        {
+            return new GeoCoordinate(revision.Latitude, revision.Longitude);
         }
 
         return await _geocodingService.GeocodeAsync(trimmedAddress, cancellationToken);
@@ -235,8 +436,8 @@ public sealed class ProviderProfileService : IProviderProfileService
 
     private static bool HasReviewedDetailsChanged(ProviderProfile profile, UpdateProviderProfileRequest request)
     {
-        return !string.Equals(profile.BusinessName, request.BusinessName.Trim(), StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(profile.Address, request.Address.Trim(), StringComparison.OrdinalIgnoreCase);
+        return !ProviderRevisionRules.IsSameText(profile.BusinessName, request.BusinessName)
+            || !ProviderRevisionRules.IsSameText(profile.Address, request.Address);
     }
 
     private static void ApplyProfileChanges(
@@ -245,21 +446,106 @@ public sealed class ProviderProfileService : IProviderProfileService
         GeoCoordinate coordinates)
     {
         profile.BusinessName = request.BusinessName.Trim();
-        profile.Description = request.Description.Trim();
         profile.Address = request.Address.Trim();
         profile.Latitude = coordinates.Latitude;
         profile.Longitude = coordinates.Longitude;
+        ApplyUnreviewedChanges(profile, request);
+    }
+
+    private static void ApplyUnreviewedChanges(ProviderProfile profile, UpdateProviderProfileRequest request)
+    {
+        profile.Description = request.Description.Trim();
         profile.ServiceRadiusKm = request.ServiceRadiusKm;
         profile.IsAvailable = request.IsAvailable;
     }
 
-    private static void RequireReverification(ProviderProfile profile)
+    private void ApplyVerifiedProfileChanges(
+        ProviderProfile profile,
+        UpdateProviderProfileRequest request,
+        GeoCoordinate coordinates)
     {
-        if (profile.VerificationStatus is VerificationStatus.Verified or VerificationStatus.PendingVerification)
+        ApplyUnreviewedChanges(profile, request);
+
+        var businessName = request.BusinessName.Trim();
+        var address = request.Address.Trim();
+        var shownBusinessName = profile.Revision?.BusinessName ?? profile.BusinessName;
+        var shownAddress = profile.Revision?.Address ?? profile.Address;
+
+        if (ProviderRevisionRules.IsSameText(profile.BusinessName, businessName))
+        {
+            profile.BusinessName = businessName;
+        }
+
+        if (ProviderRevisionRules.IsSameText(profile.Address, address))
+        {
+            profile.Address = address;
+        }
+
+        if (profile.Revision is null && !HasReviewedDetailsChanged(profile, request))
+        {
+            return;
+        }
+
+        var revision = ProviderRevisionRules.GetOrCreateRevision(profile);
+        revision.BusinessName = businessName;
+        revision.Address = address;
+        revision.Latitude = coordinates.Latitude;
+        revision.Longitude = coordinates.Longitude;
+
+        if (!ProviderRevisionRules.IsSameText(shownBusinessName, businessName)
+            || !ProviderRevisionRules.IsSameText(shownAddress, address))
+        {
+            _revisionEditor.Settle(profile);
+        }
+    }
+
+    private static void WithdrawPendingSubmission(ProviderProfile profile)
+    {
+        if (profile.VerificationStatus == VerificationStatus.PendingVerification)
         {
             profile.VerificationStatus = VerificationStatus.Draft;
         }
     }
+
+    private void StoreIdentity(ProviderProfile profile, IdentityDetails identity)
+    {
+        if (IsVerified(profile))
+        {
+            var revision = ProviderRevisionRules.GetOrCreateRevision(profile);
+            revision.IdentityDocumentType = identity.Type;
+            revision.IdentityDocumentNumber = identity.Number;
+            revision.IdentityDocumentFileName = identity.FileName;
+            revision.IdentityDocumentContentType = identity.ContentType;
+            revision.IdentityDocumentStoredName = identity.StoredName;
+            _revisionEditor.Settle(profile);
+            return;
+        }
+
+        profile.IdentityDocumentType = identity.Type;
+        profile.IdentityDocumentNumber = identity.Number;
+        profile.IdentityDocumentFileName = identity.FileName;
+        profile.IdentityDocumentContentType = identity.ContentType;
+        profile.IdentityDocumentStoredName = identity.StoredName;
+        WithdrawPendingSubmission(profile);
+    }
+
+    private static IdentityDetails LiveIdentity(ProviderProfile profile) =>
+        new(
+            profile.IdentityDocumentType,
+            profile.IdentityDocumentNumber,
+            profile.IdentityDocumentFileName,
+            profile.IdentityDocumentContentType,
+            profile.IdentityDocumentStoredName);
+
+    private static IdentityDetails CurrentIdentity(ProviderProfile profile) =>
+        profile.Revision is { } revision
+            ? new IdentityDetails(
+                revision.IdentityDocumentType,
+                revision.IdentityDocumentNumber,
+                revision.IdentityDocumentFileName,
+                revision.IdentityDocumentContentType,
+                revision.IdentityDocumentStoredName)
+            : LiveIdentity(profile);
 
     private static void ValidateProfile(UpdateProviderProfileRequest request)
     {
@@ -270,6 +556,12 @@ public sealed class ProviderProfileService : IProviderProfileService
         if (request.ServiceRadiusKm <= 0)
         {
             throw new RequestValidationException("Service radius must be greater than zero.");
+        }
+
+        if (request.ServiceRadiusKm > ProviderProfile.ServiceRadiusMaxKm)
+        {
+            throw new RequestValidationException(
+                $"Service radius must be {ProviderProfile.ServiceRadiusMaxKm} km or less.");
         }
     }
 
@@ -319,12 +611,16 @@ public sealed class ProviderProfileService : IProviderProfileService
             throw new RequestValidationException("Each subcategory can be selected only once.");
         }
 
-        if (request.ExperienceYears < 0)
+        EnsureExperienceIsValid(request.ExperienceYears);
+        return request.ServiceIds;
+    }
+
+    private static void EnsureExperienceIsValid(int experienceYears)
+    {
+        if (experienceYears < 0)
         {
             throw new RequestValidationException("Experience years cannot be negative.");
         }
-
-        return request.ServiceIds;
     }
 
     private static ServiceCategory EnsureServicesShareCategory(IReadOnlyList<Service> catalogueServices)
@@ -350,9 +646,23 @@ public sealed class ProviderProfileService : IProviderProfileService
             throw new RequestValidationException("The selected service does not have a published customer price.");
         }
 
-        if (profile.OfferedServices.Any(offeredService => offeredService.ServiceId == catalogueService.Id))
+        var isAlreadyOffered = profile.OfferedServices.Any(offeredService => offeredService.ServiceId == catalogueService.Id)
+            || profile.Revision?.Services.Any(service => service.ServiceId == catalogueService.Id) == true;
+        if (isAlreadyOffered)
         {
             throw new RequestValidationException("This service is already on the provider profile.");
+        }
+    }
+
+    private static void EnsureServiceCanBeRemoved(ProviderProfile profile, ProviderService offeredService)
+    {
+        var mustKeepOneService = profile.VerificationStatus is VerificationStatus.Verified
+            or VerificationStatus.PendingVerification;
+        var hasOtherService = profile.OfferedServices.Any(service => service.IsActive && service.Id != offeredService.Id);
+
+        if (mustKeepOneService && !hasOtherService)
+        {
+            throw new RequestValidationException("Keep at least one service on your profile.");
         }
     }
 
@@ -391,15 +701,16 @@ public sealed class ProviderProfileService : IProviderProfileService
         existingExperience.ExperienceYears = experienceYears;
     }
 
-    private void RemoveCategoryExperienceIfUnused(
-        ProviderProfile profile,
-        int categoryId,
-        int removedOfferedServiceId)
+    private static int? CurrentExperience(ProviderProfile profile, int categoryId)
+    {
+        return profile.Revision?.Categories.FirstOrDefault(item => item.CategoryId == categoryId)?.ExperienceYears
+            ?? profile.CategoryExperiences.FirstOrDefault(item => item.CategoryId == categoryId)?.ExperienceYears;
+    }
+
+    private void RemoveCategoryExperienceIfUnused(ProviderProfile profile, int categoryId)
     {
         var stillOffersCategory = profile.OfferedServices.Any(offeredService =>
-            offeredService.Id != removedOfferedServiceId
-            && offeredService.IsActive
-            && offeredService.Service.CategoryId == categoryId);
+            offeredService.IsActive && offeredService.Service.CategoryId == categoryId);
 
         if (stillOffersCategory)
         {
@@ -411,6 +722,55 @@ public sealed class ProviderProfileService : IProviderProfileService
         if (categoryExperience is not null)
         {
             _providerProfileStore.RemoveCategoryExperience(categoryExperience);
+            profile.CategoryExperiences.Remove(categoryExperience);
+        }
+    }
+
+    private void UpdateStagedCategoryAfterRemoval(
+        ProviderProfile profile,
+        ServiceCategory category,
+        int? experienceYears)
+    {
+        if (profile.Revision is not { } revision || ProviderRevisionRules.IsApprovedCategory(profile, category.Id))
+        {
+            return;
+        }
+
+        var hasStagedServices = ProviderRevisionRules.ActiveServices(revision)
+            .Any(service => service.Service.CategoryId == category.Id);
+        var hasStagedExperience = revision.Categories.Any(item => item.CategoryId == category.Id);
+        if (!hasStagedServices && !hasStagedExperience)
+        {
+            return;
+        }
+
+        if (hasStagedServices)
+        {
+            _revisionEditor.SetExperience(profile, category, experienceYears ?? 0);
+        }
+        else
+        {
+            _revisionEditor.PruneUnusedCategory(profile, category.Id);
+        }
+
+        _revisionEditor.Settle(profile);
+    }
+
+    private async Task PublishAcceptedServicesAsync(ProviderProfile profile, CancellationToken cancellationToken)
+    {
+        if (profile.Revision is not { RateCardAcceptedAtUtc: not null } revision)
+        {
+            return;
+        }
+
+        var readyServices = ProviderRevisionRules.ActiveServices(revision)
+            .Where(service => !ProviderRevisionRules.NeedsReview(profile, revision, service))
+            .ToArray();
+        await _revisionEditor.PublishAsync(profile, readyServices, cancellationToken);
+
+        if (ProviderRevisionRules.IsEmpty(profile, revision))
+        {
+            _providerProfileStore.RemoveRevision(revision);
         }
     }
 
@@ -418,7 +778,15 @@ public sealed class ProviderProfileService : IProviderProfileService
     {
         if (profile.VerificationStatus == VerificationStatus.Verified)
         {
-            throw new RequestValidationException("This profile is already verified.");
+            if (profile.Revision is not { } revision || !ProviderRevisionRules.RequiresReview(profile, revision))
+            {
+                throw new RequestValidationException("This profile is already verified.");
+            }
+
+            if (revision.Status == VerificationStatus.PendingVerification)
+            {
+                throw new RequestValidationException("These changes are already waiting for review.");
+            }
         }
 
         if (profile.VerificationStatus == VerificationStatus.Suspended)
@@ -426,31 +794,16 @@ public sealed class ProviderProfileService : IProviderProfileService
             throw new RequestValidationException("A suspended profile cannot be submitted for verification.");
         }
 
-        EnsureIdentityProofIsComplete(profile);
-
-        if (!profile.OfferedServices.Any(offeredService => offeredService.IsActive))
-        {
-            throw new RequestValidationException("Add at least one service before submitting for verification.");
-        }
-
-        if (profile.RateCardAcceptedAtUtc is null)
-        {
-            throw new RequestValidationException("Accept the rate card before submitting for verification.");
-        }
+        ProviderVerificationRules.EnsureSubmissionRequirements(profile);
     }
 
-    private static bool HasCompleteIdentityProof(ProviderProfile profile)
-    {
-        return profile.IdentityDocumentType is not null
-            && !string.IsNullOrWhiteSpace(profile.IdentityDocumentNumber)
-            && !string.IsNullOrWhiteSpace(profile.IdentityDocumentStoredName);
-    }
+    private static bool IsVerified(ProviderProfile profile) =>
+        profile.VerificationStatus == VerificationStatus.Verified;
 
-    private static void EnsureIdentityProofIsComplete(ProviderProfile profile)
-    {
-        if (!HasCompleteIdentityProof(profile))
-        {
-            throw new RequestValidationException("Add identity proof before continuing.");
-        }
-    }
+    private sealed record IdentityDetails(
+        IdentityDocumentType? Type,
+        string? Number,
+        string? FileName,
+        string? ContentType,
+        string? StoredName);
 }

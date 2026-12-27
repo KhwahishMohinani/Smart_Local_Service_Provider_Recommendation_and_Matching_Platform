@@ -30,4 +30,6 @@ public sealed record TopServiceResponse(
 public sealed record PendingProviderResponse(
     int Id,
     string BusinessName,
-    string Address);
+    string Address,
+    bool IsResubmission,
+    DateTime? SubmittedAtUtc);

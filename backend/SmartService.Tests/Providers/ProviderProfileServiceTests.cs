@@ -1,4 +1,7 @@
+using SmartService.Application.Account;
+using SmartService.Application.Account.Dtos;
 using SmartService.Application.Catalogue;
+using SmartService.Application.Common;
 using SmartService.Application.Common.Exceptions;
 using SmartService.Application.Providers;
 using SmartService.Application.Providers.Dtos;
@@ -15,7 +18,9 @@ public sealed class ProviderProfileServiceTests
     private readonly FakeCatalogueStore _catalogueStore = new();
     private readonly FakeGeocodingService _geocodingService = new();
     private readonly FakeIdentityDocumentStore _identityDocumentStore = new();
+    private readonly FakeAccountProfileStore _accountStore = new();
     private readonly ProviderProfileService _service;
+    private readonly ProviderVerificationService _verificationService;
 
     public ProviderProfileServiceTests()
     {
@@ -26,7 +31,9 @@ public sealed class ProviderProfileServiceTests
             _profileStore,
             _catalogueStore,
             _geocodingService,
-            _identityDocumentStore);
+            _identityDocumentStore,
+            _accountStore);
+        _verificationService = new ProviderVerificationService(_profileStore, _identityDocumentStore, _accountStore);
     }
 
     [Fact]
@@ -205,9 +212,41 @@ public sealed class ProviderProfileServiceTests
     }
 
     [Fact]
-    public async Task UpdateOwnProfileAsync_MovesVerifiedProviderBackToDraft_WhenBusinessNameChanges()
+    public async Task UpdateOwnProfileAsync_StagesRevision_WhenVerifiedBusinessNameChanges()
     {
         await CreateVerifiedProviderAsync();
+
+        var response = await _service.UpdateOwnProfileAsync(
+            "provider-1",
+            CreateValidProfileRequest() with { BusinessName = "Renamed Services", Description = "New description." },
+            CancellationToken.None);
+
+        Assert.Equal("Verified", response.VerificationStatus);
+        Assert.Equal("New Local Services", response.BusinessName);
+        Assert.Equal("New description.", response.Description);
+        Assert.Equal("Renamed Services", response.Revision?.BusinessName);
+        Assert.Equal("Draft", response.Revision?.Status);
+        Assert.True(response.Revision?.RequiresReview);
+    }
+
+    [Fact]
+    public async Task UpdateOwnProfileAsync_DropsRevision_WhenChangeIsReverted()
+    {
+        await CreateVerifiedProviderAsync();
+        await _service.UpdateOwnProfileAsync(
+            "provider-1",
+            CreateValidProfileRequest() with { BusinessName = "Renamed Services" },
+            CancellationToken.None);
+
+        var response = await _service.UpdateOwnProfileAsync("provider-1", CreateValidProfileRequest(), CancellationToken.None);
+
+        Assert.Null(response.Revision);
+    }
+
+    [Fact]
+    public async Task UpdateOwnProfileAsync_MovesPendingProviderBackToDraft_WhenBusinessNameChanges()
+    {
+        await CreatePendingProviderAsync();
 
         var response = await _service.UpdateOwnProfileAsync(
             "provider-1",
@@ -215,6 +254,123 @@ public sealed class ProviderProfileServiceTests
             CancellationToken.None);
 
         Assert.Equal("Draft", response.VerificationStatus);
+        Assert.Null(response.Revision);
+    }
+
+    [Fact]
+    public async Task UpdateOwnProfileAsync_Throws_WhenServiceRadiusIsTooLarge()
+    {
+        var request = CreateValidProfileRequest() with { ServiceRadiusKm = ProviderProfile.ServiceRadiusMaxKm + 1 };
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            _service.UpdateOwnProfileAsync("provider-1", request, CancellationToken.None));
+
+        Assert.Equal("Service radius must be 50 km or less.", exception.Message);
+    }
+
+    [Fact]
+    public async Task ApprovingRevision_AppliesChangesAndRecordsHistory()
+    {
+        await CreateVerifiedProviderAsync();
+        var staged = await StageSubmittedRevisionAsync();
+
+        var response = await DecideAsync(staged, "Verified");
+
+        Assert.Equal("Verified", response.VerificationStatus);
+        Assert.Equal("Renamed Services", response.BusinessName);
+        Assert.Null(response.Revision);
+        Assert.Equal("Approved", response.VerificationHistory![0].Action);
+        Assert.True(response.VerificationHistory[0].IsRevision);
+    }
+
+    [Fact]
+    public async Task RejectingRevision_KeepsLiveProfileAndShowsReason()
+    {
+        await CreateVerifiedProviderAsync();
+        var staged = await StageSubmittedRevisionAsync();
+
+        var response = await DecideAsync(staged, "Rejected", "Business name does not match.");
+
+        Assert.Equal("Verified", response.VerificationStatus);
+        Assert.Equal("New Local Services", response.BusinessName);
+        Assert.Null(response.Revision);
+        Assert.Equal("Business name does not match.", response.RejectionReason);
+    }
+
+    [Fact]
+    public async Task UpdateVerificationAsync_RequiresRejectionReason()
+    {
+        var pending = await CreatePendingProviderAsync();
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() => DecideAsync(pending, "Rejected"));
+
+        Assert.Equal("Enter a reason for rejecting this provider.", exception.Message);
+    }
+
+    [Fact]
+    public async Task UpdateVerificationAsync_RejectsStaleVersion()
+    {
+        var pending = await CreatePendingProviderAsync();
+        await _service.UpdateOwnProfileAsync(
+            "provider-1",
+            CreateValidProfileRequest() with { Description = "Changed meanwhile." },
+            CancellationToken.None);
+
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => DecideAsync(pending, "Verified"));
+    }
+
+    [Fact]
+    public async Task UpdateVerificationAsync_RechecksSubmissionRequirements()
+    {
+        var pending = await CreatePendingProviderAsync();
+        var profile = await _profileStore.FindByUserIdAsync("provider-1", CancellationToken.None);
+        profile!.RateCardAcceptedAtUtc = null;
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() => DecideAsync(pending, "Verified"));
+
+        Assert.Equal("Accept the rate card before submitting for verification.", exception.Message);
+    }
+
+    [Fact]
+    public async Task SubmitOwnProfileForVerificationAsync_MarksResubmissionAfterRejection()
+    {
+        var pending = await CreatePendingProviderAsync();
+        Assert.False(pending.IsResubmission);
+        await DecideAsync(pending, "Rejected", "Unclear document.");
+
+        var response = await _service.SubmitOwnProfileForVerificationAsync("provider-1", CancellationToken.None);
+
+        Assert.True(response.IsResubmission);
+        Assert.Null(response.RejectionReason);
+        Assert.NotNull(response.SubmittedAtUtc);
+    }
+
+    [Fact]
+    public async Task ReviewFullNameChangeAsync_HoldsNameUntilApproval()
+    {
+        await CreateVerifiedProviderAsync();
+
+        var held = await _service.ReviewFullNameChangeAsync("provider-1", "Old Name", "New Name", CancellationToken.None);
+        var submitted = await _service.SubmitOwnProfileForVerificationAsync("provider-1", CancellationToken.None);
+        Assert.True(held);
+        Assert.Equal("New Name", submitted.Revision?.FullName);
+        Assert.Equal("Old Name", _accountStore.FullName);
+
+        var approved = await DecideAsync(submitted, "Verified");
+
+        Assert.Equal("New Name", approved.Account?.FullName);
+    }
+
+    [Fact]
+    public async Task ReviewFullNameChangeAsync_WithdrawsPendingSubmission()
+    {
+        await CreatePendingProviderAsync();
+
+        var held = await _service.ReviewFullNameChangeAsync("provider-1", "Old Name", "New Name", CancellationToken.None);
+
+        Assert.False(held);
+        var profile = await _service.GetOwnProfileAsync("provider-1", CancellationToken.None);
+        Assert.Equal("Draft", profile.VerificationStatus);
     }
 
     [Fact]
@@ -228,30 +384,129 @@ public sealed class ProviderProfileServiceTests
             CancellationToken.None);
 
         Assert.Equal("Verified", response.VerificationStatus);
+        Assert.Null(response.Revision);
     }
 
     [Fact]
-    public async Task UpdateOwnIdentityAsync_MovesVerifiedProviderBackToDraft_WhenDocumentChanges()
+    public async Task UpdateOwnIdentityAsync_StagesRevisionAndKeepsApprovedFile()
     {
         await CreateVerifiedProviderAsync();
 
         var response = await SaveIdentityAsync("Passport", "N1234567", "passport.pdf", PdfBytes);
 
-        Assert.Equal("Draft", response.VerificationStatus);
-        Assert.Equal("Passport", response.IdentityDocumentType);
+        Assert.Equal("Verified", response.VerificationStatus);
+        Assert.Equal("Aadhaar", response.IdentityDocumentType);
+        Assert.Equal("Passport", response.Revision?.IdentityDocumentType);
+        Assert.True(response.Revision?.HasNewIdentityDocument);
+        Assert.Equal(2, _identityDocumentStore.FileCount);
+
+        await _service.DiscardOwnRevisionAsync("provider-1", CancellationToken.None);
+        Assert.Equal(1, _identityDocumentStore.FileCount);
     }
 
     [Fact]
-    public async Task AddOwnServicesAsync_MovesVerifiedProviderBackToDraft()
+    public async Task UpdateOwnIdentityAsync_RequiresNewFile_WhenDocumentTypeChanges()
+    {
+        await CreateProfileWithIdentityAsync();
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            _service.UpdateOwnIdentityAsync(
+                "provider-1",
+                new UpdateProviderIdentityRequest("Passport", "N1234567", null, null, null),
+                CancellationToken.None));
+
+        Assert.Equal("Upload a new scan or photo when you change the document type.", exception.Message);
+    }
+
+    [Fact]
+    public async Task AddOwnServicesAsync_PublishesApprovedCategoryService_AfterRateCardAcceptance()
     {
         await CreateVerifiedProviderAsync();
 
-        var response = await _service.AddOwnServicesAsync(
+        var staged = await _service.AddOwnServicesAsync(
             "provider-1",
             new AddProviderServicesRequest([2], 4),
             CancellationToken.None);
 
-        Assert.Equal("Draft", response.VerificationStatus);
+        Assert.Single(staged.Services);
+        Assert.False(staged.Revision?.RequiresReview);
+        Assert.Single(staged.Revision!.Services);
+
+        var accepted = await _service.AcceptOwnRateCardAsync("provider-1", CancellationToken.None);
+
+        Assert.Equal(2, accepted.Services.Count);
+        Assert.Null(accepted.Revision);
+    }
+
+    [Fact]
+    public async Task AddOwnServicesAsync_RequiresReview_ForNewCategory()
+    {
+        await CreateVerifiedProviderAsync();
+        await _service.AddOwnServicesAsync("provider-1", new AddProviderServicesRequest([3], 2), CancellationToken.None);
+
+        var accepted = await _service.AcceptOwnRateCardAsync("provider-1", CancellationToken.None);
+        Assert.Single(accepted.Services);
+        Assert.True(accepted.Revision?.RequiresReview);
+
+        var submitted = await _service.SubmitOwnProfileForVerificationAsync("provider-1", CancellationToken.None);
+        var approved = await DecideAsync(submitted, "Verified");
+
+        Assert.Equal(2, approved.Services.Count);
+        Assert.Contains(approved.Categories, category => category.CategoryId == 2 && category.ExperienceYears == 2);
+    }
+
+    [Fact]
+    public async Task UpdateOwnExperienceAsync_StagesRevision_ForVerifiedProvider()
+    {
+        await CreateVerifiedProviderAsync();
+
+        var response = await _service.UpdateOwnExperienceAsync(
+            "provider-1",
+            1,
+            new UpdateProviderExperienceRequest(7),
+            CancellationToken.None);
+
+        Assert.Equal(4, Assert.Single(response.Categories).ExperienceYears);
+        Assert.Equal(7, Assert.Single(response.Revision!.Categories).ExperienceYears);
+    }
+
+    [Fact]
+    public async Task RemoveOwnServiceAsync_KeepsRateCardAcceptance()
+    {
+        await CreateProfileWithIdentityAsync();
+        var profile = await _service.AddOwnServicesAsync(
+            "provider-1",
+            new AddProviderServicesRequest([1, 2], 4),
+            CancellationToken.None);
+        await _service.AcceptOwnRateCardAsync("provider-1", CancellationToken.None);
+
+        var response = await _service.RemoveOwnServiceAsync("provider-1", profile.Services[0].Id, CancellationToken.None);
+
+        Assert.Single(response.Services);
+        Assert.NotNull(response.RateCardAcceptedAtUtc);
+    }
+
+    [Fact]
+    public async Task RemoveOwnServiceAsync_RejectsLastService_OfVerifiedProvider()
+    {
+        await CreateVerifiedProviderAsync();
+        var profile = await _service.GetOwnProfileAsync("provider-1", CancellationToken.None);
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            _service.RemoveOwnServiceAsync("provider-1", profile.Services[0].Id, CancellationToken.None));
+
+        Assert.Equal("Keep at least one service on your profile.", exception.Message);
+    }
+
+    [Fact]
+    public async Task RemoveOwnPendingServiceAsync_DropsEmptyRevision()
+    {
+        await CreateVerifiedProviderAsync();
+        await _service.AddOwnServicesAsync("provider-1", new AddProviderServicesRequest([3], 2), CancellationToken.None);
+
+        var response = await _service.RemoveOwnPendingServiceAsync("provider-1", 3, CancellationToken.None);
+
+        Assert.Null(response.Revision);
     }
 
     [Fact]
@@ -308,8 +563,35 @@ public sealed class ProviderProfileServiceTests
             "provider-1",
             new AddProviderServicesRequest([1], 4),
             CancellationToken.None);
+        await _service.AcceptOwnRateCardAsync("provider-1", CancellationToken.None);
         var profile = await _profileStore.FindByUserIdAsync("provider-1", CancellationToken.None);
         profile!.VerificationStatus = VerificationStatus.Verified;
+    }
+
+    private async Task<ProviderProfileResponse> CreatePendingProviderAsync()
+    {
+        await CreateProfileWithIdentityAsync();
+        await _service.AddOwnServicesAsync("provider-1", new AddProviderServicesRequest([1], 4), CancellationToken.None);
+        await _service.AcceptOwnRateCardAsync("provider-1", CancellationToken.None);
+        return await _service.SubmitOwnProfileForVerificationAsync("provider-1", CancellationToken.None);
+    }
+
+    private async Task<ProviderProfileResponse> StageSubmittedRevisionAsync()
+    {
+        await _service.UpdateOwnProfileAsync(
+            "provider-1",
+            CreateValidProfileRequest() with { BusinessName = "Renamed Services" },
+            CancellationToken.None);
+        return await _service.SubmitOwnProfileForVerificationAsync("provider-1", CancellationToken.None);
+    }
+
+    private Task<ProviderProfileResponse> DecideAsync(ProviderProfileResponse profile, string status, string? reason = null)
+    {
+        return _verificationService.UpdateVerificationAsync(
+            profile.Id,
+            "admin-1",
+            new UpdateProviderVerificationRequest(status, profile.ProfileVersion, reason),
+            CancellationToken.None);
     }
 
     private async Task<ProviderProfileResponse> SaveIdentityAsync(
@@ -447,6 +729,26 @@ public sealed class ProviderProfileServiceTests
             profile.CategoryExperiences.Remove(categoryExperience);
         }
 
+        public void RemoveRevision(ProviderProfileRevision revision) => revision.Provider.Revision = null;
+
+        public void RemoveRevisionCategory(ProviderRevisionCategory category) =>
+            category.Revision.Categories.Remove(category);
+
+        public void RemoveRevisionService(ProviderRevisionService service) =>
+            service.Revision.Services.Remove(service);
+
+        public Task<IReadOnlyList<ProviderVerificationEvent>> ListVerificationHistoryAsync(
+            int providerId,
+            CancellationToken cancellationToken)
+        {
+            var profile = _profiles.First(item => item.Id == providerId);
+            return Task.FromResult<IReadOnlyList<ProviderVerificationEvent>>(
+                profile.VerificationHistory.Reverse().ToArray());
+        }
+
+        public Task<IStoreTransaction> BeginTransactionAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IStoreTransaction>(new FakeTransaction());
+
         public Task SaveChangesAsync(CancellationToken cancellationToken)
         {
             foreach (var profile in _profiles)
@@ -465,6 +767,8 @@ public sealed class ProviderProfileServiceTests
     private sealed class FakeIdentityDocumentStore : IIdentityDocumentStore
     {
         private readonly Dictionary<string, byte[]> _files = [];
+
+        public int FileCount => _files.Count;
 
         public async Task<string> SaveAsync(
             int providerId,
@@ -499,6 +803,30 @@ public sealed class ProviderProfileServiceTests
         {
             _files.Remove($"{providerId}:{storedFileName}");
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeTransaction : IStoreTransaction
+    {
+        public Task CommitAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class FakeAccountProfileStore : IAccountProfileStore
+    {
+        public string FullName { get; private set; } = "Old Name";
+
+        public Task<AccountProfileResponse?> FindAsync(string userId, CancellationToken cancellationToken) =>
+            Task.FromResult<AccountProfileResponse?>(new AccountProfileResponse(FullName, "user@example.com", null));
+
+        public Task<AccountProfileResponse?> UpdateFullNameAsync(
+            string userId,
+            string fullName,
+            CancellationToken cancellationToken)
+        {
+            FullName = fullName;
+            return FindAsync(userId, cancellationToken);
         }
     }
 
