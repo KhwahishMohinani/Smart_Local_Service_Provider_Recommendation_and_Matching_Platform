@@ -4,6 +4,7 @@ import { AdminRoute } from './auth/AdminRoute'
 import { CustomerRoute } from './auth/CustomerRoute'
 import { ProtectedRoute } from './auth/ProtectedRoute'
 import { ProviderRoute } from './auth/ProviderRoute'
+import { UnpaidJobProvider } from './customers/UnpaidJobProvider'
 import { AppLayout } from './layout/AppLayout'
 import { ProviderProfileIndexRedirect, ProviderProfileLayout } from './layout/ProviderProfileLayout'
 import { AdminAddCategoryPage } from './pages/AdminAddCategoryPage'
@@ -11,6 +12,7 @@ import { AdminCataloguePage } from './pages/AdminCataloguePage'
 import { AdminCatalogueServiceFormPage } from './pages/AdminCatalogueServiceFormPage'
 import { AdminProviderDetailPage } from './pages/AdminProviderDetailPage'
 import { AdminProvidersPage } from './pages/AdminProvidersPage'
+import { AdminUnpaidJobsPage } from './pages/AdminUnpaidJobsPage'
 import { CustomerBookingsPage } from './pages/CustomerBookingsPage'
 import { CustomerRequestFormPage } from './pages/CustomerRequestFormPage'
 import { CustomerRequestStatusPage } from './pages/CustomerRequestStatusPage'
@@ -33,7 +35,13 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route element={<ProtectedRoute />}>
-            <Route element={<AppLayout />}>
+            <Route
+              element={
+                <UnpaidJobProvider>
+                  <AppLayout />
+                </UnpaidJobProvider>
+              }
+            >
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route element={<AdminRoute />}>
                 <Route path="/providers" element={<AdminProvidersPage />} />
@@ -42,6 +50,7 @@ export default function App() {
                 <Route path="/catalogue/categories/Create" element={<AdminAddCategoryPage />} />
                 <Route path="/catalogue/services/Create" element={<AdminCatalogueServiceFormPage />} />
                 <Route path="/catalogue/services/:serviceId/edit" element={<AdminCatalogueServiceFormPage />} />
+                <Route path="/unpaid-jobs" element={<AdminUnpaidJobsPage />} />
                 <Route path="/verification" element={<Navigate to="/providers" replace />} />
               </Route>
               <Route element={<ProviderRoute />}>

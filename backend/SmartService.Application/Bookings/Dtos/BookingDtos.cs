@@ -24,6 +24,17 @@ public sealed record BookingResponse(
     IReadOnlyList<string> MatchReasons,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
+    DateTime StartWindowOpensAt,
+    DateTime StartWindowClosesAt,
+    bool IsStartWindowOpen,
+    bool HasStartWindowClosed,
+    bool IsStartOtpLocked,
+    string? StartOtp,
+    DateTime? StartedAtUtc,
+    string? PaymentStatus,
+    DateTime? PaidAtUtc,
     IReadOnlyList<BookingStatusChangeResponse> History);
 
 public sealed record UpdateBookingStatusRequest(string Status);
+
+public sealed record StartBookingRequest(string Otp);

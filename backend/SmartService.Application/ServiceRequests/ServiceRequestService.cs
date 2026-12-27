@@ -1,3 +1,4 @@
+using SmartService.Application.Bookings;
 using SmartService.Application.Catalogue;
 using SmartService.Application.Common.Exceptions;
 using SmartService.Application.Common.Time;
@@ -18,6 +19,8 @@ public sealed class ServiceRequestService : IServiceRequestService
     private readonly ICatalogueStore _catalogueStore;
     private readonly IGeocodingService _geocodingService;
     private readonly IMatchingService _matchingService;
+    private readonly IBookingStore _bookingStore;
+    private readonly IBookingService _bookingService;
     private readonly IPlatformClock _clock;
 
     public ServiceRequestService(
@@ -25,12 +28,16 @@ public sealed class ServiceRequestService : IServiceRequestService
         ICatalogueStore catalogueStore,
         IGeocodingService geocodingService,
         IMatchingService matchingService,
+        IBookingStore bookingStore,
+        IBookingService bookingService,
         IPlatformClock clock)
     {
         _serviceRequestStore = serviceRequestStore;
         _catalogueStore = catalogueStore;
         _geocodingService = geocodingService;
         _matchingService = matchingService;
+        _bookingStore = bookingStore;
+        _bookingService = bookingService;
         _clock = clock;
     }
 
@@ -39,6 +46,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         CancellationToken cancellationToken)
     {
         ServiceRequestGuard.EnsureCustomerIsIdentified(customerUserId);
+        await _bookingService.ExpireCustomerMissedStartsAsync(customerUserId, serviceRequestId: null, cancellationToken);
 
         var requests = await _serviceRequestStore.ListByCustomerAsync(customerUserId, cancellationToken);
         return requests.Select(ServiceRequestMapper.ToResponse).ToArray();
@@ -49,6 +57,8 @@ public sealed class ServiceRequestService : IServiceRequestService
         int requestId,
         CancellationToken cancellationToken)
     {
+        ServiceRequestGuard.EnsureCustomerIsIdentified(customerUserId);
+        await _bookingService.ExpireCustomerMissedStartsAsync(customerUserId, requestId, cancellationToken);
         var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
         return ServiceRequestMapper.ToResponse(serviceRequest);
     }
@@ -60,6 +70,7 @@ public sealed class ServiceRequestService : IServiceRequestService
     {
         ServiceRequestGuard.EnsureCustomerIsIdentified(customerUserId);
         ValidateSaveRequest(request);
+        await EnsureCustomerHasNoUnpaidCompletedBookingAsync(customerUserId, cancellationToken);
 
         var service = await GetAvailableServiceAsync(request.ServiceId, cancellationToken);
         var coordinates = await _geocodingService.GeocodeAsync(request.Address.Trim(), cancellationToken);
@@ -132,6 +143,17 @@ public sealed class ServiceRequestService : IServiceRequestService
         }
 
         return ServiceRequestMapper.ToResponse(serviceRequest);
+    }
+
+    private async Task EnsureCustomerHasNoUnpaidCompletedBookingAsync(
+        string customerUserId,
+        CancellationToken cancellationToken)
+    {
+        if (await _bookingStore.HasUnpaidCompletedBookingAsync(customerUserId, cancellationToken))
+        {
+            throw new RequestValidationException(
+                "You have a completed job that is still unpaid. Pay the provider offline before sending a new request.");
+        }
     }
 
     private async Task SaveChangeAsync(ServiceRequest serviceRequest, CancellationToken cancellationToken)

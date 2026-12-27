@@ -20,7 +20,7 @@ public sealed class BookingLifecycleApiTests : IClassFixture<SmartServiceApiFact
     {
         var booking = await BookAsync(dayOffset: 3);
 
-        var started = await _api.UpdateBookingStatusAsync(CoolAir, booking.Id, "InProgress");
+        var started = await StartWithCustomerOtpAsync(booking, dayOffset: 3);
         var completed = await _api.UpdateBookingStatusAsync(CoolAir, booking.Id, "Completed");
         var result = await completed.Content.ReadFromJsonAsync<BookingResponse>(JsonOptions);
 
@@ -28,12 +28,21 @@ public sealed class BookingLifecycleApiTests : IClassFixture<SmartServiceApiFact
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
         Assert.NotNull(result);
         Assert.Equal("Completed", result.Status);
+        Assert.Equal("Unpaid", result.PaymentStatus);
+        Assert.Null(result.PaidAtUtc);
         Assert.Equal(
             ["Accepted", "InProgress", "Completed"],
             result.History.Select(change => change.ToStatus).ToArray());
         Assert.Equal(
             ["(new)", "Accepted", "InProgress"],
             result.History.Select(change => change.FromStatus ?? "(new)").ToArray());
+
+        var paid = await _api.MarkBookingPaidAsync(CoolAir, booking.Id);
+        var paidResult = await paid.Content.ReadFromJsonAsync<BookingResponse>(JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
+        Assert.NotNull(paidResult);
+        Assert.Equal("Paid", paidResult.PaymentStatus);
+        Assert.NotNull(paidResult.PaidAtUtc);
     }
 
     [Fact]
@@ -79,7 +88,7 @@ public sealed class BookingLifecycleApiTests : IClassFixture<SmartServiceApiFact
     public async Task Customer_CannotCancelOnceTheJobHasStarted()
     {
         var booking = await BookAsync(dayOffset: 7);
-        await _api.UpdateBookingStatusAsync(CoolAir, booking.Id, "InProgress");
+        await StartWithCustomerOtpAsync(booking, dayOffset: 7);
 
         var cancel = await _api.CancelBookingAsync(Customer, booking.Id);
 
@@ -140,5 +149,15 @@ public sealed class BookingLifecycleApiTests : IClassFixture<SmartServiceApiFact
         var request = await _api.CreateRequestAsync(Customer, serviceName, dayOffset, hour: 12);
         var offer = await _api.GetOfferAsync(CoolAir, request.Id);
         return await _api.AcceptSuccessfullyAsync(CoolAir, offer.OfferId);
+    }
+
+    private async Task<HttpResponseMessage> StartWithCustomerOtpAsync(BookingResponse booking, int dayOffset)
+    {
+        _api.PinClock(dayOffset, hour: 11, minute: 45);
+        var customerBooking = (await _api.GetCustomerBookingsAsync(Customer)).Single(candidate => candidate.Id == booking.Id);
+        Assert.False(string.IsNullOrEmpty(customerBooking.StartOtp));
+        var started = await _api.StartBookingAsync(CoolAir, booking.Id, customerBooking.StartOtp!);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        return started;
     }
 }

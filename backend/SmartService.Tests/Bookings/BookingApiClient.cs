@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SmartService.Application.Auth.Dtos;
+using SmartService.Application.Bookings;
 using SmartService.Application.Bookings.Dtos;
 using SmartService.Application.Catalogue.Dtos;
 using SmartService.Application.Matching;
@@ -28,6 +29,7 @@ public sealed class BookingApiClient
     public const string Customer = "customer@company.com";
     public const string CoolAir = "provider@company.com";
     public const string QuickCool = "quickcool@company.com";
+    public const string Admin = "admin@company.com";
     public const string Password = "P@55word12345";
 
     public static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
@@ -133,6 +135,29 @@ public sealed class BookingApiClient
             providerEmail,
             new UpdateBookingStatusRequest(status));
 
+    public Task<HttpResponseMessage> MarkBookingPaidAsync(string providerEmail, int bookingId) =>
+        SendAsync(HttpMethod.Post, $"/api/providers/me/bookings/{bookingId}/mark-paid", providerEmail);
+
+    public Task<HttpResponseMessage> MarkAdminBookingPaidAsync(int bookingId) =>
+        SendAsync(HttpMethod.Post, $"/api/admin/bookings/{bookingId}/mark-paid", Admin);
+
+    public async Task<BookingResponse[]> GetUnpaidCompletedBookingsAsync()
+    {
+        var response = await SendAsync(HttpMethod.Get, "/api/admin/bookings/unpaid", Admin);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<BookingResponse[]>(JsonOptions))!;
+    }
+
+    public Task<HttpResponseMessage> StartBookingAsync(string providerEmail, int bookingId, string otp) =>
+        SendAsync(
+            HttpMethod.Post,
+            $"/api/providers/me/bookings/{bookingId}/start",
+            providerEmail,
+            new StartBookingRequest(otp));
+
+    public Task<HttpResponseMessage> RegenerateStartCodeAsync(string customerEmail, int bookingId) =>
+        SendAsync(HttpMethod.Post, $"/api/bookings/{bookingId}/start-code", customerEmail);
+
     public Task<HttpResponseMessage> CancelBookingAsync(string customerEmail, int bookingId) =>
         SendAsync(HttpMethod.Post, $"/api/bookings/{bookingId}/cancel", customerEmail);
 
@@ -154,6 +179,9 @@ public sealed class BookingApiClient
     {
         using var scope = _factory.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<IMatchingService>().ProcessDueWorkAsync(CancellationToken.None);
+        var bookingService = scope.ServiceProvider.GetRequiredService<IBookingService>();
+        await bookingService.ExpireMissedStartsAsync(CancellationToken.None);
+        await bookingService.IssueDueStartOtpsAsync(CancellationToken.None);
     }
 
     public async Task<int> CountActiveBookingsAsync(int requestId)
@@ -163,6 +191,20 @@ public sealed class BookingApiClient
         return await dbContext.Bookings.CountAsync(booking =>
             booking.ServiceRequestId == requestId
             && (booking.Status == BookingStatus.Accepted || booking.Status == BookingStatus.InProgress));
+    }
+
+    public async Task<Booking> GetStoredBookingAsync(int bookingId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        return await dbContext.Bookings.AsNoTracking().SingleAsync(booking => booking.Id == bookingId);
+    }
+
+    public async Task<string> GetUserIdAsync(string email)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        return await dbContext.Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync();
     }
 
     public async Task<string> RegisterCustomerAsync()

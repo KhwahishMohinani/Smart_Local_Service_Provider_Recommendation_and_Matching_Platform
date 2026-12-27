@@ -14,6 +14,8 @@ import {
 } from '../api/serviceRequestApi'
 import { MAX_BOOKING_DAYS_AHEAD } from '../shared/matchingRules'
 import { isChangeableRequest, toTimeInputValue } from './formatServiceRequest'
+import { UNPAID_JOB_MESSAGE } from './unpaidJob'
+import { useHasUnpaidCompletedBooking } from './useHasUnpaidCompletedBooking'
 
 export const HOUR_OPTIONS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`)
 
@@ -65,6 +67,8 @@ export function useRequestForm(token: string | null, requestId: string | undefin
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [isUnavailable, setIsUnavailable] = useState(false)
+  const hasUnpaidCompletedJob = useHasUnpaidCompletedBooking()
+  const hasUnpaidJob = !isEdit && hasUnpaidCompletedJob
 
   const categoryServices = useMemo(
     () => servicesInCategory(catalogueServices, requestForm.categoryId),
@@ -179,6 +183,11 @@ export function useRequestForm(token: string | null, requestId: string | undefin
     }
 
     setError('')
+    if (!isEdit && hasUnpaidJob) {
+      setError(UNPAID_JOB_MESSAGE)
+      return
+    }
+
     setIsSaving(true)
 
     try {
@@ -206,6 +215,7 @@ export function useRequestForm(token: string | null, requestId: string | undefin
     isLoading,
     isSaving,
     isUnavailable,
+    hasUnpaidJob,
     updateField,
     selectCategory,
     submit,

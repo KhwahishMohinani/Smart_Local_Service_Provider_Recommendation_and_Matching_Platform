@@ -1,13 +1,23 @@
 import { useMemo, useState } from 'react'
-import { getProviderBookings, updateProviderBookingStatus, type Booking } from '../api/bookingApi'
+import {
+  getProviderBookings,
+  isUnpaidCompleted,
+  markProviderBookingPaid,
+  startProviderBooking,
+  updateProviderBookingStatus,
+  type Booking,
+} from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../components/DataTable'
 import type { RowAction } from '../components/RowActionsMenu'
+import { StartJobDialog } from '../components/StartJobDialog'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
 import { formatInr } from '../shared/formatInr'
 import { useAsyncData } from '../shared/useAsyncData'
+
+const BOOKING_REFRESH_MS = 15_000
 
 export function ProviderBookingsPage() {
   const { token } = useAuth()
@@ -18,8 +28,14 @@ export function ProviderBookingsPage() {
     error: loadError,
     isLoading,
     reload,
-  } = useAsyncData(loadBookings, 'Unable to load your jobs.')
+  } = useAsyncData(loadBookings, 'Unable to load your jobs.', (current) =>
+    current?.some((booking) => booking.status === 'Accepted') ? BOOKING_REFRESH_MS : undefined,
+  )
   const [bookingPendingCancel, setBookingPendingCancel] = useState<Booking | null>(null)
+  const [bookingPendingComplete, setBookingPendingComplete] = useState<Booking | null>(null)
+  const [bookingPendingPaid, setBookingPendingPaid] = useState<Booking | null>(null)
+  const [bookingPendingStart, setBookingPendingStart] = useState<Booking | null>(null)
+  const [startError, setStartError] = useState('')
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
   const [isSaving, setIsSaving] = useState(false)
@@ -48,23 +64,75 @@ export function ProviderBookingsPage() {
     await reload()
     setIsSaving(false)
     setBookingPendingCancel(null)
+    setBookingPendingComplete(null)
+  }
+
+  async function handleMarkPaid() {
+    if (!token || !bookingPendingPaid) {
+      return
+    }
+
+    setError('')
+    setStatusMessage('')
+    setIsSaving(true)
+
+    try {
+      const updated = await markProviderBookingPaid(token, bookingPendingPaid.id)
+      setBookings((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null)
+      setStatusMessage('Payment marked as received.')
+    } catch (paidError) {
+      setError(paidError instanceof Error ? paidError.message : 'Payment could not be recorded.')
+    }
+
+    await reload()
+    setIsSaving(false)
+    setBookingPendingPaid(null)
+  }
+
+  async function handleStartJob(otp: string) {
+    if (!token || !bookingPendingStart) {
+      return
+    }
+
+    setStartError('')
+    setError('')
+    setStatusMessage('')
+    setIsSaving(true)
+
+    try {
+      const updated = await startProviderBooking(token, bookingPendingStart.id, otp)
+      setBookings((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null)
+      setStatusMessage('Job started.')
+      setBookingPendingStart(null)
+    } catch (startJobError) {
+      setStartError(startJobError instanceof Error ? startJobError.message : 'The job could not be started.')
+    }
+
+    await reload()
+    setIsSaving(false)
   }
 
   function getActions(booking: Booking): RowAction[] {
     if (booking.status === 'Accepted') {
-      return [
-        {
+      const actions: RowAction[] = []
+      if (booking.isStartWindowOpen) {
+        actions.push({
           id: 'start',
           label: 'Start job',
-          onSelect: () => void changeStatus(booking, 'InProgress', 'Job started.'),
-        },
-        {
-          id: 'cancel',
-          label: 'Cancel job',
-          tone: 'danger',
-          onSelect: () => setBookingPendingCancel(booking),
-        },
-      ]
+          onSelect: () => {
+            setStartError('')
+            setBookingPendingStart(booking)
+          },
+        })
+      }
+
+      actions.push({
+        id: 'cancel',
+        label: 'Cancel job',
+        tone: 'danger',
+        onSelect: () => setBookingPendingCancel(booking),
+      })
+      return actions
     }
 
     if (booking.status === 'InProgress') {
@@ -72,7 +140,17 @@ export function ProviderBookingsPage() {
         {
           id: 'complete',
           label: 'Mark completed',
-          onSelect: () => void changeStatus(booking, 'Completed', 'Job marked completed.'),
+          onSelect: () => setBookingPendingComplete(booking),
+        },
+      ]
+    }
+
+    if (isUnpaidCompleted(booking.status, booking.paymentStatus)) {
+      return [
+        {
+          id: 'paid',
+          label: 'Mark paid',
+          onSelect: () => setBookingPendingPaid(booking),
         },
       ]
     }
@@ -106,6 +184,21 @@ export function ProviderBookingsPage() {
     { key: 'slot', header: 'Slot', render: (booking) => formatLocalDateTime(booking.slotStart) },
     { key: 'price', header: 'Price', align: 'right', render: (booking) => `₹${formatInr(booking.price)}` },
     { key: 'status', header: 'Status', render: (booking) => <StatusPill status={booking.status} /> },
+    {
+      key: 'payment',
+      header: 'Payment',
+      render: (booking) =>
+        booking.status === 'Completed' && booking.paymentStatus ? (
+          <StatusPill status={booking.paymentStatus} />
+        ) : (
+          <span className="field-hint">—</span>
+        ),
+    },
+    {
+      key: 'arrival',
+      header: 'Arrival',
+      render: (booking) => <ArrivalHint booking={booking} />,
+    },
   ]
 
   if (isLoading) {
@@ -122,7 +215,10 @@ export function ProviderBookingsPage() {
         <div>
           <p className="eyebrow">Provider</p>
           <h1>My jobs</h1>
-          <p>Bookings you accepted. Start a job when you arrive and mark it completed when you finish.</p>
+          <p>
+            Bookings you accepted. When you arrive, ask the customer for the 4-digit start code, mark the job
+            completed when you finish, then mark it paid after the customer pays.
+          </p>
         </div>
       </section>
 
@@ -142,6 +238,51 @@ export function ProviderBookingsPage() {
         {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
       </section>
 
+      {bookingPendingStart ? (
+        <StartJobDialog
+          customerName={bookingPendingStart.customerName}
+          isBusy={isSaving}
+          error={startError}
+          onConfirm={(otp) => void handleStartJob(otp)}
+          onCancel={() => {
+            if (!isSaving) {
+              setBookingPendingStart(null)
+              setStartError('')
+            }
+          }}
+        />
+      ) : null}
+
+      {bookingPendingPaid ? (
+        <ConfirmDialog
+          title="Mark this job paid?"
+          message={`Confirm you received ₹${formatInr(bookingPendingPaid.price)} from ${bookingPendingPaid.customerName}.`}
+          confirmLabel="Mark paid"
+          cancelLabel="Not yet"
+          isBusy={isSaving}
+          onConfirm={() => void handleMarkPaid()}
+          onCancel={() => setBookingPendingPaid(null)}
+        />
+      ) : null}
+
+      {bookingPendingComplete ? (
+        <ConfirmDialog
+          title="Mark this job completed?"
+          message={`This records the work as finished. Payment stays unpaid until you confirm ${bookingPendingComplete.customerName} has paid, and new requests stay blocked for that customer until then.`}
+          confirmLabel="Mark completed"
+          cancelLabel="Keep working"
+          isBusy={isSaving}
+          onConfirm={() =>
+            void changeStatus(
+              bookingPendingComplete,
+              'Completed',
+              'Job marked completed. Payment stays unpaid until you confirm it.',
+            )
+          }
+          onCancel={() => setBookingPendingComplete(null)}
+        />
+      ) : null}
+
       {bookingPendingCancel ? (
         <ConfirmDialog
           title="Cancel this job?"
@@ -155,4 +296,28 @@ export function ProviderBookingsPage() {
       ) : null}
     </div>
   )
+}
+
+function ArrivalHint({ booking }: { booking: Booking }) {
+  if (booking.status === 'InProgress' || booking.status === 'Completed') {
+    return <span className="field-hint">Started</span>
+  }
+
+  if (booking.status === 'Cancelled' && booking.hasStartWindowClosed) {
+    return <p className="field-hint">The start window closed before this job began.</p>
+  }
+
+  if (booking.status !== 'Accepted') {
+    return <span className="field-hint">—</span>
+  }
+
+  if (booking.isStartWindowOpen) {
+    return <p className="field-hint">Ask the customer for the start code.</p>
+  }
+
+  if (booking.hasStartWindowClosed) {
+    return <p className="field-hint">The start window has closed. This job will be cancelled.</p>
+  }
+
+  return <p className="field-hint">Start opens 15 minutes before the slot.</p>
 }

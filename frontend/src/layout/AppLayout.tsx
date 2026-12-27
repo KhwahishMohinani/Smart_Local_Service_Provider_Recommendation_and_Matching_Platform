@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { useHasUnpaidCompletedBooking } from '../customers/useHasUnpaidCompletedBooking'
 
 interface NavItem {
   to: string
@@ -10,12 +11,13 @@ interface NavItem {
 
 export function AppLayout() {
   const { user, logout } = useAuth()
+  const hasUnpaidJob = useHasUnpaidCompletedBooking()
 
   if (!user) {
     return null
   }
 
-  const navItems = getNavItems(user.role)
+  const navItems = getNavItems(user.role, hasUnpaidJob)
 
   return (
     <div className="app-shell">
@@ -31,7 +33,7 @@ export function AppLayout() {
               <NavGroup key={item.to} item={item} />
             ) : (
               <NavLink
-                key={item.to}
+                key={item.label}
                 to={item.to}
                 end={item.to === '/requests'}
                 className={({ isActive }) => (isActive ? 'sidebar-link sidebar-link-active' : 'sidebar-link')}
@@ -93,7 +95,7 @@ function NavGroup({ item }: { item: NavItem }) {
   )
 }
 
-function getNavItems(role: string): NavItem[] {
+function getNavItems(role: string, hasUnpaidJob: boolean): NavItem[] {
   if (role === 'Provider') {
     return [
       { to: '/dashboard', label: 'Dashboard' },
@@ -116,12 +118,15 @@ function getNavItems(role: string): NavItem[] {
       { to: '/dashboard', label: 'Dashboard' },
       { to: '/providers', label: 'Service providers' },
       { to: '/catalogue', label: 'Services' },
+      { to: '/unpaid-jobs', label: 'Unpaid jobs' },
     ]
   }
 
   return [
     { to: '/dashboard', label: 'Dashboard' },
-    { to: '/requests/new', label: 'Request a service' },
+    hasUnpaidJob
+      ? { to: '/bookings', label: 'Unpaid job' }
+      : { to: '/requests/new', label: 'Request a service' },
     { to: '/requests', label: 'My requests' },
     { to: '/bookings', label: 'My bookings' },
   ]

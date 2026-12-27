@@ -179,6 +179,17 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.Property<int>("MatchScore")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("PaidAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PaidByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("PaymentStatus")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<decimal>("Price")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
@@ -196,6 +207,16 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime2");
 
                     b.Property<DateTime>("SlotStart")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("StartOtp")
+                        .HasMaxLength(4)
+                        .HasColumnType("nvarchar(4)");
+
+                    b.Property<int>("StartOtpFailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("StartedAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("Status")

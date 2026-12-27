@@ -1,12 +1,30 @@
-import { useMemo, useState } from 'react'
-import { cancelOwnBooking, getOwnBookings, type Booking } from '../api/bookingApi'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  cancelOwnBooking,
+  getOwnBookings,
+  isUnpaidCompleted,
+  regenerateStartCode,
+  type Booking,
+} from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DataTable, type DataTableColumn } from '../components/DataTable'
+import type { RowAction } from '../components/RowActionsMenu'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
+import { useUnpaidJob } from '../customers/useHasUnpaidCompletedBooking'
 import { formatInr } from '../shared/formatInr'
 import { useAsyncData } from '../shared/useAsyncData'
+
+const BOOKING_REFRESH_MS = 15_000
+
+function needsRefresh(booking: Booking): boolean {
+  return (
+    booking.status === 'Accepted' ||
+    booking.status === 'InProgress' ||
+    isUnpaidCompleted(booking.status, booking.paymentStatus)
+  )
+}
 
 export function CustomerBookingsPage() {
   const { token } = useAuth()
@@ -17,11 +35,20 @@ export function CustomerBookingsPage() {
     error: loadError,
     isLoading,
     reload,
-  } = useAsyncData(loadBookings, 'Unable to load your bookings.')
+  } = useAsyncData(loadBookings, 'Unable to load your bookings.', (current) =>
+    current?.some(needsRefresh) ? BOOKING_REFRESH_MS : undefined,
+  )
   const [bookingPendingCancel, setBookingPendingCancel] = useState<Booking | null>(null)
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
   const [isSaving, setIsSaving] = useState(false)
+  const { syncFromBookings } = useUnpaidJob()
+
+  useEffect(() => {
+    if (bookings) {
+      syncFromBookings(bookings)
+    }
+  }, [bookings, syncFromBookings])
 
   if (!token) {
     return null
@@ -47,6 +74,27 @@ export function CustomerBookingsPage() {
     await reload()
     setIsSaving(false)
     setBookingPendingCancel(null)
+  }
+
+  async function handleRegenerateStartCode(booking: Booking) {
+    if (!token) {
+      return
+    }
+
+    setError('')
+    setStatusMessage('')
+    setIsSaving(true)
+
+    try {
+      const updated = await regenerateStartCode(token, booking.id)
+      setBookings((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null)
+      setStatusMessage('A new start code is ready. Share it only when the provider is at your door.')
+    } catch (regenerateError) {
+      setError(regenerateError instanceof Error ? regenerateError.message : 'A new start code could not be generated.')
+    }
+
+    await reload()
+    setIsSaving(false)
   }
 
   const columns: DataTableColumn<Booking>[] = [
@@ -75,6 +123,16 @@ export function CustomerBookingsPage() {
     { key: 'slot', header: 'Slot', render: (booking) => formatLocalDateTime(booking.slotStart) },
     { key: 'price', header: 'Price', align: 'right', render: (booking) => `₹${formatInr(booking.price)}` },
     { key: 'status', header: 'Status', render: (booking) => <StatusPill status={booking.status} /> },
+    {
+      key: 'payment',
+      header: 'Payment',
+      render: (booking) => <PaymentCell booking={booking} />,
+    },
+    {
+      key: 'startCode',
+      header: 'Start code',
+      render: (booking) => <StartCodeCell booking={booking} />,
+    },
   ]
 
   if (isLoading) {
@@ -91,7 +149,12 @@ export function CustomerBookingsPage() {
         <div>
           <p className="eyebrow">Customer</p>
           <h1>My bookings</h1>
-          <p>Providers who accepted your requests. You can cancel a booking until the provider starts the job.</p>
+          <p>
+            Providers who accepted your requests. Share the start code only when the provider is at your door.
+            You can cancel a booking until the job starts. After a job is completed, pay the published price
+            to the provider offline. New requests stay blocked until the provider marks that payment received.
+            If nobody starts the job before the arrival window closes, the booking is cancelled.
+          </p>
         </div>
       </section>
 
@@ -103,18 +166,30 @@ export function CustomerBookingsPage() {
             getRowId={(booking) => booking.id}
             emptyMessage="No provider has accepted one of your requests yet."
             actionsLabel={(booking) => `Actions for ${booking.serviceName}`}
-            getRowActions={(booking) =>
-              booking.status === 'Accepted'
-                ? [
-                    {
-                      id: 'cancel',
-                      label: 'Cancel booking',
-                      tone: 'danger',
-                      onSelect: () => setBookingPendingCancel(booking),
-                    },
-                  ]
-                : []
-            }
+            getRowActions={(booking) => {
+              if (booking.status !== 'Accepted') {
+                return []
+              }
+
+              const actions: RowAction[] = [
+                {
+                  id: 'cancel',
+                  label: 'Cancel booking',
+                  tone: 'danger',
+                  onSelect: () => setBookingPendingCancel(booking),
+                },
+              ]
+
+              if (booking.isStartWindowOpen) {
+                actions.unshift({
+                  id: 'new-code',
+                  label: 'Generate new code',
+                  onSelect: () => void handleRegenerateStartCode(booking),
+                })
+              }
+
+              return actions
+            }}
           />
         ) : null}
         {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
@@ -134,5 +209,57 @@ export function CustomerBookingsPage() {
         />
       ) : null}
     </div>
+  )
+}
+
+function PaymentCell({ booking }: { booking: Booking }) {
+  if (booking.status !== 'Completed' || !booking.paymentStatus) {
+    return <span className="field-hint">—</span>
+  }
+
+  return (
+    <div>
+      <StatusPill status={booking.paymentStatus} />
+      <p className="field-hint">
+        {isUnpaidCompleted(booking.status, booking.paymentStatus)
+          ? `Pay ₹${formatInr(booking.price)} to the provider offline.`
+          : 'The provider confirmed payment.'}
+      </p>
+    </div>
+  )
+}
+
+function StartCodeCell({ booking }: { booking: Booking }) {
+  if (booking.status === 'Cancelled' && booking.hasStartWindowClosed) {
+    return <p className="field-hint">The start window closed before this job began.</p>
+  }
+
+  if (booking.status !== 'Accepted') {
+    return <span className="field-hint">—</span>
+  }
+
+  if (booking.startOtp) {
+    return (
+      <div>
+        <p className="start-code">{booking.startOtp}</p>
+        <p className="field-hint">
+          {booking.isStartOtpLocked
+            ? 'Too many incorrect attempts. Generate a new code.'
+            : 'Share only when the provider arrives.'}
+        </p>
+      </div>
+    )
+  }
+
+  if (booking.isStartWindowOpen) {
+    return <p className="field-hint">Preparing your start code...</p>
+  }
+
+  if (booking.hasStartWindowClosed) {
+    return <p className="field-hint">The start window has closed. This booking will be cancelled.</p>
+  }
+
+  return (
+    <p className="field-hint">Appears 15 minutes before {formatLocalDateTime(booking.slotStart)}.</p>
   )
 }

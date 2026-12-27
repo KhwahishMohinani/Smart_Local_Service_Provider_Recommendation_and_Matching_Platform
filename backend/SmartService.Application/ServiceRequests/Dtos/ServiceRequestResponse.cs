@@ -19,5 +19,6 @@ public sealed record MatchedProviderResponse(
     int BookingId,
     string BusinessName,
     string BookingStatus,
+    string? PaymentStatus,
     int MatchScore,
     IReadOnlyList<string> Reasons);

@@ -9,6 +9,7 @@ public sealed class BookingStateMachineTests
     [InlineData(BookingStatus.Accepted, BookingStatus.InProgress, BookingActor.Provider)]
     [InlineData(BookingStatus.Accepted, BookingStatus.Cancelled, BookingActor.Provider)]
     [InlineData(BookingStatus.Accepted, BookingStatus.Cancelled, BookingActor.Customer)]
+    [InlineData(BookingStatus.Accepted, BookingStatus.Cancelled, BookingActor.System)]
     [InlineData(BookingStatus.InProgress, BookingStatus.Completed, BookingActor.Provider)]
     public void CanChange_AllowsTheDocumentedTransitions(BookingStatus from, BookingStatus to, BookingActor actor)
     {
@@ -27,6 +28,8 @@ public sealed class BookingStateMachineTests
     [InlineData(BookingStatus.Cancelled, BookingStatus.Accepted, BookingActor.Provider)]
     [InlineData(BookingStatus.Cancelled, BookingStatus.InProgress, BookingActor.Provider)]
     [InlineData(BookingStatus.Accepted, BookingStatus.Accepted, BookingActor.Provider)]
+    [InlineData(BookingStatus.Accepted, BookingStatus.InProgress, BookingActor.System)]
+    [InlineData(BookingStatus.InProgress, BookingStatus.Cancelled, BookingActor.System)]
     public void CanChange_RejectsEverythingElse(BookingStatus from, BookingStatus to, BookingActor actor)
     {
         Assert.False(BookingStateMachine.CanChange(from, to, actor));
