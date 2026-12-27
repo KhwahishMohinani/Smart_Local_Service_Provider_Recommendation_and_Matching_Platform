@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="SmartService.API/SmartService.API.csproj" />
+  <Project Path="SmartService.Application/SmartService.Application.csproj" />
+  <Project Path="SmartService.Domain/SmartService.Domain.csproj" />
+  <Project Path="SmartService.Infrastructure/SmartService.Infrastructure.csproj" />
+  <Project Path="SmartService.Tests/SmartService.Tests.csproj" />
+</Solution>
