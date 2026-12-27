@@ -25,19 +25,24 @@ internal static class ServiceRequestMapper
             ToMatchedProvider(serviceRequest));
     }
 
-    private static MatchedProviderResponse? ToMatchedProvider(ServiceRequest serviceRequest)
+    public static Booking? FindMatchedBooking(ServiceRequest serviceRequest)
     {
         if (serviceRequest.Status is not (ServiceRequestStatus.Booked or ServiceRequestStatus.Expired))
         {
             return null;
         }
 
-        var booking = serviceRequest.Bookings
+        return serviceRequest.Bookings
             .Where(candidate => serviceRequest.Status == ServiceRequestStatus.Booked
                 ? candidate.Status != BookingStatus.Cancelled
                 : BookingStartRules.WasMissedStart(candidate))
             .OrderByDescending(candidate => candidate.CreatedAtUtc)
             .FirstOrDefault();
+    }
+
+    private static MatchedProviderResponse? ToMatchedProvider(ServiceRequest serviceRequest)
+    {
+        var booking = FindMatchedBooking(serviceRequest);
         if (booking is null)
         {
             return null;

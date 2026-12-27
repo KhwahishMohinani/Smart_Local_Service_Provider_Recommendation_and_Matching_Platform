@@ -45,6 +45,11 @@ function servicesInCategory(services: CatalogueService[], categoryId: string): C
   return services.filter((service) => String(service.categoryId) === categoryId)
 }
 
+function initialCategoryId(categories: ServiceCategory[], requestedCategoryId: string | null): string {
+  const category = categories.find((candidate) => String(candidate.id) === requestedCategoryId) ?? categories[0]
+  return String(category?.id ?? '')
+}
+
 function firstServiceIdInCategory(services: CatalogueService[], categoryId: string): string {
   return String(servicesInCategory(services, categoryId)[0]?.id ?? '')
 }
@@ -60,6 +65,7 @@ export function useRequestForm(token: string | null, requestId: string | undefin
   const [searchParams] = useSearchParams()
   const copyFromId = Number(searchParams.get('copyFrom'))
   const isCopy = !isEdit && Number.isInteger(copyFromId) && copyFromId > 0
+  const requestedCategoryId = searchParams.get('categoryId')
   const [categories, setCategories] = useState<ServiceCategory[]>([])
   const [catalogueServices, setCatalogueServices] = useState<CatalogueService[]>([])
   const [requestForm, setRequestForm] = useState<RequestFormState>(emptyRequestForm)
@@ -139,11 +145,11 @@ export function useRequestForm(token: string | null, requestId: string | undefin
           setError('We could not copy your earlier request.')
         }
 
-        const firstCategoryId = String(loadedCategories[0]?.id ?? '')
+        const categoryId = initialCategoryId(loadedCategories, requestedCategoryId)
         setRequestForm({
           ...emptyRequestForm,
-          categoryId: firstCategoryId,
-          serviceId: firstServiceIdInCategory(loadedServices, firstCategoryId),
+          categoryId,
+          serviceId: firstServiceIdInCategory(loadedServices, categoryId),
           preferredDate: tomorrowDateValue(),
         })
       } catch (loadError) {
@@ -162,7 +168,7 @@ export function useRequestForm(token: string | null, requestId: string | undefin
     return () => {
       isMounted = false
     }
-  }, [copyFromId, isCopy, isEdit, parsedRequestId, token])
+  }, [copyFromId, isCopy, isEdit, parsedRequestId, requestedCategoryId, token])
 
   function updateField(field: keyof RequestFormState, value: string) {
     setRequestForm((current) => ({ ...current, [field]: value }))

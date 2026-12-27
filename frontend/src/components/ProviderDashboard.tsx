@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { ProviderWorkDashboard } from '../dashboard/provider/ProviderWorkDashboard'
 import { formatStatus } from '../providers/formatStatus'
 import {
   getCompletedSetupCount,
@@ -25,6 +26,10 @@ export function ProviderDashboard() {
         <p>Loading provider dashboard...</p>
       </section>
     )
+  }
+
+  if (profile?.verificationStatus === 'Verified') {
+    return <ProviderWorkDashboard token={token} fullName={user.fullName} profile={profile} />
   }
 
   const steps = getProviderSetupSteps(profile)

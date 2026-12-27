@@ -3,7 +3,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { cancelServiceRequest, type ServiceRequest } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { DataTable, type DataTableColumn } from '../components/DataTable'
+import type { DataTableColumn } from '../components/DataTable'
+import { describeService, PAYMENT_STATUS_OPTIONS, REQUEST_STATUS_OPTIONS } from '../components/filters/bookingFilters'
+import { FilteredDataTable } from '../components/filters/FilteredDataTable'
+import type { RowFilter } from '../components/filters/tableFilters'
 import { StatusPill } from '../components/StatusPill'
 import {
   formatPreferredSlot,
@@ -16,6 +19,27 @@ import { useOwnServiceRequests } from '../customers/useOwnServiceRequests'
 import { formatInr } from '../shared/formatInr'
 
 const REQUEST_REFRESH_MS = 15_000
+
+const REQUEST_FILTERS: RowFilter<ServiceRequest>[] = [
+  { key: 'service', label: 'Service', type: 'text', getValue: describeService },
+  { key: 'provider', label: 'Provider', type: 'text', getValue: (request) => request.matchedProvider?.businessName },
+  { key: 'address', label: 'Address', type: 'text', getValue: (request) => request.address },
+  { key: 'slot', label: 'Preferred slot', type: 'dateRange', getValue: (request) => request.preferredDate },
+  {
+    key: 'status',
+    label: 'Status',
+    type: 'select',
+    options: REQUEST_STATUS_OPTIONS,
+    getValue: (request) => request.status,
+  },
+  {
+    key: 'paymentStatus',
+    label: 'Payment',
+    type: 'select',
+    options: PAYMENT_STATUS_OPTIONS,
+    getValue: (request) => request.matchedProvider?.paymentStatus,
+  },
+]
 
 interface RequestsLocationState {
   statusMessage?: string
@@ -165,7 +189,8 @@ export function CustomerRequestsPage() {
       ) : null}
 
       <section className="workspace-card">
-        <DataTable
+        <FilteredDataTable
+          filters={REQUEST_FILTERS}
           columns={columns}
           rows={requests}
           getRowId={(request) => request.id}

@@ -6,9 +6,23 @@ import {
   type AdminProviderSummary,
 } from '../api/providerApi'
 import { ConfirmDialog } from './ConfirmDialog'
-import { DataTable, type DataTableColumn } from './DataTable'
+import type { DataTableColumn } from './DataTable'
+import { FilteredDataTable } from './filters/FilteredDataTable'
+import { statusOptions, type RowFilter } from './filters/tableFilters'
 import type { RowAction } from './RowActionsMenu'
 import { StatusPill } from './StatusPill'
+
+const PROVIDER_FILTERS: RowFilter<AdminProviderSummary>[] = [
+  { key: 'name', label: 'Name', type: 'text', getValue: (provider) => provider.businessName },
+  { key: 'address', label: 'Address', type: 'text', getValue: (provider) => provider.address },
+  {
+    key: 'status',
+    label: 'Status',
+    type: 'select',
+    options: statusOptions(['Draft', 'PendingVerification', 'Verified', 'Rejected', 'Suspended']),
+    getValue: (provider) => provider.verificationStatus,
+  },
+]
 
 interface AdminProvidersPanelProps {
   token: string
@@ -105,7 +119,8 @@ export function AdminProvidersPanel({ token }: AdminProvidersPanelProps) {
   return (
     <>
       <section className="workspace-card">
-        <DataTable
+        <FilteredDataTable
+          filters={PROVIDER_FILTERS}
           columns={columns}
           rows={providers}
           getRowId={(provider) => provider.id}

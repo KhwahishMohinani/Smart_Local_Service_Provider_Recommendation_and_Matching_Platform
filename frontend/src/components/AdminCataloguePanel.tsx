@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   deleteCatalogueService,
@@ -9,6 +9,8 @@ import {
 } from '../api/catalogueApi'
 import { formatInr } from '../shared/formatInr'
 import { DataTable, type DataTableColumn } from './DataTable'
+import { FilteredDataTable } from './filters/FilteredDataTable'
+import type { RowFilter } from './filters/tableFilters'
 
 interface AdminCataloguePanelProps {
   token: string
@@ -37,6 +39,21 @@ export function AdminCataloguePanel({ token }: AdminCataloguePanelProps) {
 
   const activeCategories = categories.filter((category) => category.isActive)
   const activeServices = services.filter((service) => service.isActive)
+  const serviceFilters = useMemo<RowFilter<CatalogueService>[]>(
+    () => [
+      { key: 'service', label: 'Service', type: 'text', getValue: (service) => service.name },
+      {
+        key: 'category',
+        label: 'Category',
+        type: 'select',
+        options: categories
+          .filter((category) => category.isActive)
+          .map((category) => ({ value: String(category.id), label: category.name })),
+        getValue: (service) => String(service.categoryId),
+      },
+    ],
+    [categories],
+  )
 
   function applyCatalogue(catalogue: AdminCatalogueData) {
     setCategories(catalogue.categories)
@@ -155,7 +172,8 @@ export function AdminCataloguePanel({ token }: AdminCataloguePanelProps) {
           <p className="field-hint">Add a category before publishing a service.</p>
         ) : null}
 
-        <DataTable
+        <FilteredDataTable
+          filters={serviceFilters}
           columns={serviceColumns}
           rows={activeServices}
           getRowId={(service) => service.id}

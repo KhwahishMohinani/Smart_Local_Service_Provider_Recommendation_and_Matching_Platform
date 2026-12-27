@@ -1,10 +1,23 @@
-import { Link } from 'react-router-dom'
+import { Briefcase, CalendarCheck, FileClock, Users } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { getAdminDashboard, type AdminDashboardSummary } from '../api/adminDashboardApi'
 import { useAuth } from '../auth/useAuth'
+import { DailyActivityChart } from '../dashboard/admin/DailyActivityChart'
+import { NeedsAttentionPanel } from '../dashboard/admin/NeedsAttentionPanel'
+import { TopServicesPanel } from '../dashboard/admin/TopServicesPanel'
+import { formatMonth, toMonthKey } from '../dashboard/dashboardDates'
+import { DashboardError, DashboardLoading, DashboardPanel } from '../dashboard/DashboardPanel'
+import { StatCard, StatCardGrid } from '../dashboard/StatCard'
+import { formatRupees } from '../shared/formatInr'
+import { useAsyncData } from '../shared/useAsyncData'
 
 export function AdminDashboard() {
-  const { user } = useAuth()
+  const { user, token } = useAuth()
+  const [month, setMonth] = useState(() => toMonthKey(new Date()))
+  const loadDashboard = useMemo(() => (token ? () => getAdminDashboard(token, month) : null), [token, month])
+  const { data: dashboard, error, isLoading } = useAsyncData(loadDashboard, 'Unable to load the dashboard.')
 
-  if (!user) {
+  if (!user || !token) {
     return null
   }
 
@@ -13,38 +26,101 @@ export function AdminDashboard() {
       <section className="workspace-hero">
         <div>
           <h1>Welcome, {user.fullName}</h1>
-          <p>Manage service providers and keep the service catalogue up to date.</p>
+          <p>Track bookings, providers, and the work that needs your review.</p>
         </div>
+        <label className="month-picker">
+          Month
+          <input
+            type="month"
+            value={month}
+            min="2000-01"
+            max="2100-12"
+            onChange={(event) => {
+              if (event.target.value && event.target.validity.valid) {
+                setMonth(event.target.value)
+              }
+            }}
+          />
+        </label>
       </section>
 
-      <div className="dashboard-grid">
-        <section className="workspace-card">
-          <p className="role-pill">Admin</p>
-          <h2>Service providers</h2>
-          <p>Review every provider, open a profile, then approve, reject, or suspend.</p>
-          <Link className="primary-link" to="/providers">
-            Open service providers
-          </Link>
-        </section>
-
-        <section className="workspace-card">
-          <p className="role-pill">Admin</p>
-          <h2>Services</h2>
-          <p>Keep published catalogue services and customer prices current.</p>
-          <Link className="primary-link" to="/catalogue">
-            Open services
-          </Link>
-        </section>
-
-        <section className="workspace-card">
-          <p className="role-pill">Admin</p>
-          <h2>Unpaid jobs</h2>
-          <p>Unblock a customer if a completed job was paid offline but never marked received.</p>
-          <Link className="primary-link" to="/unpaid-jobs">
-            Open unpaid jobs
-          </Link>
-        </section>
-      </div>
+      {isLoading ? <DashboardLoading message="Loading admin dashboard..." /> : null}
+      <DashboardError message={error} />
+      {dashboard ? <AdminDashboardContent dashboard={dashboard} /> : null}
     </div>
+  )
+}
+
+function AdminDashboardContent({ dashboard }: { dashboard: AdminDashboardSummary }) {
+  const monthLabel = formatMonth(dashboard.month)
+  const monthlyBookings = dashboard.dailyActivity.reduce((total, day) => total + day.bookingCount, 0)
+
+  return (
+    <>
+      <StatCardGrid>
+        <StatCard
+          icon={Users}
+          tone="accent"
+          label="Total Customers"
+          value={dashboard.totalCustomers}
+          detail={`+${dashboard.newCustomersInMonth} in ${monthLabel}`}
+          to="/customers"
+        />
+        <StatCard
+          icon={Briefcase}
+          tone="green"
+          label="Total Providers"
+          value={dashboard.totalProviders}
+          detail={`${dashboard.verifiedProviders} verified`}
+          to="/providers"
+        />
+        <StatCard
+          icon={CalendarCheck}
+          tone="amber"
+          label="Total Bookings"
+          value={dashboard.totalBookings}
+          to="/admin/bookings"
+        />
+        <StatCard
+          icon={FileClock}
+          tone="red"
+          label="Pending Verifications"
+          value={dashboard.pendingVerifications}
+          to="/providers"
+        />
+      </StatCardGrid>
+
+      <DashboardPanel title="Bookings over time" subtitle={`${monthlyBookings} bookings scheduled in ${monthLabel}`}>
+        <DailyActivityChart
+          activity={dashboard.dailyActivity}
+          metric="bookingCount"
+          metricLabel="Bookings"
+          emptyMessage="No bookings were scheduled in this month."
+          formatValue={String}
+        />
+      </DashboardPanel>
+
+      <div className="dashboard-columns">
+        <DashboardPanel
+          title="Booking value"
+          subtitle={`${formatRupees(dashboard.bookingValue)} from completed jobs · ${dashboard.commissionPercent}% commission ${formatRupees(dashboard.commissionAmount)}`}
+        >
+          <DailyActivityChart
+            activity={dashboard.dailyActivity}
+            metric="bookingValue"
+            metricLabel="Booking value"
+            emptyMessage="No jobs were completed in this month."
+            formatValue={formatRupees}
+          />
+        </DashboardPanel>
+        <TopServicesPanel services={dashboard.topServices} monthLabel={monthLabel} />
+      </div>
+
+      <NeedsAttentionPanel
+        pendingProviders={dashboard.pendingProviders}
+        pendingVerifications={dashboard.pendingVerifications}
+        unpaidJobs={dashboard.unpaidJobs}
+      />
+    </>
   )
 }

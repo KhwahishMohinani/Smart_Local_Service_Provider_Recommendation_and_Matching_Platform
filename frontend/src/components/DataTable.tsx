@@ -8,7 +8,7 @@ export interface DataTableColumn<T> {
   align?: 'left' | 'right'
 }
 
-interface DataTableProps<T> {
+export interface DataTableProps<T> {
   columns: DataTableColumn<T>[]
   rows: T[]
   getRowId: (row: T) => string | number

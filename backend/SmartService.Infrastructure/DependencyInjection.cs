@@ -6,10 +6,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using SmartService.Application.AdminDirectory;
 using SmartService.Application.Auth;
 using SmartService.Application.Availability;
 using SmartService.Application.Bookings;
 using SmartService.Application.Catalogue;
+using SmartService.Application.Dashboard;
 using SmartService.Application.Matching;
 using SmartService.Application.Providers;
 using SmartService.Application.Recommendations;
@@ -65,6 +67,8 @@ public static class DependencyInjection
         services.AddScoped<IMatchingStore, MatchingStore>();
         services.AddScoped<IBookingStore, BookingStore>();
         services.AddScoped<IBookingRatingStore, BookingRatingStore>();
+        services.AddScoped<IAdminDashboardStore, AdminDashboardStore>();
+        services.AddScoped<IAdminDirectoryStore, AdminDirectoryStore>();
         services.AddScoped<IIdentityDocumentStore, IdentityDocumentStore>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddHttpClient<IGeocodingService, NominatimGeocodingService>(client =>

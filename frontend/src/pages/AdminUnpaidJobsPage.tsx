@@ -2,10 +2,21 @@ import { useEffect, useState } from 'react'
 import { getAdminUnpaidBookings, markAdminBookingPaid, type Booking } from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { DataTable, type DataTableColumn } from '../components/DataTable'
+import type { DataTableColumn } from '../components/DataTable'
+import { bookingFilters } from '../components/filters/bookingFilters'
+import { FilteredDataTable } from '../components/filters/FilteredDataTable'
+import type { RowFilter } from '../components/filters/tableFilters'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
 import { formatInr } from '../shared/formatInr'
+
+const UNPAID_JOB_FILTERS: RowFilter<Booking>[] = [
+  bookingFilters.service,
+  bookingFilters.customer,
+  bookingFilters.provider,
+  bookingFilters.address,
+  bookingFilters.slot,
+]
 
 export function AdminUnpaidJobsPage() {
   const { token } = useAuth()
@@ -123,7 +134,8 @@ export function AdminUnpaidJobsPage() {
       </section>
 
       <section className="workspace-card">
-        <DataTable
+        <FilteredDataTable
+          filters={UNPAID_JOB_FILTERS}
           columns={columns}
           rows={bookings}
           getRowId={(booking) => booking.id}

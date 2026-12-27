@@ -1,10 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using SmartService.Application.AdminDirectory;
 using SmartService.Application.Auth;
 using SmartService.Application.Availability;
 using SmartService.Application.Bookings;
 using SmartService.Application.Catalogue;
 using SmartService.Application.Common.Time;
+using SmartService.Application.Dashboard;
 using SmartService.Application.Matching;
 using SmartService.Application.Providers;
 using SmartService.Application.Recommendations;
@@ -33,6 +35,8 @@ public static class DependencyInjection
         services.AddScoped<IMatchingService, MatchingService>();
         services.AddScoped<IBookingService, BookingService>();
         services.AddScoped<IBookingRatingService, BookingRatingService>();
+        services.AddScoped<IAdminDashboardService, AdminDashboardService>();
+        services.AddScoped<IAdminDirectoryService, AdminDirectoryService>();
         return services;
     }
 }
