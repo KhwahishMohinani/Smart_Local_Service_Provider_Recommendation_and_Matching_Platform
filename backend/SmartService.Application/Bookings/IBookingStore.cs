@@ -61,7 +61,7 @@ public interface IBookingStore
     /// Stores <paramref name="otp"/> only when the booking is still accepted and has no start code.
     /// The tracked booking is refreshed either way, so it holds the code that was saved.
     /// </summary>
-    Task IssueStartOtpIfMissingAsync(int bookingId, string otp, CancellationToken cancellationToken);
+    Task<bool> IssueStartOtpIfMissingAsync(int bookingId, string otp, CancellationToken cancellationToken);
 
     /// <summary>
     /// Replaces the start code and resets failed attempts while the booking is still accepted.

@@ -25,6 +25,20 @@ $bytes = New-Object byte[] 64
 
 Open a new terminal afterwards so it picks up the variable.
 
+## Configure email
+
+Email is off by default. The API sends mail over SMTP with MailKit and is set up for Gmail (`smtp.gmail.com`, port `587`). Use a Gmail account with 2-Step Verification and an app password, and store the credentials as environment variables:
+
+```powershell
+[Environment]::SetEnvironmentVariable('Smtp__Username', 'your-project@gmail.com', 'User')
+[Environment]::SetEnvironmentVariable('Smtp__Enabled', 'true', 'User')
+$secret = Read-Host 'Gmail app password' -AsSecureString; [Environment]::SetEnvironmentVariable('Smtp__Password', ([System.Net.NetworkCredential]::new('', $secret).Password -replace '\s', ''), 'User')
+```
+
+Open a new terminal afterwards so it picks up the variables.
+
+Emails are queued in the database and sent in the background. They cover password resets, new job offers, booking confirmations, cancellations, missed starts, completion, payment, unmatched requests, and the customer's start code. Addresses on `company.com` and `example.com` are skipped, so the demo accounts never receive mail. Change this in `Email:BlockedDomains`, or limit delivery to specific addresses with `Email:AllowedRecipients`.
+
 ## Run the backend
 
 ```powershell

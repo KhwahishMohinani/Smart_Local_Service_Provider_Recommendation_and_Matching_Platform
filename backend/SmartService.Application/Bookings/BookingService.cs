@@ -2,6 +2,7 @@ using SmartService.Application.Bookings.Dtos;
 using SmartService.Application.Common.Exceptions;
 using SmartService.Application.Common.Time;
 using SmartService.Application.Matching;
+using SmartService.Application.Notifications;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
 
@@ -14,12 +15,18 @@ public sealed class BookingService : IBookingService
 
     private readonly IBookingStore _bookingStore;
     private readonly IMatchingService _matchingService;
+    private readonly IEmailNotificationService _notifications;
     private readonly IPlatformClock _clock;
 
-    public BookingService(IBookingStore bookingStore, IMatchingService matchingService, IPlatformClock clock)
+    public BookingService(
+        IBookingStore bookingStore,
+        IMatchingService matchingService,
+        IEmailNotificationService notifications,
+        IPlatformClock clock)
     {
         _bookingStore = bookingStore;
         _matchingService = matchingService;
+        _notifications = notifications;
         _clock = clock;
     }
 
@@ -69,9 +76,15 @@ public sealed class BookingService : IBookingService
             throw new RequestValidationException("A start code can only be generated before the job starts.");
         }
 
-        if (!await _bookingStore.TryReplaceStartOtpAsync(booking.Id, BookingStartRules.GenerateOtp(), cancellationToken))
+        await using (var transaction = await _bookingStore.BeginTransactionAsync(cancellationToken))
         {
-            throw new RequestValidationException("This booking was just changed by someone else.");
+            if (!await _bookingStore.TryReplaceStartOtpAsync(booking.Id, BookingStartRules.GenerateOtp(), cancellationToken))
+            {
+                throw new RequestValidationException("This booking was just changed by someone else.");
+            }
+
+            await _notifications.StartCodeIssuedAsync(booking, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
 
         return await LoadCustomerBookingAsync(bookingId, cancellationToken);
@@ -270,9 +283,15 @@ public sealed class BookingService : IBookingService
             throw new RequestValidationException("This job is already marked paid.");
         }
 
-        if (!await _bookingStore.TryMarkPaidAsync(booking.Id, paidByUserId, _clock.UtcNow, cancellationToken))
+        await using (var transaction = await _bookingStore.BeginTransactionAsync(cancellationToken))
         {
-            throw new RequestValidationException("This booking was just changed by someone else.");
+            if (!await _bookingStore.TryMarkPaidAsync(booking.Id, paidByUserId, _clock.UtcNow, cancellationToken))
+            {
+                throw new RequestValidationException("This booking was just changed by someone else.");
+            }
+
+            await _notifications.BookingPaidAsync(booking, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
 
         return await BookingMapper.LoadResponseAsync(
@@ -347,6 +366,11 @@ public sealed class BookingService : IBookingService
         booking.StartOtp = null;
         booking.StartOtpFailedAttempts = 0;
         await _bookingStore.SaveChangesAsync(cancellationToken);
+        await _notifications.BookingStatusChangedAsync(
+            booking,
+            BookingStatus.Cancelled,
+            BookingActor.System,
+            cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
@@ -410,6 +434,7 @@ public sealed class BookingService : IBookingService
         }
 
         await _bookingStore.SaveChangesAsync(cancellationToken);
+        await _notifications.BookingStatusChangedAsync(booking, targetStatus, actor, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
@@ -420,7 +445,13 @@ public sealed class BookingService : IBookingService
             return;
         }
 
-        await _bookingStore.IssueStartOtpIfMissingAsync(booking.Id, BookingStartRules.GenerateOtp(), cancellationToken);
+        await using var transaction = await _bookingStore.BeginTransactionAsync(cancellationToken);
+        if (await _bookingStore.IssueStartOtpIfMissingAsync(booking.Id, BookingStartRules.GenerateOtp(), cancellationToken))
+        {
+            await _notifications.StartCodeIssuedAsync(booking, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private void EnsureStartWindowIsOpen(Booking booking)

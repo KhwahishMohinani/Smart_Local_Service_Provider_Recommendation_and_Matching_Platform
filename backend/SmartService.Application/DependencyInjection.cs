@@ -9,6 +9,7 @@ using SmartService.Application.Catalogue;
 using SmartService.Application.Common.Time;
 using SmartService.Application.Dashboard;
 using SmartService.Application.Matching;
+using SmartService.Application.Notifications;
 using SmartService.Application.Providers;
 using SmartService.Application.Recommendations;
 using SmartService.Application.ServiceRequests;
@@ -26,6 +27,11 @@ public static class DependencyInjection
             new PlatformClock(provider.GetRequiredService<TimeProvider>(), timeZone));
 
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IPasswordResetService, PasswordResetService>();
+        services.AddScoped<IEmailNotificationService, EmailNotificationService>();
+        services.AddSingleton<EmailTemplates>();
+        services.AddScoped<IEmailComposer, EmailComposer>();
+        services.AddScoped<IEmailDispatcher, EmailDispatcher>();
         services.AddScoped<IAccountProfileService, AccountProfileService>();
         services.AddScoped<ICatalogueService, CatalogueService>();
         services.AddScoped<IProviderProfileService, ProviderProfileService>();

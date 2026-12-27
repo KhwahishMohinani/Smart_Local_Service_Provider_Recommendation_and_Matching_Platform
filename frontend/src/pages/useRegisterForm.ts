@@ -24,15 +24,25 @@ export function validateFullName(value: string): string {
     : ''
 }
 
+export function validateEmail(value: string): string {
+  if (!value.trim()) {
+    return 'Email is required.'
+  }
+
+  return EMAIL_PATTERN.test(value.trim()) ? '' : 'Enter a valid email address.'
+}
+
+export function validatePassword(value: string): string {
+  if (!value) {
+    return 'Password is required.'
+  }
+
+  return PASSWORD_PATTERN.test(value) ? '' : `Password must be ${PASSWORD_REQUIREMENTS}.`
+}
+
 const validators: Record<RegisterField, (value: string) => string> = {
   fullName: validateFullName,
-  email(value) {
-    if (!value.trim()) {
-      return 'Email is required.'
-    }
-
-    return EMAIL_PATTERN.test(value.trim()) ? '' : 'Enter a valid email address.'
-  },
+  email: validateEmail,
   mobileNumber(value) {
     if (!value.trim()) {
       return 'Mobile number is required.'
@@ -40,13 +50,7 @@ const validators: Record<RegisterField, (value: string) => string> = {
 
     return MOBILE_NUMBER_PATTERN.test(value.trim()) ? '' : 'Enter a valid mobile number with 10 to 15 digits.'
   },
-  password(value) {
-    if (!value) {
-      return 'Password is required.'
-    }
-
-    return PASSWORD_PATTERN.test(value) ? '' : `Password must be ${PASSWORD_REQUIREMENTS}.`
-  },
+  password: validatePassword,
 }
 
 const emptyValues: RegisterValues = { fullName: '', email: '', mobileNumber: '', password: '' }

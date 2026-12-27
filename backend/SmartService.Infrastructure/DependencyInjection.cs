@@ -14,9 +14,11 @@ using SmartService.Application.Bookings;
 using SmartService.Application.Catalogue;
 using SmartService.Application.Dashboard;
 using SmartService.Application.Matching;
+using SmartService.Application.Notifications;
 using SmartService.Application.Providers;
 using SmartService.Application.Recommendations;
 using SmartService.Application.ServiceRequests;
+using SmartService.Infrastructure.Email;
 using SmartService.Infrastructure.Geocoding;
 using SmartService.Infrastructure.Identity;
 using SmartService.Infrastructure.Persistence;
@@ -57,9 +59,14 @@ public static class DependencyInjection
             .AddEntityFrameworkStores<ApplicationDbContext>()
             .AddDefaultTokenProviders();
 
+        services.Configure<DataProtectionTokenProviderOptions>(options =>
+            options.TokenLifespan = PasswordResetRules.TokenLifetime);
+
         AddJwtAuthentication(services);
+        AddEmail(services, configuration);
 
         services.AddScoped<IIdentityAccountService, IdentityAccountService>();
+        services.AddScoped<IPasswordResetStore, PasswordResetStore>();
         services.AddScoped<IAccountProfileStore, AccountProfileStore>();
         services.AddScoped<ICatalogueStore, CatalogueStore>();
         services.AddScoped<IProviderProfileStore, ProviderProfileStore>();
@@ -81,6 +88,31 @@ public static class DependencyInjection
         });
 
         return services;
+    }
+
+    private static void AddEmail(IServiceCollection services, IConfiguration configuration)
+    {
+        services
+            .AddOptions<SmtpOptions>()
+            .Bind(configuration.GetSection(SmtpOptions.SectionName))
+            .Validate(
+                options => options.IsUsable(),
+                "Smtp:Host, Smtp:Port, Smtp:Username and Smtp:Password must be set when Smtp:Enabled is true.")
+            .ValidateOnStart();
+
+        services
+            .AddOptions<EmailOptions>()
+            .Bind(configuration.GetSection(EmailOptions.SectionName))
+            .Validate(options => options.HasUsableFrontendUrl(), "Email:FrontendUrl must be an absolute http or https URL.")
+            .ValidateOnStart();
+
+        services.AddSingleton(provider =>
+            provider.GetRequiredService<IOptions<EmailOptions>>().Value
+                .ToSettings(provider.GetRequiredService<IOptions<SmtpOptions>>().Value.Enabled));
+
+        services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        services.AddScoped<IEmailOutbox, EmailOutbox>();
+        services.AddScoped<IEmailContentStore, EmailContentStore>();
     }
 
     private static void AddJwtAuthentication(IServiceCollection services)
