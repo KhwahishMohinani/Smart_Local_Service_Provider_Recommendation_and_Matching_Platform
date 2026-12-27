@@ -24,6 +24,7 @@ import { CustomerRequestFormPage } from './pages/CustomerRequestFormPage'
 import { CustomerRequestStatusPage } from './pages/CustomerRequestStatusPage'
 import { CustomerRequestsPage } from './pages/CustomerRequestsPage'
 import { DashboardPage } from './pages/DashboardPage'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { LoginPage } from './pages/LoginPage'
 import { MyProfilePage } from './pages/MyProfilePage'
 import { ProviderAvailabilityPage } from './pages/ProviderAvailabilityPage'
@@ -33,6 +34,7 @@ import { ProviderOffersPage } from './pages/ProviderOffersPage'
 import { ProviderProfilePage } from './pages/ProviderProfilePage'
 import { ProviderServicesPage } from './pages/ProviderServicesPage'
 import { RegisterPage } from './pages/RegisterPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage'
 
 export default function App() {
   return (
@@ -42,6 +44,8 @@ export default function App() {
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route element={<ProtectedRoute />}>
             <Route
               element={

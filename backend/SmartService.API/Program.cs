@@ -1,4 +1,5 @@
 using SmartService.API.BackgroundJobs;
+using SmartService.API.Extensions;
 using SmartService.API.Middleware;
 using SmartService.Application;
 using SmartService.Infrastructure;
@@ -11,8 +12,10 @@ builder.Services.AddInfrastructure(builder.Configuration);
 if (!builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddHostedService<MatchingBackgroundService>();
+    builder.Services.AddHostedService<EmailBackgroundService>();
 }
 
+builder.Services.AddPasswordResetRateLimiting(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -42,6 +45,7 @@ if (!app.Environment.IsEnvironment("Testing"))
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseCors("Frontend");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

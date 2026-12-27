@@ -5,6 +5,7 @@ using SmartService.Application.Bookings.Dtos;
 using SmartService.Application.Common.Exceptions;
 using SmartService.Application.Common.Time;
 using SmartService.Application.Matching.Dtos;
+using SmartService.Application.Notifications;
 using SmartService.Application.Recommendations;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
@@ -17,6 +18,7 @@ public sealed class MatchingService : IMatchingService
     private readonly IBookingStore _bookingStore;
     private readonly IRecommendationService _recommendationService;
     private readonly IProviderAvailabilityChecker _availabilityChecker;
+    private readonly IEmailNotificationService _notifications;
     private readonly IPlatformClock _clock;
     private readonly ILogger<MatchingService> _logger;
 
@@ -25,6 +27,7 @@ public sealed class MatchingService : IMatchingService
         IBookingStore bookingStore,
         IRecommendationService recommendationService,
         IProviderAvailabilityChecker availabilityChecker,
+        IEmailNotificationService notifications,
         IPlatformClock clock,
         ILogger<MatchingService> logger)
     {
@@ -32,6 +35,7 @@ public sealed class MatchingService : IMatchingService
         _bookingStore = bookingStore;
         _recommendationService = recommendationService;
         _availabilityChecker = availabilityChecker;
+        _notifications = notifications;
         _clock = clock;
         _logger = logger;
     }
@@ -176,6 +180,7 @@ public sealed class MatchingService : IMatchingService
 
             if (await _matchingStore.TryAddBookingAsync(booking, cancellationToken))
             {
+                await _notifications.BookingConfirmedAsync(booking, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 return await BookingMapper.LoadResponseAsync(
                     _bookingStore,
@@ -316,9 +321,15 @@ public sealed class MatchingService : IMatchingService
             return;
         }
 
+        await MarkNoProviderFoundAsync(serviceRequest, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private async Task MarkNoProviderFoundAsync(ServiceRequest serviceRequest, CancellationToken cancellationToken)
+    {
         serviceRequest.Status = ServiceRequestStatus.NoProviderFound;
         await _matchingStore.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        await _notifications.NoProviderFoundAsync(serviceRequest, cancellationToken);
     }
 
     private async Task OfferToNextCandidateAsync(ServiceRequest serviceRequest, CancellationToken cancellationToken)
@@ -332,8 +343,7 @@ public sealed class MatchingService : IMatchingService
         var deadline = serviceRequest.MatchingDeadlineUtc ?? now;
         if (!MatchingTimeRules.CanStillOffer(now, deadline))
         {
-            serviceRequest.Status = ServiceRequestStatus.NoProviderFound;
-            await _matchingStore.SaveChangesAsync(cancellationToken);
+            await MarkNoProviderFoundAsync(serviceRequest, cancellationToken);
             return;
         }
 
@@ -359,24 +369,23 @@ public sealed class MatchingService : IMatchingService
             }
 
             candidate.Status = MatchCandidateStatus.Offered;
-            await _matchingStore.AddOfferAsync(
-                new RequestOffer
-                {
-                    ServiceRequestId = serviceRequest.Id,
-                    ProviderProfileId = candidate.ProviderProfileId,
-                    MatchCandidateId = candidate.Id,
-                    Status = RequestOfferStatus.Offered,
-                    OfferedAtUtc = now,
-                    ExpiresAtUtc = MatchingTimeRules.OfferExpiryUtc(now, deadline)
-                },
-                cancellationToken);
+            var offer = new RequestOffer
+            {
+                ServiceRequestId = serviceRequest.Id,
+                ProviderProfileId = candidate.ProviderProfileId,
+                MatchCandidateId = candidate.Id,
+                Status = RequestOfferStatus.Offered,
+                OfferedAtUtc = now,
+                ExpiresAtUtc = MatchingTimeRules.OfferExpiryUtc(now, deadline)
+            };
+            await _matchingStore.AddOfferAsync(offer, cancellationToken);
             _matchingStore.MarkRequestChanged(serviceRequest);
             await _matchingStore.SaveChangesAsync(cancellationToken);
+            await _notifications.OfferCreatedAsync(offer, provider!.UserId, cancellationToken);
             return;
         }
 
-        serviceRequest.Status = ServiceRequestStatus.NoProviderFound;
-        await _matchingStore.SaveChangesAsync(cancellationToken);
+        await MarkNoProviderFoundAsync(serviceRequest, cancellationToken);
     }
 
     private async Task<ProviderProfile> GetRequiredProviderAsync(string providerUserId, CancellationToken cancellationToken)

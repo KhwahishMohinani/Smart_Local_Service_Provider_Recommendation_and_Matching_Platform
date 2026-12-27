@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { PasswordField } from '../components/PasswordField'
 import { RequiredLabel } from '../components/RequiredLabel'
@@ -7,6 +7,8 @@ import { RequiredLabel } from '../components/RequiredLabel'
 export function LoginPage() {
   const { isAuthenticated, login } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const wasPasswordReset = Boolean((location.state as { passwordReset?: boolean } | null)?.passwordReset)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -38,6 +40,12 @@ export function LoginPage() {
         <h1>Sign in to continue</h1>
         <p className="lede">Find, book, and manage trusted local professionals from one place.</p>
 
+        {wasPasswordReset ? (
+          <p className="form-success" role="status">
+            Your password was reset. Sign in with your new password.
+          </p>
+        ) : null}
+
         <form className="auth-form" onSubmit={handleSubmit}>
           <label>
             <RequiredLabel>Email</RequiredLabel>
@@ -59,6 +67,10 @@ export function LoginPage() {
             onChange={setPassword}
             required
           />
+
+          <p className="forgot-password-link">
+            <Link to="/forgot-password" state={{ email }}>Forgot password?</Link>
+          </p>
 
           {error ? <p className="form-error" role="alert">{error}</p> : null}
 
