@@ -1,4 +1,4 @@
-namespace SmartService.Application.Auth.Exceptions;
+namespace SmartService.Application.Common.Exceptions;
 
 public sealed class RequestValidationException : Exception
 {

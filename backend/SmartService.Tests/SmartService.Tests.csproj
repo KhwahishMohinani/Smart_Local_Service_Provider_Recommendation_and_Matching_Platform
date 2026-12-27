@@ -21,6 +21,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="xunit.runner.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\SmartService.API\SmartService.API.csproj" />
     <ProjectReference Include="..\SmartService.Application\SmartService.Application.csproj" />
     <ProjectReference Include="..\SmartService.Domain\SmartService.Domain.csproj" />
