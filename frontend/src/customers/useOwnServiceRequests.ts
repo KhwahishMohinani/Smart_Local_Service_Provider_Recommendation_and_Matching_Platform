@@ -1,47 +1,18 @@
-import { useCallback, useEffect, useState } from 'react'
-import { getOwnServiceRequests, type ServiceRequest } from '../api/serviceRequestApi'
+import { useCallback, useMemo } from 'react'
+import { getOwnServiceRequests } from '../api/serviceRequestApi'
+import { useAsyncData } from '../shared/useAsyncData'
 
 export function useOwnServiceRequests(token: string | null) {
-  const [requests, setRequests] = useState<ServiceRequest[]>([])
-  const [error, setError] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
-
-  useEffect(() => {
-    if (!token) {
-      return
-    }
-
-    let isMounted = true
-
-    getOwnServiceRequests(token)
-      .then((loadedRequests) => {
-        if (isMounted) {
-          setRequests(loadedRequests)
-        }
-      })
-      .catch((loadError: unknown) => {
-        if (isMounted) {
-          setError(loadError instanceof Error ? loadError.message : 'Unable to load your requests.')
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      })
-
-    return () => {
-      isMounted = false
-    }
-  }, [token])
+  const loadRequests = useMemo(() => (token ? () => getOwnServiceRequests(token) : null), [token])
+  const { data, setData, error, isLoading } = useAsyncData(loadRequests, 'Unable to load your requests.')
 
   const refresh = useCallback(async () => {
     if (!token) {
       return
     }
 
-    setRequests(await getOwnServiceRequests(token))
-  }, [token])
+    setData(await getOwnServiceRequests(token))
+  }, [token, setData])
 
-  return { requests, error, isLoading, refresh }
+  return { requests: data ?? [], error, isLoading, refresh }
 }
