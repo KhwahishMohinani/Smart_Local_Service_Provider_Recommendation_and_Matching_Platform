@@ -2,6 +2,9 @@ namespace SmartService.Domain.Enums;
 
 public enum ServiceRequestStatus
 {
-    Open = 0,
-    Cancelled = 1
+    Matching = 0,
+    Cancelled = 1,
+    Booked = 2,
+    NoProviderFound = 3,
+    Expired = 4
 }

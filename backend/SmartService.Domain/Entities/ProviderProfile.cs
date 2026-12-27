@@ -48,4 +48,8 @@ public sealed class ProviderProfile
     public ICollection<ProviderCategory> CategoryExperiences { get; set; } = new List<ProviderCategory>();
 
     public ICollection<ProviderService> OfferedServices { get; set; } = new List<ProviderService>();
+
+    public ICollection<ProviderWorkingHours> WorkingHours { get; set; } = new List<ProviderWorkingHours>();
+
+    public ICollection<ProviderTimeOff> TimeOff { get; set; } = new List<ProviderTimeOff>();
 }

@@ -42,6 +42,8 @@ public sealed class ExceptionHandlingMiddleware
                 (HttpStatusCode.Forbidden, forbiddenException.Message, Array.Empty<string>()),
             ResourceNotFoundException notFoundException =>
                 (HttpStatusCode.NotFound, notFoundException.Message, Array.Empty<string>()),
+            ConcurrencyConflictException conflictException =>
+                (HttpStatusCode.Conflict, conflictException.Message, Array.Empty<string>()),
             RegistrationFailedException registrationException =>
                 (HttpStatusCode.BadRequest, registrationException.Message, registrationException.Errors),
             _ => (HttpStatusCode.InternalServerError, "An unexpected error occurred.", Array.Empty<string>())

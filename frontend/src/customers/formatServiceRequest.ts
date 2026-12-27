@@ -15,12 +15,34 @@ export function formatPreferredSlot(preferredDate: string, preferredTime: string
   })
 }
 
+/**
+ * Formats a platform-local timestamp such as a booking slot (sent without a time zone).
+ */
+export function formatLocalDateTime(value: string): string {
+  const [datePart, timePart = '00:00:00'] = value.split('T')
+  return formatPreferredSlot(datePart, timePart)
+}
+
 export function toTimeInputValue(preferredTime: string): string {
   return normalizeTime(preferredTime).slice(0, 5)
 }
 
-export function isOpenRequest(status: ServiceRequestStatus): boolean {
-  return status === 'Open'
+/**
+ * The request can still be edited or cancelled: nobody has accepted it yet.
+ */
+export function isChangeableRequest(status: ServiceRequestStatus): boolean {
+  return status === 'Matching' || status === 'NoProviderFound'
+}
+
+/**
+ * The slot passed before any provider accepted, so the customer can only start a new request.
+ */
+export function isExpiredRequest(status: ServiceRequestStatus): boolean {
+  return status === 'Expired'
+}
+
+export function isActiveRequest(status: ServiceRequestStatus): boolean {
+  return status === 'Matching' || status === 'NoProviderFound' || status === 'Booked'
 }
 
 function normalizeTime(preferredTime: string): string {
