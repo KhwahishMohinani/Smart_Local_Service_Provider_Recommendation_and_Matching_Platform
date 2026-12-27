@@ -79,6 +79,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         startSession(await registerRequest(request))
       },
       logout: endSession,
+      updateFullName(fullName: string) {
+        // Ignore a save that finishes after the user has signed out or switched accounts.
+        if (!session || getStoredSession()?.token !== session.token) {
+          return
+        }
+
+        const nextSession = { ...session, user: { ...session.user, fullName } }
+        saveSession(nextSession)
+        setSession(nextSession)
+      },
     }),
     [session, startSession, endSession],
   )

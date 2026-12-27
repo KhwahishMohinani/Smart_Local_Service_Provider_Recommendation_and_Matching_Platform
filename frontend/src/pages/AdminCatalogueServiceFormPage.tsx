@@ -157,7 +157,6 @@ export function AdminCatalogueServiceFormPage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Admin</p>
           <h1>{isEdit ? 'Edit service' : 'Add service'}</h1>
           <p>
             {isEdit

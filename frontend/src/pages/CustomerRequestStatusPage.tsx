@@ -6,6 +6,7 @@ import { useAuth } from '../auth/useAuth'
 import { BookingRatingCell } from '../components/BookingRatingCell'
 import { StatusPill } from '../components/StatusPill'
 import { formatPreferredSlot, isChangeableRequest, isExpiredRequest } from '../customers/formatServiceRequest'
+import { requestFormState, requestStatusOrigin } from '../customers/requestFormOrigin'
 import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
 import {
   useHasUnpaidCompletedBooking,
@@ -79,7 +80,6 @@ export function CustomerRequestStatusPage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Customer</p>
           <h1>Request status</h1>
           {request ? (
             <p>
@@ -205,7 +205,11 @@ function RequestStatusDetails({
             {UNPAID_JOB_MESSAGE} <Link to="/bookings">Open my bookings</Link>
           </p>
         ) : (
-          <Link className="primary-link" to={`/requests/new?copyFrom=${request.id}`}>
+          <Link
+            className="primary-link"
+            to={`/requests/new?copyFrom=${request.id}`}
+            state={requestFormState(requestStatusOrigin(request.id))}
+          >
             Request again
           </Link>
         )}

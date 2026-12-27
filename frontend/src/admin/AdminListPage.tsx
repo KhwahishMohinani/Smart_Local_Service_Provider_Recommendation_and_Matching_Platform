@@ -56,7 +56,6 @@ export function AdminListPage<T>({
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Admin</p>
           <h1>{title}</h1>
           <p>{description}</p>
         </div>

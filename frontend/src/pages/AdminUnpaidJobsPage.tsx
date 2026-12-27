@@ -124,7 +124,6 @@ export function AdminUnpaidJobsPage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Admin</p>
           <h1>Unpaid jobs</h1>
           <p>
             Completed jobs stay unpaid until the provider records offline payment. If a customer is blocked,

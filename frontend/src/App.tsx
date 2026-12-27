@@ -22,6 +22,7 @@ import { CustomerRequestStatusPage } from './pages/CustomerRequestStatusPage'
 import { CustomerRequestsPage } from './pages/CustomerRequestsPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { LoginPage } from './pages/LoginPage'
+import { MyProfilePage } from './pages/MyProfilePage'
 import { ProviderAvailabilityPage } from './pages/ProviderAvailabilityPage'
 import { ProviderBookingsPage } from './pages/ProviderBookingsPage'
 import { ProviderOffersPage } from './pages/ProviderOffersPage'
@@ -46,6 +47,7 @@ export default function App() {
               }
             >
               <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/account" element={<MyProfilePage />} />
               <Route element={<AdminRoute />}>
                 <Route path="/customers" element={<AdminCustomersPage />} />
                 <Route path="/admin/requests" element={<AdminRequestsPage />} />

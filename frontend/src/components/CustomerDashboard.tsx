@@ -1,6 +1,7 @@
 import { CalendarClock, CircleCheck, Search, Wallet } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { DASHBOARD_ORIGIN } from '../customers/requestFormOrigin'
 import { ActiveRequestsPanel } from '../dashboard/customer/ActiveRequestsPanel'
 import { BrowseServicesPanel } from '../dashboard/customer/BrowseServicesPanel'
 import { CustomerAlert } from '../dashboard/customer/CustomerAlert'
@@ -12,6 +13,7 @@ import { useCustomerActivity } from '../dashboard/customer/useCustomerActivity'
 import { DashboardError, DashboardLoading } from '../dashboard/DashboardPanel'
 import { StatCard, StatCardGrid } from '../dashboard/StatCard'
 import { formatRupees } from '../shared/formatInr'
+import { RequestServiceLink } from './RequestServiceLink'
 
 export function CustomerDashboard() {
   const { user, token } = useAuth()
@@ -40,9 +42,7 @@ function CustomerDashboardContent({ token, fullName }: { token: string; fullName
             View unpaid job
           </Link>
         ) : (
-          <Link className="primary-link" to="/requests/new">
-            Request a service
-          </Link>
+          <RequestServiceLink origin={DASHBOARD_ORIGIN} />
         )}
       </section>
 

@@ -26,20 +26,28 @@ public static class IdentitySeeder
     {
         var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
 
-        await EnsureUserAsync(userManager, "Platform Admin", "admin@company.com", UserRoleNames.Admin);
-        await EnsureUserAsync(userManager, "Demo Provider", "provider@company.com", UserRoleNames.Provider);
-        await EnsureUserAsync(userManager, "Demo Customer", "customer@company.com", UserRoleNames.Customer);
+        await EnsureUserAsync(userManager, "Platform Admin", "admin@company.com", "9000000001", UserRoleNames.Admin);
+        await EnsureUserAsync(userManager, "Demo Provider", "provider@company.com", "9000000002", UserRoleNames.Provider);
+        await EnsureUserAsync(userManager, "Demo Customer", "customer@company.com", "9000000003", UserRoleNames.Customer);
     }
 
     private static async Task EnsureUserAsync(
         UserManager<ApplicationUser> userManager,
         string fullName,
         string email,
+        string mobileNumber,
         string role)
     {
         var existingUser = await userManager.FindByEmailAsync(email);
         if (existingUser is not null)
         {
+            // Demo users seeded before mobile numbers were added get one here.
+            if (string.IsNullOrWhiteSpace(existingUser.PhoneNumber))
+            {
+                existingUser.PhoneNumber = mobileNumber;
+                await userManager.UpdateAsync(existingUser);
+            }
+
             return;
         }
 
@@ -47,6 +55,7 @@ public static class IdentitySeeder
         {
             UserName = email,
             Email = email,
+            PhoneNumber = mobileNumber,
             FullName = fullName,
             EmailConfirmed = true,
             IsActive = true,

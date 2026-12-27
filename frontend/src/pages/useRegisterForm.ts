@@ -14,16 +14,18 @@ export type RegisterField = 'fullName' | 'email' | 'mobileNumber' | 'password'
 type RegisterValues = Record<RegisterField, string>
 type RegisterErrors = Record<RegisterField, string>
 
-const validators: Record<RegisterField, (value: string) => string> = {
-  fullName(value) {
-    if (!value.trim()) {
-      return 'Full name is required.'
-    }
+export function validateFullName(value: string): string {
+  if (!value.trim()) {
+    return 'Full name is required.'
+  }
 
-    return value.trim().length > FULL_NAME_MAX_LENGTH
-      ? `Full name must be ${FULL_NAME_MAX_LENGTH} characters or fewer.`
-      : ''
-  },
+  return value.trim().length > FULL_NAME_MAX_LENGTH
+    ? `Full name must be ${FULL_NAME_MAX_LENGTH} characters or fewer.`
+    : ''
+}
+
+const validators: Record<RegisterField, (value: string) => string> = {
+  fullName: validateFullName,
   email(value) {
     if (!value.trim()) {
       return 'Email is required.'

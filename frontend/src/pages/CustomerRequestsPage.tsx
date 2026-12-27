@@ -7,12 +7,14 @@ import type { DataTableColumn } from '../components/DataTable'
 import { describeService, PAYMENT_STATUS_OPTIONS, REQUEST_STATUS_OPTIONS } from '../components/filters/bookingFilters'
 import { FilteredDataTable } from '../components/filters/FilteredDataTable'
 import type { RowFilter } from '../components/filters/tableFilters'
+import { RequestServiceLink } from '../components/RequestServiceLink'
 import { StatusPill } from '../components/StatusPill'
 import {
   formatPreferredSlot,
   isChangeableRequest,
   isExpiredRequest,
 } from '../customers/formatServiceRequest'
+import { requestFormState, REQUESTS_ORIGIN } from '../customers/requestFormOrigin'
 import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
 import { useHasUnpaidCompletedBooking } from '../customers/useHasUnpaidCompletedBooking'
 import { useOwnServiceRequests } from '../customers/useOwnServiceRequests'
@@ -162,7 +164,6 @@ export function CustomerRequestsPage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Customer</p>
           <h1>My requests</h1>
           <p>
             Track matching for each request. You can edit or cancel a request until a provider accepts it or its
@@ -174,9 +175,7 @@ export function CustomerRequestsPage() {
             View unpaid job
           </Link>
         ) : (
-          <Link className="primary-link" to="/requests/new">
-            Request a service
-          </Link>
+          <RequestServiceLink origin={REQUESTS_ORIGIN} />
         )}
       </section>
 
@@ -222,7 +221,8 @@ export function CustomerRequestsPage() {
                   {
                     id: 'request-again',
                     label: 'Request again',
-                    onSelect: () => navigate(`/requests/new?copyFrom=${request.id}`),
+                    onSelect: () =>
+                      navigate(`/requests/new?copyFrom=${request.id}`, { state: requestFormState(REQUESTS_ORIGIN) }),
                   },
                 ]
               : []),

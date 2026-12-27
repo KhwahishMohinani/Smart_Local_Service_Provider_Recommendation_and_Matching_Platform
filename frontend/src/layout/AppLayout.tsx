@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
-import { useHasUnpaidCompletedBooking } from '../customers/useHasUnpaidCompletedBooking'
 
 interface NavItem {
   to: string
@@ -11,13 +10,12 @@ interface NavItem {
 
 export function AppLayout() {
   const { user, logout } = useAuth()
-  const hasUnpaidJob = useHasUnpaidCompletedBooking()
 
   if (!user) {
     return null
   }
 
-  const navItems = getNavItems(user.role, hasUnpaidJob)
+  const navItems = getNavItems(user.role)
 
   return (
     <div className="app-shell">
@@ -35,7 +33,6 @@ export function AppLayout() {
               <NavLink
                 key={item.label}
                 to={item.to}
-                end={item.to === '/requests'}
                 className={({ isActive }) => (isActive ? 'sidebar-link sidebar-link-active' : 'sidebar-link')}
               >
                 {item.label}
@@ -95,7 +92,7 @@ function NavGroup({ item }: { item: NavItem }) {
   )
 }
 
-function getNavItems(role: string, hasUnpaidJob: boolean): NavItem[] {
+function getNavItems(role: string): NavItem[] {
   if (role === 'Provider') {
     return [
       { to: '/dashboard', label: 'Dashboard' },
@@ -109,7 +106,7 @@ function getNavItems(role: string, hasUnpaidJob: boolean): NavItem[] {
           { to: '/availability/time-off', label: 'Time off' },
         ],
       },
-      { to: '/profile', label: 'My Profile' },
+      { to: '/profile', label: 'My profile' },
     ]
   }
 
@@ -122,15 +119,14 @@ function getNavItems(role: string, hasUnpaidJob: boolean): NavItem[] {
       { to: '/admin/requests', label: 'Requests' },
       { to: '/admin/bookings', label: 'Bookings' },
       { to: '/unpaid-jobs', label: 'Unpaid jobs' },
+      { to: '/account', label: 'My profile' },
     ]
   }
 
   return [
     { to: '/dashboard', label: 'Dashboard' },
-    hasUnpaidJob
-      ? { to: '/bookings', label: 'Unpaid job' }
-      : { to: '/requests/new', label: 'Request a service' },
     { to: '/requests', label: 'My requests' },
     { to: '/bookings', label: 'My bookings' },
+    { to: '/account', label: 'My profile' },
   ]
 }

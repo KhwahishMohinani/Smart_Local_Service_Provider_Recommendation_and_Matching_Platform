@@ -128,16 +128,7 @@ public sealed partial class AuthService : IAuthService
 
     private static void ValidateRegistration(RegisterRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.FullName))
-        {
-            throw new RequestValidationException("Full name is required.");
-        }
-
-        if (request.FullName.Trim().Length > UserConstraints.FullNameMaxLength)
-        {
-            throw new RequestValidationException(
-                $"Full name must be {UserConstraints.FullNameMaxLength} characters or fewer.");
-        }
+        FullNameRules.Normalize(request.FullName);
 
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
         {

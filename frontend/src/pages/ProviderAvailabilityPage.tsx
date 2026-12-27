@@ -77,7 +77,6 @@ export function ProviderAvailabilityPage({ section }: { section: AvailabilitySec
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Provider</p>
           <h1>{section === 'weekly' ? 'Weekly availability' : 'Time off'}</h1>
           <p>
             Customers book one-hour slots that start on the hour. You only receive requests for slots that fit

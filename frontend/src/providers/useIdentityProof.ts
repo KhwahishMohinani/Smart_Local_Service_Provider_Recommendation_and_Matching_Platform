@@ -26,20 +26,21 @@ export function useIdentityProof(
     setDocumentNumber(savedDocumentNumber)
   }
 
-  const hasDraft =
-    Boolean(documentType) &&
-    Boolean(documentNumber.trim()) &&
-    Boolean(file || profile?.identityDocumentFileName)
+  const hasChanges =
+    documentType !== savedDocumentType || documentNumber.trim() !== savedDocumentNumber || file !== null
 
-  function save() {
-    return actions.runAction(async () => {
-      const savedProfile = await updateOwnProviderIdentity(token, { documentType, documentNumber, file })
-      setProfile(savedProfile)
-      setDocumentType(savedProfile.identityDocumentType ?? '')
-      setDocumentNumber(savedProfile.identityDocumentNumber ?? '')
+  async function save(): Promise<ProviderProfile | null> {
+    let savedProfile: ProviderProfile | null = null
+    await actions.runAction(async () => {
+      const updatedProfile = await updateOwnProviderIdentity(token, { documentType, documentNumber, file })
+      setProfile(updatedProfile)
+      setDocumentType(updatedProfile.identityDocumentType ?? '')
+      setDocumentNumber(updatedProfile.identityDocumentNumber ?? '')
       setFile(null)
-      return 'Identity proof saved. You can add your services next.'
+      savedProfile = updatedProfile
+      return 'Identity proof saved.'
     })
+    return savedProfile
   }
 
   async function viewSavedDocument() {
@@ -59,7 +60,7 @@ export function useIdentityProof(
     setDocumentNumber,
     file,
     setFile,
-    hasDraft,
+    hasChanges,
     save,
     viewSavedDocument,
   }

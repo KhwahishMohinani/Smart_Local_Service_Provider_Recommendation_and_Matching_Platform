@@ -39,7 +39,6 @@ export function AdminAddCategoryPage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Admin</p>
           <h1>Add category</h1>
           <p>Create a catalogue category that services and providers can use.</p>
         </div>

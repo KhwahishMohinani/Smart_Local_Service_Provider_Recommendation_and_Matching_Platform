@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   cancelOwnBooking,
   getOwnBookings,
+  hasUnpaidCompletedBooking,
   isUnpaidCompleted,
   rateOwnBooking,
   regenerateStartCode,
@@ -15,12 +16,14 @@ import { bookingFilters } from '../components/filters/bookingFilters'
 import { FilteredDataTable } from '../components/filters/FilteredDataTable'
 import type { RowFilter } from '../components/filters/tableFilters'
 import { RateJobDialog } from '../components/RateJobDialog'
+import { RequestServiceLink } from '../components/RequestServiceLink'
 import type { RowAction } from '../components/RowActionsMenu'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
+import { BOOKINGS_ORIGIN } from '../customers/requestFormOrigin'
+import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
 import { useUnpaidJob } from '../customers/useHasUnpaidCompletedBooking'
 import { formatInr } from '../shared/formatInr'
-import { MAX_STARS, MIN_STARS } from '../shared/ratingRules'
 import { useAsyncData } from '../shared/useAsyncData'
 
 const BOOKING_REFRESH_MS = 15_000
@@ -62,7 +65,8 @@ export function CustomerBookingsPage() {
   const statusMessageRef = useRef<HTMLParagraphElement>(null)
   const getStatusMessage = useCallback(() => statusMessageRef.current, [])
   const [isSaving, setIsSaving] = useState(false)
-  const { syncFromBookings } = useUnpaidJob()
+  const { hasUnpaidJob: sharedHasUnpaidJob, syncFromBookings } = useUnpaidJob()
+  const hasUnpaidJob = bookings ? hasUnpaidCompletedBooking(bookings) : sharedHasUnpaidJob
 
   useEffect(() => {
     if (bookings) {
@@ -200,17 +204,20 @@ export function CustomerBookingsPage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Customer</p>
           <h1>My bookings</h1>
           <p>
-            Providers who accepted your requests. Share the start code only when the provider is at your door.
-            You can cancel a booking until the job starts. After a job is completed, pay the published price
-            to the provider offline. New requests stay blocked until the provider marks that payment received.
-            Once payment is recorded, you can rate the job with {MIN_STARS} to {MAX_STARS} stars and an optional
-            comment. If nobody starts the job before the arrival window closes, the booking is cancelled.
+            Share the start code only when the provider arrives. After the job, pay the provider offline and rate
+            the service once payment is confirmed.
           </p>
         </div>
+        {hasUnpaidJob ? null : <RequestServiceLink origin={BOOKINGS_ORIGIN} />}
       </section>
+
+      {hasUnpaidJob ? (
+        <p className="dashboard-alert dashboard-alert-warning" role="status">
+          <span>{UNPAID_JOB_MESSAGE}</span>
+        </p>
+      ) : null}
 
       <section className="workspace-card">
         {bookings ? (

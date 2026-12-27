@@ -12,7 +12,6 @@ export function AdminCataloguePage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Admin</p>
           <h1>Services</h1>
           <p>Review published catalogue services, then add, edit, or delete jobs providers can offer.</p>
         </div>

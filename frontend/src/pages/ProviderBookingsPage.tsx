@@ -267,7 +267,6 @@ export function ProviderBookingsPage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Provider</p>
           <h1>My jobs</h1>
           <p>
             Bookings you accepted. When you arrive, ask the customer for the 4-digit start code, mark the job

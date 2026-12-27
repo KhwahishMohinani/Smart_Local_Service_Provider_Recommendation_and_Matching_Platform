@@ -1,5 +1,6 @@
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { getRequestFormOrigin } from '../customers/requestFormOrigin'
 import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
 import { RequiredLabel } from '../components/RequiredLabel'
 import { ServicePicker } from '../components/ServicePicker'
@@ -25,6 +26,7 @@ interface CustomerRequestFormProps {
 function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
   const { token } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const {
     isEdit,
     categories,
@@ -39,6 +41,7 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
     selectCategory,
     submit,
   } = useRequestForm(token, requestId)
+  const origin = getRequestFormOrigin(location.state, isEdit)
 
   if (!token) {
     return null
@@ -57,8 +60,8 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
       <div className="workspace-page">
         <section className="workspace-card">
           <p className="form-error" role="alert">{error || 'The service request was not found.'}</p>
-          <Link className="secondary-link" to="/requests">
-            Back to my requests
+          <Link className="secondary-link" to={origin.to}>
+            {origin.label}
           </Link>
         </section>
       </div>
@@ -69,15 +72,14 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Customer</p>
           <h1>{isEdit ? 'Edit request' : 'Request a service'}</h1>
           <p>Choose the job, describe the problem, and tell us where and when you need help.</p>
         </div>
       </section>
 
       <section className="workspace-card">
-        <Link className="secondary-link" to={isEdit ? '/requests' : '/dashboard'}>
-          {isEdit ? 'Back to my requests' : 'Back to dashboard'}
+        <Link className="secondary-link" to={origin.to}>
+          {origin.label}
         </Link>
 
         {hasUnpaidJob ? (
@@ -165,7 +167,7 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
                 type="button"
                 className="secondary-button"
                 disabled={isSaving}
-                onClick={() => navigate(isEdit ? '/requests' : '/dashboard')}
+                onClick={() => navigate(origin.to)}
               >
                 Cancel
               </button>
