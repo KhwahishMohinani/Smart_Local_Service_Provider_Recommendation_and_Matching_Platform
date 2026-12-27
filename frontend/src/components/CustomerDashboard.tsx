@@ -5,6 +5,8 @@ import {
   isActiveRequest,
   isChangeableRequest,
 } from '../customers/formatServiceRequest'
+import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
+import { useHasUnpaidCompletedBooking } from '../customers/useHasUnpaidCompletedBooking'
 import { useOwnServiceRequests } from '../customers/useOwnServiceRequests'
 import { formatInr } from '../shared/formatInr'
 import { StatusPill } from './StatusPill'
@@ -12,6 +14,7 @@ import { StatusPill } from './StatusPill'
 export function CustomerDashboard() {
   const { user, token } = useAuth()
   const { requests, error, isLoading } = useOwnServiceRequests(token)
+  const hasUnpaidJob = useHasUnpaidCompletedBooking(token)
 
   if (!user || !token) {
     return null
@@ -24,12 +27,31 @@ export function CustomerDashboard() {
       <section className="workspace-hero">
         <div>
           <h1>Welcome, {user.fullName}</h1>
-          <p>Request a service and we will match you with a verified provider nearby.</p>
+          <p>
+            {hasUnpaidJob
+              ? UNPAID_JOB_MESSAGE
+              : 'Request a service and we will match you with a verified provider nearby.'}
+          </p>
         </div>
-        <Link className="primary-link" to="/requests/new">
-          Request a service
-        </Link>
+        {hasUnpaidJob ? (
+          <Link className="secondary-link" to="/bookings">
+            View unpaid job
+          </Link>
+        ) : (
+          <Link className="primary-link" to="/requests/new">
+            Request a service
+          </Link>
+        )}
       </section>
+
+      {hasUnpaidJob ? (
+        <section className="workspace-card">
+          <p className="form-error" role="status">
+            {UNPAID_JOB_MESSAGE}{' '}
+            <Link to="/bookings">Open my bookings</Link>
+          </p>
+        </section>
+      ) : null}
 
       <section className="workspace-card">
         <div className="section-heading">
@@ -60,8 +82,13 @@ export function CustomerDashboard() {
                   </p>
                   <p>Price ₹{formatInr(request.customerPrice)}</p>
                   {request.matchedProvider ? <p>Matched with {request.matchedProvider.businessName}</p> : null}
+                  {request.matchedProvider?.bookingStatus === 'Completed' && request.matchedProvider.paymentStatus ? (
+                    <p>
+                      Payment: <StatusPill status={request.matchedProvider.paymentStatus} />
+                    </p>
+                  ) : null}
                 </div>
-                <StatusPill status={request.status} />
+                <StatusPill status={request.matchedProvider?.bookingStatus ?? request.status} />
               </div>
               <Link to={`/requests/${request.id}`}>View status</Link>
               {isChangeableRequest(request.status) ? (

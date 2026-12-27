@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { getOwnBookings, hasUnpaidCompletedBooking } from '../api/bookingApi'
 import { cancelServiceRequest, type ServiceRequest } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -11,8 +10,12 @@ import {
   isChangeableRequest,
   isExpiredRequest,
 } from '../customers/formatServiceRequest'
+import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
+import { useHasUnpaidCompletedBooking } from '../customers/useHasUnpaidCompletedBooking'
 import { useOwnServiceRequests } from '../customers/useOwnServiceRequests'
 import { formatInr } from '../shared/formatInr'
+
+const REQUEST_REFRESH_MS = 15_000
 
 interface RequestsLocationState {
   statusMessage?: string
@@ -23,37 +26,28 @@ export function CustomerRequestsPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { requests, error: loadError, isLoading, refresh } = useOwnServiceRequests(token)
+  const hasUnpaidJob = useHasUnpaidCompletedBooking(token)
   const [requestPendingCancel, setRequestPendingCancel] = useState<ServiceRequest | null>(null)
   const [cancelError, setCancelError] = useState('')
   const [statusMessage, setStatusMessage] = useState(
     (location.state as RequestsLocationState | null)?.statusMessage ?? '',
   )
   const [isSaving, setIsSaving] = useState(false)
-  const [hasUnpaidJob, setHasUnpaidJob] = useState(false)
   const error = cancelError || loadError
+  const shouldRefresh = requests.some(
+    (request) => request.status === 'Matching' || request.status === 'Booked',
+  )
 
   useEffect(() => {
-    if (!token) {
+    if (!token || !shouldRefresh) {
       return
     }
 
-    let isMounted = true
-    void getOwnBookings(token)
-      .then((bookings) => {
-        if (isMounted) {
-          setHasUnpaidJob(hasUnpaidCompletedBooking(bookings))
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          setHasUnpaidJob(false)
-        }
-      })
-
+    const timer = window.setInterval(() => void refresh(), REQUEST_REFRESH_MS)
     return () => {
-      isMounted = false
+      window.clearInterval(timer)
     }
-  }, [token])
+  }, [refresh, shouldRefresh, token])
 
   if (!token) {
     return null
@@ -115,6 +109,26 @@ export function CustomerRequestsPage() {
       header: 'Status',
       render: (request) => <StatusPill status={request.status} />,
     },
+    {
+      key: 'job',
+      header: 'Job',
+      render: (request) =>
+        request.matchedProvider ? (
+          <StatusPill status={request.matchedProvider.bookingStatus} />
+        ) : (
+          <span className="field-hint">—</span>
+        ),
+    },
+    {
+      key: 'payment',
+      header: 'Payment',
+      render: (request) =>
+        request.matchedProvider?.paymentStatus ? (
+          <StatusPill status={request.matchedProvider.paymentStatus} />
+        ) : (
+          <span className="field-hint">—</span>
+        ),
+    },
   ]
 
   if (isLoading) {
@@ -138,7 +152,7 @@ export function CustomerRequestsPage() {
         </div>
         {hasUnpaidJob ? (
           <Link className="secondary-link" to="/bookings">
-            Pay unpaid job
+            View unpaid job
           </Link>
         ) : (
           <Link className="primary-link" to="/requests/new">
@@ -150,7 +164,7 @@ export function CustomerRequestsPage() {
       {hasUnpaidJob ? (
         <section className="workspace-card">
           <p className="form-error" role="status">
-            You have a completed job that is still unpaid. Pay that amount before sending a new request.
+            {UNPAID_JOB_MESSAGE}
           </p>
         </section>
       ) : null}
@@ -183,7 +197,7 @@ export function CustomerRequestsPage() {
                   },
                 ]
               : []),
-            ...(isExpiredRequest(request.status)
+            ...(isExpiredRequest(request.status) && !hasUnpaidJob
               ? [
                   {
                     id: 'request-again',

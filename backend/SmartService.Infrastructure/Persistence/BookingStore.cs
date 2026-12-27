@@ -47,7 +47,20 @@ public sealed class BookingStore : IBookingStore
     public async Task<IReadOnlyList<Booking>> ListAcceptedForUpdateAsync(CancellationToken cancellationToken)
     {
         return await _dbContext.Bookings
+            .Include(booking => booking.ServiceRequest)
             .Where(booking => booking.Status == BookingStatus.Accepted)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Booking>> ListUnpaidCompletedAsync(CancellationToken cancellationToken)
+    {
+        return await QueryBookings()
+            .AsNoTracking()
+            .Where(booking =>
+                booking.Status == BookingStatus.Completed
+                && (booking.PaymentStatus == null || booking.PaymentStatus == BookingPaymentStatus.Unpaid))
+            .OrderByDescending(booking => booking.UpdatedAtUtc)
+            .ThenByDescending(booking => booking.Id)
             .ToListAsync(cancellationToken);
     }
 

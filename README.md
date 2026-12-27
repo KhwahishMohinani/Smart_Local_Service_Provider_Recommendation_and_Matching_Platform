@@ -56,6 +56,12 @@ These accounts exist only when the API runs in the Development environment. All 
 
 The seeded provider profile is `CoolAir Services`. New provider accounts complete a profile, upload identity proof, select catalogue services at published prices, accept the rate card, and submit it for admin verification.
 
+## Bookings, start codes, and payment
+
+After a provider accepts a request, the customer sees a 4-digit start code from 15 minutes before the slot until 30 minutes after the slot ends. The provider enters that code to start the job. If the job is still not started when that window closes, the booking is cancelled and the request expires.
+
+When the provider marks a job completed, payment stays unpaid until the provider records that the customer paid offline. A customer cannot send a new request while a completed job is unpaid. An admin can mark an unpaid job paid from **Unpaid jobs** if the provider does not record it.
+
 ## Tests
 
 ```powershell

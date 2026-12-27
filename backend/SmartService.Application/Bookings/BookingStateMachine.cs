@@ -5,7 +5,13 @@ namespace SmartService.Application.Bookings;
 public enum BookingActor
 {
     Customer,
-    Provider
+    Provider,
+    System
+}
+
+public static class BookingActors
+{
+    public const string SystemUserId = "system";
 }
 
 public static class BookingStateMachine
@@ -15,7 +21,9 @@ public static class BookingStateMachine
         return (from, to, actor) switch
         {
             (BookingStatus.Accepted, BookingStatus.InProgress, BookingActor.Provider) => true,
-            (BookingStatus.Accepted, BookingStatus.Cancelled, _) => true,
+            (BookingStatus.Accepted, BookingStatus.Cancelled, BookingActor.Customer) => true,
+            (BookingStatus.Accepted, BookingStatus.Cancelled, BookingActor.Provider) => true,
+            (BookingStatus.Accepted, BookingStatus.Cancelled, BookingActor.System) => true,
             (BookingStatus.InProgress, BookingStatus.Completed, BookingActor.Provider) => true,
             _ => false
         };

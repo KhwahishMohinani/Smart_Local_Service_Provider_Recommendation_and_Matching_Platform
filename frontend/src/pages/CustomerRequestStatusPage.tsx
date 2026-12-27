@@ -4,6 +4,8 @@ import { getOwnServiceRequest, type ServiceRequest } from '../api/serviceRequest
 import { useAuth } from '../auth/useAuth'
 import { StatusPill } from '../components/StatusPill'
 import { formatPreferredSlot, isChangeableRequest, isExpiredRequest } from '../customers/formatServiceRequest'
+import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
+import { useHasUnpaidCompletedBooking } from '../customers/useHasUnpaidCompletedBooking'
 import { formatInr } from '../shared/formatInr'
 
 const MATCHING_REFRESH_MS = 15_000
@@ -21,7 +23,15 @@ export function CustomerRequestStatusPage() {
   const [isLoading, setIsLoading] = useState(true)
 
   const isValidId = Number.isInteger(parsedRequestId) && parsedRequestId > 0
-  const isMatching = request?.status === 'Matching'
+  const hasUnpaidJob = useHasUnpaidCompletedBooking(token)
+  const shouldRefresh =
+    request?.status === 'Matching' ||
+    (request?.status === 'Booked' &&
+      request.matchedProvider !== null &&
+      (request.matchedProvider.bookingStatus === 'Accepted' ||
+        request.matchedProvider.bookingStatus === 'InProgress' ||
+        (request.matchedProvider.bookingStatus === 'Completed' &&
+          request.matchedProvider.paymentStatus !== 'Paid')))
 
   useEffect(() => {
     if (!token || !isValidId) {
@@ -52,16 +62,14 @@ export function CustomerRequestStatusPage() {
       }
     }
 
-    if (!isMatching) {
-      void loadRequest()
-    }
+    void loadRequest()
 
-    const timer = isMatching ? window.setInterval(() => void loadRequest(), MATCHING_REFRESH_MS) : undefined
+    const timer = shouldRefresh ? window.setInterval(() => void loadRequest(), MATCHING_REFRESH_MS) : undefined
     return () => {
       isMounted = false
       window.clearInterval(timer)
     }
-  }, [isMatching, isValidId, parsedRequestId, token])
+  }, [isValidId, parsedRequestId, shouldRefresh, token])
 
   if (!token) {
     return null
@@ -106,15 +114,21 @@ export function CustomerRequestStatusPage() {
       <section className="workspace-card">
         {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
-        {request ? <RequestStatusDetails request={request} wasRematched={wasRematched} /> : null}
+        {request ? (
+          <RequestStatusDetails request={request} wasRematched={wasRematched} hasUnpaidJob={hasUnpaidJob} />
+        ) : null}
       </section>
     </div>
   )
 }
 
 function bookedStatusHint(bookingStatus: string, paymentStatus: string | null, price: number): string {
+  if (bookingStatus === 'Cancelled') {
+    return 'The start window closed before this job began, so the request expired. You can send a new request.'
+  }
+
   if (bookingStatus === 'Completed' && paymentStatus !== 'Paid') {
-    return `This job is completed. Pay ₹${formatInr(price)} to the provider. New requests stay blocked until the provider marks it paid.`
+    return `This job is completed. Pay ₹${formatInr(price)} to the provider offline. New requests stay blocked until the provider marks it paid.`
   }
 
   if (bookingStatus === 'Completed') {
@@ -128,7 +142,15 @@ function bookedStatusHint(bookingStatus: string, paymentStatus: string | null, p
   return 'When the provider arrives, share the 4-digit start code from My bookings. The code appears 15 minutes before your slot.'
 }
 
-function RequestStatusDetails({ request, wasRematched }: { request: ServiceRequest; wasRematched: boolean }) {
+function RequestStatusDetails({
+  request,
+  wasRematched,
+  hasUnpaidJob,
+}: {
+  request: ServiceRequest
+  wasRematched: boolean
+  hasUnpaidJob: boolean
+}) {
   const slot = formatPreferredSlot(request.preferredDate, request.preferredTime)
   const heading = (
     <div className="section-heading">
@@ -174,16 +196,32 @@ function RequestStatusDetails({ request, wasRematched }: { request: ServiceReque
   }
 
   if (isExpiredRequest(request.status)) {
+    const missedStart = request.matchedProvider?.bookingStatus === 'Cancelled'
     return (
       <>
         {heading}
         <p>
-          The slot on <strong>{slot}</strong> passed before any provider could confirm, so this request has expired
-          and can no longer be changed.
+          {missedStart ? (
+            <>
+              The start window for <strong>{slot}</strong> closed before the job began, so this request expired
+              and can no longer be changed.
+            </>
+          ) : (
+            <>
+              The slot on <strong>{slot}</strong> passed before any provider could confirm, so this request has
+              expired and can no longer be changed.
+            </>
+          )}
         </p>
-        <Link className="primary-link" to={`/requests/new?copyFrom=${request.id}`}>
-          Request again
-        </Link>
+        {hasUnpaidJob ? (
+          <p className="form-error" role="status">
+            {UNPAID_JOB_MESSAGE} <Link to="/bookings">Open my bookings</Link>
+          </p>
+        ) : (
+          <Link className="primary-link" to={`/requests/new?copyFrom=${request.id}`}>
+            Request again
+          </Link>
+        )}
       </>
     )
   }

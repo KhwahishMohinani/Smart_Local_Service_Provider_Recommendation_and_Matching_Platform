@@ -11,6 +11,7 @@ import { AdminCataloguePage } from './pages/AdminCataloguePage'
 import { AdminCatalogueServiceFormPage } from './pages/AdminCatalogueServiceFormPage'
 import { AdminProviderDetailPage } from './pages/AdminProviderDetailPage'
 import { AdminProvidersPage } from './pages/AdminProvidersPage'
+import { AdminUnpaidJobsPage } from './pages/AdminUnpaidJobsPage'
 import { CustomerBookingsPage } from './pages/CustomerBookingsPage'
 import { CustomerRequestFormPage } from './pages/CustomerRequestFormPage'
 import { CustomerRequestStatusPage } from './pages/CustomerRequestStatusPage'
@@ -42,6 +43,7 @@ export default function App() {
                 <Route path="/catalogue/categories/Create" element={<AdminAddCategoryPage />} />
                 <Route path="/catalogue/services/Create" element={<AdminCatalogueServiceFormPage />} />
                 <Route path="/catalogue/services/:serviceId/edit" element={<AdminCatalogueServiceFormPage />} />
+                <Route path="/unpaid-jobs" element={<AdminUnpaidJobsPage />} />
                 <Route path="/verification" element={<Navigate to="/providers" replace />} />
               </Route>
               <Route element={<ProviderRoute />}>

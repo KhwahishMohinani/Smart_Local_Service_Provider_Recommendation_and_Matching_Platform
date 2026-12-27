@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
 import { RequiredLabel } from '../components/RequiredLabel'
 import { ServicePicker } from '../components/ServicePicker'
 import {
@@ -81,7 +82,7 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
 
         {hasUnpaidJob ? (
           <p className="form-error" role="alert">
-            You have a completed job that is still unpaid. Pay that amount before sending a new request.{' '}
+            {UNPAID_JOB_MESSAGE}{' '}
             <Link to="/bookings">Open my bookings</Link>
           </p>
         ) : null}

@@ -14,6 +14,7 @@ import {
   type SaveServiceRequest,
 } from '../api/serviceRequestApi'
 import { isChangeableRequest, toTimeInputValue } from './formatServiceRequest'
+import { UNPAID_JOB_MESSAGE } from './unpaidJob'
 
 export const MAX_BOOKING_DAYS_AHEAD = 4
 
@@ -181,7 +182,7 @@ export function useRequestForm(token: string | null, requestId: string | undefin
 
     setError('')
     if (!isEdit && hasUnpaidJob) {
-      setError('You have a completed job that is still unpaid. Pay that amount before sending a new request.')
+      setError(UNPAID_JOB_MESSAGE)
       return
     }
 

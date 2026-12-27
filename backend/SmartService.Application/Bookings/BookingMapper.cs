@@ -78,7 +78,8 @@ internal static class BookingMapper
             BookingStartRules.WindowOpensAt(booking.SlotStart),
             BookingStartRules.WindowClosesAt(booking.SlotEnd),
             windowOpen,
-            booking.Status == BookingStatus.Accepted
+            booking.StartedAtUtc is null
+                && booking.Status is BookingStatus.Accepted or BookingStatus.Cancelled
                 && BookingStartRules.HasWindowClosed(clock.LocalNow, booking.SlotEnd),
             windowOpen && booking.StartOtpFailedAttempts >= BookingStartRules.MaxFailedAttempts,
             startOtp,
@@ -105,6 +106,11 @@ internal static class BookingMapper
 
     private static string DescribeActor(Booking booking, string userId, IReadOnlyDictionary<string, string> userNames)
     {
+        if (userId == BookingActors.SystemUserId)
+        {
+            return "System";
+        }
+
         if (userId == booking.CustomerUserId)
         {
             return "Customer";

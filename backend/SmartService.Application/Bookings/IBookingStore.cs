@@ -13,9 +13,12 @@ public interface IBookingStore
     Task<IReadOnlyList<Booking>> ListByProviderAsync(int providerProfileId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Tracked accepted bookings, used to issue start codes when a slot window opens.
+    /// Tracked accepted bookings, used to issue start codes when a slot window opens
+    /// and to close jobs that were never started.
     /// </summary>
     Task<IReadOnlyList<Booking>> ListAcceptedForUpdateAsync(CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Booking>> ListUnpaidCompletedAsync(CancellationToken cancellationToken);
 
     Task<int?> FindProviderProfileIdAsync(string userId, CancellationToken cancellationToken);
 

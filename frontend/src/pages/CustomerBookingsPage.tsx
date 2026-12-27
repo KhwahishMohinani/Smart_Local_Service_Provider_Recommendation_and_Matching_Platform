@@ -19,7 +19,12 @@ export function CustomerBookingsPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
 
-  const hasAcceptedBooking = bookings.some((booking) => booking.status === 'Accepted')
+  const shouldRefresh = bookings.some(
+    (booking) =>
+      booking.status === 'Accepted' ||
+      booking.status === 'InProgress' ||
+      (booking.status === 'Completed' && booking.paymentStatus !== 'Paid'),
+  )
 
   useEffect(() => {
     if (!token) {
@@ -51,12 +56,12 @@ export function CustomerBookingsPage() {
     }
 
     void loadBookings()
-    const timer = hasAcceptedBooking ? window.setInterval(() => void loadBookings(), BOOKING_REFRESH_MS) : undefined
+    const timer = shouldRefresh ? window.setInterval(() => void loadBookings(), BOOKING_REFRESH_MS) : undefined
     return () => {
       isMounted = false
       window.clearInterval(timer)
     }
-  }, [hasAcceptedBooking, token])
+  }, [shouldRefresh, token])
 
   if (!token) {
     return null
@@ -158,8 +163,9 @@ export function CustomerBookingsPage() {
           <h1>My bookings</h1>
           <p>
             Providers who accepted your requests. Share the start code only when the provider is at your door.
-            You can cancel a booking until the job starts. After a job is completed, pay the published price.
-            New requests stay blocked until the provider marks that payment received.
+            You can cancel a booking until the job starts. After a job is completed, pay the published price
+            to the provider offline. New requests stay blocked until the provider marks that payment received.
+            If nobody starts the job before the arrival window closes, the booking is cancelled.
           </p>
         </div>
       </section>
@@ -226,13 +232,17 @@ function PaymentCell({ booking }: { booking: Booking }) {
       <p className="field-hint">
         {booking.paymentStatus === 'Paid'
           ? 'The provider confirmed payment.'
-          : `Pay ₹${formatInr(booking.price)} to the provider.`}
+          : `Pay ₹${formatInr(booking.price)} to the provider offline.`}
       </p>
     </div>
   )
 }
 
 function StartCodeCell({ booking }: { booking: Booking }) {
+  if (booking.status === 'Cancelled' && booking.hasStartWindowClosed) {
+    return <p className="field-hint">The start window closed before this job began.</p>
+  }
+
   if (booking.status !== 'Accepted') {
     return <span className="field-hint">—</span>
   }
@@ -255,7 +265,7 @@ function StartCodeCell({ booking }: { booking: Booking }) {
   }
 
   if (booking.hasStartWindowClosed) {
-    return <p className="field-hint">The start window has closed. You can still cancel this booking.</p>
+    return <p className="field-hint">The start window has closed. This booking will be cancelled.</p>
   }
 
   return (

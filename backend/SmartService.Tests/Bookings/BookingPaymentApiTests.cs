@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using SmartService.Application.Bookings.Dtos;
+using SmartService.Application.ServiceRequests.Dtos;
 using SmartService.Tests.Auth;
 using static SmartService.Tests.Bookings.BookingApiClient;
 
@@ -59,7 +60,7 @@ public sealed class BookingPaymentApiTests : IClassFixture<SmartServiceApiFactor
 
         Assert.Equal(HttpStatusCode.BadRequest, blocked.StatusCode);
         Assert.Equal(
-            "You have a completed job that is still unpaid. Pay that amount before sending a new request.",
+            "You have a completed job that is still unpaid. Pay the provider offline before sending a new request.",
             await ReadMessageAsync(blocked));
         Assert.Equal(HttpStatusCode.OK, paid.StatusCode);
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
@@ -135,6 +136,69 @@ public sealed class BookingPaymentApiTests : IClassFixture<SmartServiceApiFactor
 
         await _api.UpdateBookingStatusAsync(CoolAir, booking.Id, "Completed");
         await _api.MarkBookingPaidAsync(CoolAir, booking.Id);
+    }
+
+    [Fact]
+    public async Task ServiceRequests_IncludeBookingAndPaymentStatus_AfterTheJobMovesOn()
+    {
+        var customer = await _api.RegisterCustomerAsync();
+        var booking = await BookAsync(customer, dayOffset: 37);
+        var booked = await _api.GetRequestAsync(customer, booking.ServiceRequestId);
+
+        Assert.Equal("Booked", booked.Status);
+        Assert.NotNull(booked.MatchedProvider);
+        Assert.Equal("Accepted", booked.MatchedProvider.BookingStatus);
+        Assert.Null(booked.MatchedProvider.PaymentStatus);
+
+        await StartWithCustomerOtpAsync(customer, booking, dayOffset: 37);
+        var inProgress = await _api.GetRequestAsync(customer, booking.ServiceRequestId);
+        Assert.Equal("InProgress", inProgress.MatchedProvider!.BookingStatus);
+
+        await _api.UpdateBookingStatusAsync(CoolAir, booking.Id, "Completed");
+        var unpaidList = await GetOwnRequestsAsync(customer);
+        var unpaid = unpaidList.Single(candidate => candidate.Id == booking.ServiceRequestId);
+        Assert.Equal("Completed", unpaid.MatchedProvider!.BookingStatus);
+        Assert.Equal("Unpaid", unpaid.MatchedProvider.PaymentStatus);
+
+        await _api.MarkBookingPaidAsync(CoolAir, booking.Id);
+        var paid = await _api.GetRequestAsync(customer, booking.ServiceRequestId);
+        Assert.Equal("Paid", paid.MatchedProvider!.PaymentStatus);
+    }
+
+    [Fact]
+    public async Task Admin_CanMarkAnUnpaidJobPaid_SoTheCustomerCanBookAgain()
+    {
+        var customer = await _api.RegisterCustomerAsync();
+        var booking = await BookAsync(customer, dayOffset: 38);
+        await StartWithCustomerOtpAsync(customer, booking, dayOffset: 38);
+        await _api.UpdateBookingStatusAsync(CoolAir, booking.Id, "Completed");
+
+        var unpaid = await _api.GetUnpaidCompletedBookingsAsync();
+        var customerAttempt = await _api.SendAsync(
+            HttpMethod.Post,
+            $"/api/admin/bookings/{booking.Id}/mark-paid",
+            customer);
+        var blocked = await TryCreateRequestAsync(customer, dayOffset: 39);
+        var adminPaid = await _api.MarkAdminBookingPaidAsync(booking.Id);
+        var paidResult = await adminPaid.Content.ReadFromJsonAsync<BookingResponse>(JsonOptions);
+        var allowed = await TryCreateRequestAsync(customer, dayOffset: 39);
+        var stillUnpaid = await _api.GetUnpaidCompletedBookingsAsync();
+
+        Assert.Contains(unpaid, candidate => candidate.Id == booking.Id);
+        Assert.Equal(HttpStatusCode.Forbidden, customerAttempt.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, blocked.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, adminPaid.StatusCode);
+        Assert.NotNull(paidResult);
+        Assert.Equal("Paid", paidResult.PaymentStatus);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        Assert.DoesNotContain(stillUnpaid, candidate => candidate.Id == booking.Id);
+    }
+
+    private async Task<ServiceRequestResponse[]> GetOwnRequestsAsync(string customerEmail)
+    {
+        var response = await _api.SendAsync(HttpMethod.Get, "/api/service-requests", customerEmail);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<ServiceRequestResponse[]>(JsonOptions))!;
     }
 
     private async Task<BookingResponse> BookAsync(string customerEmail, int dayOffset)

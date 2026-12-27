@@ -21,6 +21,7 @@ export function ProviderBookingsPage() {
   const { token } = useAuth()
   const [bookings, setBookings] = useState<Booking[]>([])
   const [bookingPendingCancel, setBookingPendingCancel] = useState<Booking | null>(null)
+  const [bookingPendingComplete, setBookingPendingComplete] = useState<Booking | null>(null)
   const [bookingPendingPaid, setBookingPendingPaid] = useState<Booking | null>(null)
   const [bookingPendingStart, setBookingPendingStart] = useState<Booking | null>(null)
   const [startError, setStartError] = useState('')
@@ -89,6 +90,7 @@ export function ProviderBookingsPage() {
     } finally {
       setIsSaving(false)
       setBookingPendingCancel(null)
+      setBookingPendingComplete(null)
     }
   }
 
@@ -164,12 +166,7 @@ export function ProviderBookingsPage() {
         {
           id: 'complete',
           label: 'Mark completed',
-          onSelect: () =>
-            void changeStatus(
-              booking,
-              'Completed',
-              'Job marked completed. Payment stays unpaid until you confirm it.',
-            ),
+          onSelect: () => setBookingPendingComplete(booking),
         },
       ]
     }
@@ -291,6 +288,24 @@ export function ProviderBookingsPage() {
         />
       ) : null}
 
+      {bookingPendingComplete ? (
+        <ConfirmDialog
+          title="Mark this job completed?"
+          message={`This records the work as finished. Payment stays unpaid until you confirm ${bookingPendingComplete.customerName} has paid, and new requests stay blocked for that customer until then.`}
+          confirmLabel="Mark completed"
+          cancelLabel="Keep working"
+          isBusy={isSaving}
+          onConfirm={() =>
+            void changeStatus(
+              bookingPendingComplete,
+              'Completed',
+              'Job marked completed. Payment stays unpaid until you confirm it.',
+            )
+          }
+          onCancel={() => setBookingPendingComplete(null)}
+        />
+      ) : null}
+
       {bookingPendingCancel ? (
         <ConfirmDialog
           title="Cancel this job?"
@@ -311,6 +326,10 @@ function ArrivalHint({ booking }: { booking: Booking }) {
     return <span className="field-hint">Started</span>
   }
 
+  if (booking.status === 'Cancelled' && booking.hasStartWindowClosed) {
+    return <p className="field-hint">The start window closed before this job began.</p>
+  }
+
   if (booking.status !== 'Accepted') {
     return <span className="field-hint">—</span>
   }
@@ -320,7 +339,7 @@ function ArrivalHint({ booking }: { booking: Booking }) {
   }
 
   if (booking.hasStartWindowClosed) {
-    return <p className="field-hint">The start window has closed.</p>
+    return <p className="field-hint">The start window has closed. This job will be cancelled.</p>
   }
 
   return <p className="field-hint">Start opens 15 minutes before the slot.</p>

@@ -110,6 +110,53 @@ public sealed class BookingStartApiTests : IClassFixture<SmartServiceApiFactory>
         Assert.Equal("The start window for this job has closed.", await ReadMessageAsync(response));
     }
 
+    [Fact]
+    public async Task AMissedStart_CancelsTheBooking_ExpiresTheRequest_AndLetsTheCustomerBookAgain()
+    {
+        var booking = await BookAsync(dayOffset: 40);
+        _api.PinClock(dayOffset: 40, hour: 13, minute: 30);
+        await _api.ProcessDueWorkAsync();
+        Assert.Equal("Accepted", (await _api.GetCustomerBookingsAsync(Customer)).Single(candidate => candidate.Id == booking.Id).Status);
+
+        _api.PinClock(dayOffset: 40, hour: 13, minute: 31);
+        await _api.ProcessDueWorkAsync();
+
+        var closed = (await _api.GetCustomerBookingsAsync(Customer)).Single(candidate => candidate.Id == booking.Id);
+        var request = await _api.GetRequestAsync(Customer, booking.ServiceRequestId);
+        var start = await _api.StartBookingAsync(CoolAir, booking.Id, "1234");
+        _api.PinClock(dayOffset: 42, hour: 7, minute: 0);
+        var replacement = await _api.CreateRequestAsync(Customer, "AC Not Cooling", dayOffset: 42, hour: 12);
+
+        Assert.Equal("Cancelled", closed.Status);
+        Assert.True(closed.HasStartWindowClosed);
+        Assert.Null(closed.StartOtp);
+        Assert.Equal("System", closed.History[^1].ChangedBy);
+        Assert.Equal("Expired", request.Status);
+        Assert.NotNull(request.MatchedProvider);
+        Assert.Equal("Cancelled", request.MatchedProvider.BookingStatus);
+        Assert.Equal(HttpStatusCode.BadRequest, start.StatusCode);
+        Assert.Equal("Matching", replacement.Status);
+        Assert.Equal(0, await _api.CountActiveBookingsAsync(booking.ServiceRequestId));
+    }
+
+    [Fact]
+    public async Task AnInProgressJob_IsNotClosedWhenTheStartWindowEnds()
+    {
+        var booking = await BookAsync(dayOffset: 41);
+        _api.PinClock(dayOffset: 41, hour: 11, minute: 45);
+        var otp = (await _api.GetCustomerBookingsAsync(Customer)).Single(candidate => candidate.Id == booking.Id).StartOtp;
+        Assert.False(string.IsNullOrEmpty(otp));
+        var started = await _api.StartBookingAsync(CoolAir, booking.Id, otp!);
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+
+        _api.PinClock(dayOffset: 41, hour: 13, minute: 31);
+        await _api.ProcessDueWorkAsync();
+
+        var stillRunning = (await _api.GetCustomerBookingsAsync(Customer)).Single(candidate => candidate.Id == booking.Id);
+        Assert.Equal("InProgress", stillRunning.Status);
+        Assert.Equal("Booked", (await _api.GetRequestAsync(Customer, booking.ServiceRequestId)).Status);
+    }
+
     private async Task<BookingResponse> BookAsync(int dayOffset)
     {
         _api.PinClock(dayOffset, hour: 7, minute: 0);

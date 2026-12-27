@@ -27,13 +27,15 @@ internal static class ServiceRequestMapper
 
     private static MatchedProviderResponse? ToMatchedProvider(ServiceRequest serviceRequest)
     {
-        if (serviceRequest.Status != ServiceRequestStatus.Booked)
+        if (serviceRequest.Status is not (ServiceRequestStatus.Booked or ServiceRequestStatus.Expired))
         {
             return null;
         }
 
         var booking = serviceRequest.Bookings
-            .Where(candidate => candidate.Status != BookingStatus.Cancelled)
+            .Where(candidate =>
+                serviceRequest.Status != ServiceRequestStatus.Booked
+                || candidate.Status != BookingStatus.Cancelled)
             .OrderByDescending(candidate => candidate.CreatedAtUtc)
             .FirstOrDefault();
         if (booking is null)

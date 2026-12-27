@@ -92,6 +92,14 @@ export function markProviderBookingPaid(token: string, bookingId: number): Promi
   return sendJson(`/api/providers/me/bookings/${bookingId}/mark-paid`, { method: 'POST', token })
 }
 
+export function getAdminUnpaidBookings(token: string): Promise<Booking[]> {
+  return sendJson('/api/admin/bookings/unpaid', { token })
+}
+
+export function markAdminBookingPaid(token: string, bookingId: number): Promise<Booking> {
+  return sendJson(`/api/admin/bookings/${bookingId}/mark-paid`, { method: 'POST', token })
+}
+
 export function hasUnpaidCompletedBooking(bookings: Booking[]): boolean {
   return bookings.some((booking) => booking.status === 'Completed' && booking.paymentStatus !== 'Paid')
 }

@@ -32,6 +32,7 @@ public sealed class MatchingBackgroundService : BackgroundService
                 var matchingService = scope.ServiceProvider.GetRequiredService<IMatchingService>();
                 await matchingService.ProcessDueWorkAsync(stoppingToken);
                 var bookingService = scope.ServiceProvider.GetRequiredService<IBookingService>();
+                await bookingService.ExpireMissedStartsAsync(stoppingToken);
                 await bookingService.IssueDueStartOtpsAsync(stoppingToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)

@@ -20,6 +20,7 @@ public sealed class ServiceRequestService : IServiceRequestService
     private readonly IGeocodingService _geocodingService;
     private readonly IMatchingService _matchingService;
     private readonly IBookingStore _bookingStore;
+    private readonly IBookingService _bookingService;
     private readonly IPlatformClock _clock;
 
     public ServiceRequestService(
@@ -28,6 +29,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         IGeocodingService geocodingService,
         IMatchingService matchingService,
         IBookingStore bookingStore,
+        IBookingService bookingService,
         IPlatformClock clock)
     {
         _serviceRequestStore = serviceRequestStore;
@@ -35,6 +37,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         _geocodingService = geocodingService;
         _matchingService = matchingService;
         _bookingStore = bookingStore;
+        _bookingService = bookingService;
         _clock = clock;
     }
 
@@ -43,6 +46,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         CancellationToken cancellationToken)
     {
         ServiceRequestGuard.EnsureCustomerIsIdentified(customerUserId);
+        await _bookingService.ExpireMissedStartsAsync(cancellationToken);
 
         var requests = await _serviceRequestStore.ListByCustomerAsync(customerUserId, cancellationToken);
         return requests.Select(ServiceRequestMapper.ToResponse).ToArray();
@@ -53,6 +57,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         int requestId,
         CancellationToken cancellationToken)
     {
+        await _bookingService.ExpireMissedStartsAsync(cancellationToken);
         var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
         return ServiceRequestMapper.ToResponse(serviceRequest);
     }
@@ -134,7 +139,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         if (await _bookingStore.HasUnpaidCompletedBookingAsync(customerUserId, cancellationToken))
         {
             throw new RequestValidationException(
-                "You have a completed job that is still unpaid. Pay that amount before sending a new request.");
+                "You have a completed job that is still unpaid. Pay the provider offline before sending a new request.");
         }
     }
 

@@ -25,7 +25,7 @@ public sealed class BookingService : IBookingService
         CancellationToken cancellationToken)
     {
         EnsureUserIsIdentified(customerUserId);
-        await IssueDueStartOtpsAsync(cancellationToken);
+        await RefreshAcceptedBookingsAsync(cancellationToken);
         var bookings = await _bookingStore.ListByCustomerAsync(customerUserId, cancellationToken);
         return await BookingMapper.ToResponsesAsync(_bookingStore, _clock, bookings, includeStartOtp: true, cancellationToken);
     }
@@ -74,7 +74,7 @@ public sealed class BookingService : IBookingService
         CancellationToken cancellationToken)
     {
         var providerProfileId = await GetRequiredProviderProfileIdAsync(providerUserId, cancellationToken);
-        await IssueDueStartOtpsAsync(cancellationToken);
+        await RefreshAcceptedBookingsAsync(cancellationToken);
         var bookings = await _bookingStore.ListByProviderAsync(providerProfileId, cancellationToken);
         return await BookingMapper.ToResponsesAsync(_bookingStore, _clock, bookings, includeStartOtp: false, cancellationToken);
     }
@@ -192,6 +192,51 @@ public sealed class BookingService : IBookingService
         return await LoadProviderBookingAsync(bookingId, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<BookingResponse>> GetUnpaidCompletedBookingsAsync(
+        CancellationToken cancellationToken)
+    {
+        var bookings = await _bookingStore.ListUnpaidCompletedAsync(cancellationToken);
+        return await BookingMapper.ToResponsesAsync(
+            _bookingStore,
+            _clock,
+            bookings,
+            includeStartOtp: false,
+            cancellationToken);
+    }
+
+    public async Task<BookingResponse> MarkAdminBookingPaidAsync(
+        string adminUserId,
+        int bookingId,
+        CancellationToken cancellationToken)
+    {
+        EnsureUserIsIdentified(adminUserId);
+        var booking = await _bookingStore.FindByIdAsync(bookingId, cancellationToken)
+            ?? throw new ResourceNotFoundException("The booking was not found.");
+
+        if (booking.Status != BookingStatus.Completed)
+        {
+            throw new RequestValidationException("Mark the job completed before recording payment.");
+        }
+
+        if (booking.PaymentStatus == BookingPaymentStatus.Paid)
+        {
+            throw new RequestValidationException("This job is already marked paid.");
+        }
+
+        var now = _clock.UtcNow;
+        if (!await _bookingStore.TryMarkPaidAsync(booking.Id, now, cancellationToken))
+        {
+            throw new RequestValidationException("This booking was just changed by someone else. Refresh and try again.");
+        }
+
+        return await BookingMapper.LoadResponseAsync(
+            _bookingStore,
+            _clock,
+            bookingId,
+            includeStartOtp: false,
+            cancellationToken);
+    }
+
     public async Task IssueDueStartOtpsAsync(CancellationToken cancellationToken)
     {
         var accepted = await _bookingStore.ListAcceptedForUpdateAsync(cancellationToken);
@@ -216,6 +261,58 @@ public sealed class BookingService : IBookingService
         {
             await _bookingStore.SaveChangesAsync(cancellationToken);
         }
+    }
+
+    public async Task ExpireMissedStartsAsync(CancellationToken cancellationToken)
+    {
+        var accepted = await _bookingStore.ListAcceptedForUpdateAsync(cancellationToken);
+        foreach (var booking in accepted)
+        {
+            if (!BookingStartRules.HasWindowClosed(_clock.LocalNow, booking.SlotEnd))
+            {
+                continue;
+            }
+
+            await ExpireMissedStartAsync(booking, cancellationToken);
+        }
+    }
+
+    private async Task RefreshAcceptedBookingsAsync(CancellationToken cancellationToken)
+    {
+        await ExpireMissedStartsAsync(cancellationToken);
+        await IssueDueStartOtpsAsync(cancellationToken);
+    }
+
+    private async Task ExpireMissedStartAsync(Booking booking, CancellationToken cancellationToken)
+    {
+        var now = _clock.UtcNow;
+        await using var transaction = await _bookingStore.BeginTransactionAsync(cancellationToken);
+        if (!await _bookingStore.TryChangeStatusAsync(
+                booking.Id,
+                BookingStatus.Accepted,
+                BookingStatus.Cancelled,
+                now,
+                cancellationToken))
+        {
+            return;
+        }
+
+        await _bookingStore.AddStatusChangeAsync(
+            new BookingStatusChange
+            {
+                BookingId = booking.Id,
+                FromStatus = BookingStatus.Accepted,
+                ToStatus = BookingStatus.Cancelled,
+                ChangedByUserId = BookingActors.SystemUserId,
+                ChangedAtUtc = now
+            },
+            cancellationToken);
+
+        booking.ServiceRequest.Status = ServiceRequestStatus.Expired;
+        booking.StartOtp = null;
+        booking.StartOtpFailedAttempts = 0;
+        await _bookingStore.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private async Task ChangeStatusAsync(
