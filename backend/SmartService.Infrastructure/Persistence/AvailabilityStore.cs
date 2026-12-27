@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SmartService.Application.Availability;
+using SmartService.Application.Bookings;
 using SmartService.Domain.Entities;
-using SmartService.Domain.Enums;
 
 namespace SmartService.Infrastructure.Persistence;
 
@@ -40,7 +40,7 @@ public sealed class AvailabilityStore : IAvailabilityStore
         return _dbContext.Bookings.AnyAsync(
             booking => booking.ProviderProfileId == providerProfileId
                 && booking.SlotStart == slotStart
-                && (booking.Status == BookingStatus.Accepted || booking.Status == BookingStatus.InProgress),
+                && BookingStateMachine.ActiveStatuses.Contains(booking.Status),
             cancellationToken);
     }
 
@@ -55,7 +55,7 @@ public sealed class AvailabilityStore : IAvailabilityStore
             .Where(booking => booking.ProviderProfileId == providerProfileId
                 && booking.SlotStart < to
                 && from < booking.SlotEnd
-                && (booking.Status == BookingStatus.Accepted || booking.Status == BookingStatus.InProgress))
+                && BookingStateMachine.ActiveStatuses.Contains(booking.Status))
             .OrderBy(booking => booking.SlotStart)
             .Select(booking => booking.SlotStart)
             .ToListAsync(cancellationToken);

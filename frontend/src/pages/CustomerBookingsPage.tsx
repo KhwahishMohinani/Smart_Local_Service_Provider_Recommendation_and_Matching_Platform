@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { cancelOwnBooking, getOwnBookings, type Booking } from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -6,49 +6,22 @@ import { DataTable, type DataTableColumn } from '../components/DataTable'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
 import { formatInr } from '../shared/formatInr'
+import { useAsyncData } from '../shared/useAsyncData'
 
 export function CustomerBookingsPage() {
   const { token } = useAuth()
-  const [bookings, setBookings] = useState<Booking[]>([])
+  const loadBookings = useMemo(() => (token ? () => getOwnBookings(token) : null), [token])
+  const {
+    data: bookings,
+    setData: setBookings,
+    error: loadError,
+    isLoading,
+    reload,
+  } = useAsyncData(loadBookings, 'Unable to load your bookings.')
   const [bookingPendingCancel, setBookingPendingCancel] = useState<Booking | null>(null)
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
-
-  useEffect(() => {
-    if (!token) {
-      return
-    }
-
-    let isMounted = true
-
-    async function loadBookings() {
-      if (!token) {
-        return
-      }
-
-      try {
-        const loadedBookings = await getOwnBookings(token)
-        if (isMounted) {
-          setBookings(loadedBookings)
-        }
-      } catch (loadError) {
-        if (isMounted) {
-          setError(loadError instanceof Error ? loadError.message : 'Unable to load your bookings.')
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadBookings()
-    return () => {
-      isMounted = false
-    }
-  }, [token])
 
   if (!token) {
     return null
@@ -64,16 +37,16 @@ export function CustomerBookingsPage() {
     setIsSaving(true)
 
     try {
-      await cancelOwnBooking(token, bookingPendingCancel.id)
-      setBookings(await getOwnBookings(token))
+      const updated = await cancelOwnBooking(token, bookingPendingCancel.id)
+      setBookings((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null)
       setStatusMessage('Booking cancelled.')
-      setBookingPendingCancel(null)
     } catch (cancelError) {
       setError(cancelError instanceof Error ? cancelError.message : 'The booking could not be cancelled.')
-      setBookingPendingCancel(null)
-    } finally {
-      setIsSaving(false)
     }
+
+    await reload()
+    setIsSaving(false)
+    setBookingPendingCancel(null)
   }
 
   const columns: DataTableColumn<Booking>[] = [
@@ -123,25 +96,28 @@ export function CustomerBookingsPage() {
       </section>
 
       <section className="workspace-card">
-        <DataTable
-          columns={columns}
-          rows={bookings}
-          getRowId={(booking) => booking.id}
-          emptyMessage="No provider has accepted one of your requests yet."
-          actionsLabel={(booking) => `Actions for ${booking.serviceName}`}
-          getRowActions={(booking) =>
-            booking.status === 'Accepted'
-              ? [
-                  {
-                    id: 'cancel',
-                    label: 'Cancel booking',
-                    tone: 'danger',
-                    onSelect: () => setBookingPendingCancel(booking),
-                  },
-                ]
-              : []
-          }
-        />
+        {bookings ? (
+          <DataTable
+            columns={columns}
+            rows={bookings}
+            getRowId={(booking) => booking.id}
+            emptyMessage="No provider has accepted one of your requests yet."
+            actionsLabel={(booking) => `Actions for ${booking.serviceName}`}
+            getRowActions={(booking) =>
+              booking.status === 'Accepted'
+                ? [
+                    {
+                      id: 'cancel',
+                      label: 'Cancel booking',
+                      tone: 'danger',
+                      onSelect: () => setBookingPendingCancel(booking),
+                    },
+                  ]
+                : []
+            }
+          />
+        ) : null}
+        {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
       </section>

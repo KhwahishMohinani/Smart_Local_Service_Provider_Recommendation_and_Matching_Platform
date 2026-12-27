@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Identity;
 using SmartService.Infrastructure.Identity;
@@ -47,6 +48,27 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         ConfigureServiceRequests(builder);
         ConfigureMatching(builder);
         ConfigureBookings(builder);
+        ConfigureUtcTimestamps(builder);
+    }
+
+    /// <summary>
+    /// SQL Server returns DateTime values without a kind. Marking the ...Utc columns as UTC makes
+    /// them serialize with a trailing Z. Local columns such as SlotStart are left alone.
+    /// </summary>
+    private static void ConfigureUtcTimestamps(ModelBuilder builder)
+    {
+        var utcConverter = new ValueConverter<DateTime, DateTime>(
+            value => value,
+            value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
+        var utcProperties = builder.Model.GetEntityTypes()
+            .SelectMany(entityType => entityType.GetProperties())
+            .Where(property => property.Name.EndsWith("Utc", StringComparison.Ordinal)
+                && (property.ClrType == typeof(DateTime) || property.ClrType == typeof(DateTime?)));
+        foreach (var property in utcProperties)
+        {
+            property.SetValueConverter(utcConverter);
+        }
     }
 
     private static void ConfigureUsers(ModelBuilder builder)
@@ -217,6 +239,9 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(serviceRequest => serviceRequest.Status)
                 .HasConversion<string>()
                 .HasMaxLength(32);
+
+            entity.Property(serviceRequest => serviceRequest.RowVersion)
+                .IsRowVersion();
 
             entity.HasIndex(serviceRequest => serviceRequest.CustomerUserId);
 

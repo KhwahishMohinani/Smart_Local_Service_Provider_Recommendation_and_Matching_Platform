@@ -5,10 +5,10 @@ import { ServicePicker } from '../components/ServicePicker'
 import {
   HOUR_OPTIONS,
   lastBookableDateValue,
-  MAX_BOOKING_DAYS_AHEAD,
   todayDateValue,
   useRequestForm,
 } from '../customers/useRequestForm'
+import { formatDuration, MAX_BOOKING_DAYS_AHEAD, MINIMUM_LEAD_MINUTES } from '../shared/matchingRules'
 
 export function CustomerRequestFormPage() {
   const { requestId } = useParams()
@@ -142,7 +142,7 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
             </div>
             <span className="field-hint">
               Each booking is a one-hour slot. You can book up to {MAX_BOOKING_DAYS_AHEAD} days ahead; choose a slot at
-              least 2 hours 15 minutes from now so a provider has time to confirm.
+              least {formatDuration(MINIMUM_LEAD_MINUTES)} from now so a provider has time to confirm.
             </span>
 
             <div className="action-row">

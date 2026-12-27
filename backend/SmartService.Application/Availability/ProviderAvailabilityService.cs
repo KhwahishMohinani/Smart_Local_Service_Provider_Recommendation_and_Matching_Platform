@@ -54,6 +54,11 @@ public sealed class ProviderAvailabilityService : IProviderAvailabilityService
         CancellationToken cancellationToken)
     {
         var reason = request.Reason?.Trim() ?? string.Empty;
+        if (request.StartsAt.Kind != DateTimeKind.Unspecified || request.EndsAt.Kind != DateTimeKind.Unspecified)
+        {
+            throw new RequestValidationException("Enter time off in local time without a time zone.");
+        }
+
         if (request.EndsAt <= request.StartsAt)
         {
             throw new RequestValidationException("Time off must end after it starts.");
@@ -70,13 +75,10 @@ public sealed class ProviderAvailabilityService : IProviderAvailabilityService
         }
 
         var profile = await GetRequiredProfileAsync(userId, cancellationToken);
-        var startsAt = DateTime.SpecifyKind(request.StartsAt, DateTimeKind.Unspecified);
-        var endsAt = DateTime.SpecifyKind(request.EndsAt, DateTimeKind.Unspecified);
-
         var clashes = await _availabilityStore.FindActiveBookingSlotsAsync(
             profile.Id,
-            startsAt,
-            endsAt,
+            request.StartsAt,
+            request.EndsAt,
             cancellationToken);
         if (clashes.Count > 0)
         {
@@ -88,8 +90,8 @@ public sealed class ProviderAvailabilityService : IProviderAvailabilityService
         profile.TimeOff.Add(new ProviderTimeOff
         {
             ProviderProfileId = profile.Id,
-            StartsAt = startsAt,
-            EndsAt = endsAt,
+            StartsAt = request.StartsAt,
+            EndsAt = request.EndsAt,
             Reason = reason
         });
 

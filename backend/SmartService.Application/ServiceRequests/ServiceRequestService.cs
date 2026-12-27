@@ -74,9 +74,13 @@ public sealed class ServiceRequestService : IServiceRequestService
         };
         ApplyRequestChanges(serviceRequest, request, coordinates);
 
-        await _serviceRequestStore.AddAsync(serviceRequest, cancellationToken);
-        await _serviceRequestStore.SaveChangesAsync(cancellationToken);
-        await _matchingService.StartMatchingAsync(serviceRequest, cancellationToken);
+        await using (var transaction = await _serviceRequestStore.BeginTransactionAsync(cancellationToken))
+        {
+            await _serviceRequestStore.AddAsync(serviceRequest, cancellationToken);
+            await _serviceRequestStore.SaveChangesAsync(cancellationToken);
+            await _matchingService.StartMatchingAsync(serviceRequest, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         return ServiceRequestMapper.ToResponse(serviceRequest);
     }
@@ -95,14 +99,17 @@ public sealed class ServiceRequestService : IServiceRequestService
         var service = await GetAvailableServiceAsync(request.ServiceId, cancellationToken);
         var coordinates = await ResolveCoordinatesAsync(serviceRequest, request.Address, cancellationToken);
 
-        await _matchingService.WithdrawLiveOfferAsync(serviceRequest, cancellationToken);
-
         serviceRequest.ServiceId = service.Id;
         serviceRequest.Service = service;
         ApplyRequestChanges(serviceRequest, request, coordinates);
 
-        await _serviceRequestStore.SaveChangesAsync(cancellationToken);
-        await _matchingService.StartMatchingAsync(serviceRequest, cancellationToken);
+        await using (var transaction = await _serviceRequestStore.BeginTransactionAsync(cancellationToken))
+        {
+            await SaveChangeAsync(serviceRequest, cancellationToken);
+            await _matchingService.WithdrawLiveOfferAsync(serviceRequest, cancellationToken);
+            await _matchingService.StartMatchingAsync(serviceRequest, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         var savedRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, serviceRequest.Id, cancellationToken);
         return ServiceRequestMapper.ToResponse(savedRequest);
@@ -116,10 +123,34 @@ public sealed class ServiceRequestService : IServiceRequestService
         var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
         EnsureRequestIsChangeable(serviceRequest);
 
-        await _matchingService.WithdrawLiveOfferAsync(serviceRequest, cancellationToken);
         serviceRequest.Status = ServiceRequestStatus.Cancelled;
-        await _serviceRequestStore.SaveChangesAsync(cancellationToken);
+        await using (var transaction = await _serviceRequestStore.BeginTransactionAsync(cancellationToken))
+        {
+            await SaveChangeAsync(serviceRequest, cancellationToken);
+            await _matchingService.WithdrawLiveOfferAsync(serviceRequest, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return ServiceRequestMapper.ToResponse(serviceRequest);
+    }
+
+    private async Task SaveChangeAsync(ServiceRequest serviceRequest, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _serviceRequestStore.SaveChangeAsync(serviceRequest, cancellationToken);
+        }
+        catch (ConcurrencyConflictException)
+        {
+            var currentStatus = await _serviceRequestStore.GetStatusAsync(serviceRequest.Id, cancellationToken);
+            if (currentStatus == ServiceRequestStatus.Booked)
+            {
+                throw new RequestValidationException(
+                    "A provider has just accepted this request. Manage it from your bookings instead.");
+            }
+
+            throw;
+        }
     }
 
     private async Task<Service> GetAvailableServiceAsync(int serviceId, CancellationToken cancellationToken)
@@ -213,7 +244,7 @@ public sealed class ServiceRequestService : IServiceRequestService
         if (!MatchingTimeRules.HasMinimumLeadTime(_clock.UtcNow, slotStartUtc))
         {
             throw new RequestValidationException(
-                "Choose a time at least 2 hours 15 minutes from now so a provider has time to confirm.");
+                $"Choose a time at least {MatchingTimeRules.Describe(MatchingTimeRules.MinimumLeadTime)} from now so a provider has time to confirm.");
         }
     }
 

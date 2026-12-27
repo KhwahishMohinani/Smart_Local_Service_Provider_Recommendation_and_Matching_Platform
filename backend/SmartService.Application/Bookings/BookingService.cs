@@ -73,11 +73,16 @@ public sealed class BookingService : IBookingService
             throw new ResourceNotFoundException("The booking was not found.");
         }
 
-        await ChangeStatusAsync(booking, targetStatus, BookingActor.Provider, providerUserId, cancellationToken);
-
-        if (targetStatus == BookingStatus.Cancelled)
+        await using (var transaction = await _bookingStore.BeginTransactionAsync(cancellationToken))
         {
-            await _matchingService.ResumeMatchingAsync(booking.ServiceRequestId, cancellationToken);
+            await ChangeStatusAsync(booking, targetStatus, BookingActor.Provider, providerUserId, cancellationToken);
+
+            if (targetStatus == BookingStatus.Cancelled)
+            {
+                await _matchingService.ResumeMatchingAsync(booking.ServiceRequestId, cancellationToken);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
         }
 
         return await BookingMapper.LoadResponseAsync(_bookingStore, bookingId, cancellationToken);
@@ -101,7 +106,7 @@ public sealed class BookingService : IBookingService
         await using var transaction = await _bookingStore.BeginTransactionAsync(cancellationToken);
         if (!await _bookingStore.TryChangeStatusAsync(booking.Id, fromStatus, targetStatus, now, cancellationToken))
         {
-            throw new RequestValidationException("This booking was just changed by someone else. Refresh and try again.");
+            throw new RequestValidationException("This booking was just changed by someone else.");
         }
 
         await _bookingStore.AddStatusChangeAsync(
@@ -118,7 +123,7 @@ public sealed class BookingService : IBookingService
         if (targetStatus == BookingStatus.Cancelled)
         {
             // A customer cancelling ends the request. A provider cancelling hands it back to
-            // matching, which ResumeMatchingAsync picks up after this commit.
+            // matching, which ResumeMatchingAsync picks up in the same transaction.
             booking.ServiceRequest.Status = actor == BookingActor.Customer
                 ? ServiceRequestStatus.Cancelled
                 : ServiceRequestStatus.Matching;

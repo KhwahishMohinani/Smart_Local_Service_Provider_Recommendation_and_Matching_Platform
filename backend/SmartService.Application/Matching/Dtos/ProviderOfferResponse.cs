@@ -12,4 +12,5 @@ public sealed record ProviderOfferResponse(
     TimeOnly PreferredTime,
     decimal Price,
     DateTime OfferedAtUtc,
-    DateTime ExpiresAtUtc);
+    DateTime ExpiresAtUtc,
+    int RemainingSeconds);

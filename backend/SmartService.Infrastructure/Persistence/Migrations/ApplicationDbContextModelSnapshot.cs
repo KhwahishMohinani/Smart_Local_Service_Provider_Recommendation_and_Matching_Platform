@@ -665,6 +665,12 @@ namespace SmartService.Infrastructure.Persistence.Migrations
                     b.Property<TimeOnly>("PreferredTime")
                         .HasColumnType("time");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<int>("ServiceId")
                         .HasColumnType("int");
 

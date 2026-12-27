@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using SmartService.Application.Common;
 using SmartService.Application.ServiceRequests;
 using SmartService.Domain.Entities;
+using SmartService.Domain.Enums;
 
 namespace SmartService.Infrastructure.Persistence;
 
@@ -38,9 +40,29 @@ public sealed class ServiceRequestStore : IServiceRequestStore
         await _dbContext.ServiceRequests.AddAsync(serviceRequest, cancellationToken);
     }
 
+    public async Task<ServiceRequestStatus?> GetStatusAsync(int requestId, CancellationToken cancellationToken)
+    {
+        return await _dbContext.ServiceRequests
+            .AsNoTracking()
+            .Where(serviceRequest => serviceRequest.Id == requestId)
+            .Select(serviceRequest => (ServiceRequestStatus?)serviceRequest.Status)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public Task SaveChangeAsync(ServiceRequest serviceRequest, CancellationToken cancellationToken)
+    {
+        _dbContext.MarkRequestChanged(serviceRequest);
+        return _dbContext.SaveChangesOrConflictAsync(cancellationToken);
+    }
+
+    public Task<IStoreTransaction> BeginTransactionAsync(CancellationToken cancellationToken)
+    {
+        return EfStoreTransaction.BeginAsync(_dbContext, cancellationToken);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
-        return _dbContext.SaveChangesAsync(cancellationToken);
+        return _dbContext.SaveChangesOrConflictAsync(cancellationToken);
     }
 
     private IQueryable<ServiceRequest> QueryRequests()

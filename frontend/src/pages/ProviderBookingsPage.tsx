@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { getProviderBookings, updateProviderBookingStatus, type Booking } from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -7,49 +7,22 @@ import type { RowAction } from '../components/RowActionsMenu'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
 import { formatInr } from '../shared/formatInr'
+import { useAsyncData } from '../shared/useAsyncData'
 
 export function ProviderBookingsPage() {
   const { token } = useAuth()
-  const [bookings, setBookings] = useState<Booking[]>([])
+  const loadBookings = useMemo(() => (token ? () => getProviderBookings(token) : null), [token])
+  const {
+    data: bookings,
+    setData: setBookings,
+    error: loadError,
+    isLoading,
+    reload,
+  } = useAsyncData(loadBookings, 'Unable to load your jobs.')
   const [bookingPendingCancel, setBookingPendingCancel] = useState<Booking | null>(null)
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
-  const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
-
-  useEffect(() => {
-    if (!token) {
-      return
-    }
-
-    let isMounted = true
-
-    async function loadBookings() {
-      if (!token) {
-        return
-      }
-
-      try {
-        const loadedBookings = await getProviderBookings(token)
-        if (isMounted) {
-          setBookings(loadedBookings)
-        }
-      } catch (loadError) {
-        if (isMounted) {
-          setError(loadError instanceof Error ? loadError.message : 'Unable to load your jobs.')
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
-      }
-    }
-
-    void loadBookings()
-    return () => {
-      isMounted = false
-    }
-  }, [token])
 
   if (!token) {
     return null
@@ -65,15 +38,16 @@ export function ProviderBookingsPage() {
     setIsSaving(true)
 
     try {
-      await updateProviderBookingStatus(token, booking.id, status)
-      setBookings(await getProviderBookings(token))
+      const updated = await updateProviderBookingStatus(token, booking.id, status)
+      setBookings((current) => current?.map((item) => (item.id === updated.id ? updated : item)) ?? null)
       setStatusMessage(message)
     } catch (updateError) {
       setError(updateError instanceof Error ? updateError.message : 'The job could not be updated.')
-    } finally {
-      setIsSaving(false)
-      setBookingPendingCancel(null)
     }
+
+    await reload()
+    setIsSaving(false)
+    setBookingPendingCancel(null)
   }
 
   function getActions(booking: Booking): RowAction[] {
@@ -153,14 +127,17 @@ export function ProviderBookingsPage() {
       </section>
 
       <section className="workspace-card">
-        <DataTable
-          columns={columns}
-          rows={bookings}
-          getRowId={(booking) => booking.id}
-          emptyMessage="You have not accepted any requests yet."
-          actionsLabel={(booking) => `Actions for ${booking.serviceName}`}
-          getRowActions={getActions}
-        />
+        {bookings ? (
+          <DataTable
+            columns={columns}
+            rows={bookings}
+            getRowId={(booking) => booking.id}
+            emptyMessage="You have not accepted any requests yet."
+            actionsLabel={(booking) => `Actions for ${booking.serviceName}`}
+            getRowActions={getActions}
+          />
+        ) : null}
+        {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
         {error ? <p className="form-error" role="alert">{error}</p> : null}
         {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
       </section>

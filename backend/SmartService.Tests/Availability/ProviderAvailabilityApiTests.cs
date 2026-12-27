@@ -108,6 +108,22 @@ public sealed class ProviderAvailabilityApiTests : IClassFixture<SmartServiceApi
         Assert.Equal(HttpStatusCode.BadRequest, past.StatusCode);
     }
 
+    [Theory]
+    [InlineData("Z")]
+    [InlineData("+05:30")]
+    public async Task TimeOff_WithATimeZone_IsRejected(string zone)
+    {
+        var day = PlatformDate(6).ToString("yyyy-MM-dd");
+        var response = await _api.SendAsync(
+            HttpMethod.Post,
+            "/api/providers/me/availability/time-off",
+            CoolAir,
+            new { startsAt = $"{day}T09:00:00{zone}", endsAt = $"{day}T12:00:00{zone}", reason = "Zoned" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("without a time zone", await ReadMessageAsync(response));
+    }
+
     [Fact]
     public async Task RemovingSomeoneElsesTimeOff_ReturnsNotFound()
     {

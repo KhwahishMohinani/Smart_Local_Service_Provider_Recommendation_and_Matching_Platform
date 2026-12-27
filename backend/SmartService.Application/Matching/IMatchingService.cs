@@ -12,8 +12,8 @@ public interface IMatchingService
     Task StartMatchingAsync(ServiceRequest serviceRequest, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Withdraws the live offer before the customer edits or cancels the request.
-    /// Throws when a provider accepted first.
+    /// Withdraws the live offer while the customer edits or cancels the request. Call it inside
+    /// a transaction that has already written the request row.
     /// </summary>
     Task WithdrawLiveOfferAsync(ServiceRequest serviceRequest, CancellationToken cancellationToken);
 

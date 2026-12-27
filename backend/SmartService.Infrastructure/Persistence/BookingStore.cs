@@ -83,14 +83,11 @@ public sealed class BookingStore : IBookingStore
             return false;
         }
 
-        var tracked = _dbContext.ChangeTracker.Entries<Booking>()
-            .FirstOrDefault(entry => entry.Entity.Id == bookingId);
+        var tracked = _dbContext.FindTracked<Booking>(booking => booking.Id == bookingId);
         if (tracked is not null)
         {
-            tracked.Property(booking => booking.Status).CurrentValue = toStatus;
-            tracked.Property(booking => booking.Status).OriginalValue = toStatus;
-            tracked.Property(booking => booking.UpdatedAtUtc).CurrentValue = nowUtc;
-            tracked.Property(booking => booking.UpdatedAtUtc).OriginalValue = nowUtc;
+            tracked.SyncTrackedValue(booking => booking.Status, toStatus);
+            tracked.SyncTrackedValue(booking => booking.UpdatedAtUtc, nowUtc);
         }
 
         return true;
@@ -108,7 +105,7 @@ public sealed class BookingStore : IBookingStore
 
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
-        return _dbContext.SaveChangesAsync(cancellationToken);
+        return _dbContext.SaveChangesOrConflictAsync(cancellationToken);
     }
 
     private IQueryable<Booking> QueryBookings()
