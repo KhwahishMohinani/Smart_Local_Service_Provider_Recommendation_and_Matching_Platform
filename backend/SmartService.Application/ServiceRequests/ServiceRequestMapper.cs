@@ -1,7 +1,6 @@
 using SmartService.Application.Bookings;
 using SmartService.Application.ServiceRequests.Dtos;
 using SmartService.Domain.Entities;
-using SmartService.Domain.Enums;
 
 namespace SmartService.Application.ServiceRequests;
 
@@ -25,24 +24,9 @@ internal static class ServiceRequestMapper
             ToMatchedProvider(serviceRequest));
     }
 
-    public static Booking? FindMatchedBooking(ServiceRequest serviceRequest)
-    {
-        if (serviceRequest.Status is not (ServiceRequestStatus.Booked or ServiceRequestStatus.Expired))
-        {
-            return null;
-        }
-
-        return serviceRequest.Bookings
-            .Where(candidate => serviceRequest.Status == ServiceRequestStatus.Booked
-                ? candidate.Status != BookingStatus.Cancelled
-                : BookingStartRules.WasMissedStart(candidate))
-            .OrderByDescending(candidate => candidate.CreatedAtUtc)
-            .FirstOrDefault();
-    }
-
     private static MatchedProviderResponse? ToMatchedProvider(ServiceRequest serviceRequest)
     {
-        var booking = FindMatchedBooking(serviceRequest);
+        var booking = MatchedBookingRules.Find(serviceRequest);
         if (booking is null)
         {
             return null;

@@ -2,7 +2,6 @@ import type { ProviderAvailability, TimeOff } from '../../api/availabilityApi'
 import { isUnpaidCompleted, type Booking } from '../../api/bookingApi'
 import type { ProviderProfile } from '../../api/providerApi'
 import { DAYS, toWeekForm, type DayRange } from '../../providers/weekSchedule'
-import { calculatePartnerTakeHome } from '../../shared/rateCard'
 import { byLatestSlot, bySoonestSlot, findNextBooking, isCompleted } from '../bookingSummary'
 import { getDateKey, toMonthKey } from '../dashboardDates'
 
@@ -30,7 +29,7 @@ export function summariseProviderJobs(jobs: Booking[], today: Date) {
     upcomingJobs,
     schedule: groupByDay(upcomingJobs),
     completedCount: completedJobs.length,
-    monthlyEarnings: completedThisMonth.reduce((total, job) => total + calculatePartnerTakeHome(job.price), 0),
+    monthlyEarnings: completedThisMonth.reduce((total, job) => total + (job.partnerTakeHome ?? 0), 0),
     monthlyCompletedCount: completedThisMonth.length,
     unpaidJobs: completedJobs.filter((job) => isUnpaidCompleted(job.status, job.paymentStatus)),
     recentReviews: completedJobs.filter((job) => job.customerRatingStars !== null).slice(0, RECENT_REVIEW_LIMIT),

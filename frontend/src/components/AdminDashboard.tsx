@@ -1,5 +1,5 @@
 import { Briefcase, CalendarCheck, FileClock, Users } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { getAdminDashboard, type AdminDashboardSummary } from '../api/adminDashboardApi'
 import { useAuth } from '../auth/useAuth'
 import { DailyActivityChart } from '../dashboard/admin/DailyActivityChart'
@@ -14,8 +14,6 @@ import { useAsyncData } from '../shared/useAsyncData'
 export function AdminDashboard() {
   const { user, token } = useAuth()
   const [month, setMonth] = useState(() => toMonthKey(new Date()))
-  const loadDashboard = useMemo(() => (token ? () => getAdminDashboard(token, month) : null), [token, month])
-  const { data: dashboard, error, isLoading } = useAsyncData(loadDashboard, 'Unable to load the dashboard.')
 
   if (!user || !token) {
     return null
@@ -44,10 +42,21 @@ export function AdminDashboard() {
         </label>
       </section>
 
+      <AdminDashboardLoader key={month} token={token} month={month} />
+    </div>
+  )
+}
+
+function AdminDashboardLoader({ token, month }: { token: string; month: string }) {
+  const loadDashboard = useCallback(() => getAdminDashboard(token, month), [token, month])
+  const { data: dashboard, error, isLoading } = useAsyncData(loadDashboard, 'Unable to load the dashboard.')
+
+  return (
+    <>
       {isLoading ? <DashboardLoading message="Loading admin dashboard..." /> : null}
       <DashboardError message={error} />
       {dashboard ? <AdminDashboardContent dashboard={dashboard} /> : null}
-    </div>
+    </>
   )
 }
 

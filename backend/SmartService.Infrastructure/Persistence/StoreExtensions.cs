@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using SmartService.Application.Common.Exceptions;
 using SmartService.Domain.Entities;
+using SmartService.Domain.Identity;
+using SmartService.Infrastructure.Identity;
 
 namespace SmartService.Infrastructure.Persistence;
 
@@ -51,5 +53,14 @@ internal static class StoreExtensions
     public static void MarkRequestChanged(this DbContext dbContext, ServiceRequest serviceRequest)
     {
         dbContext.Entry(serviceRequest).Property(request => request.Status).IsModified = true;
+    }
+
+    public static IQueryable<ApplicationUser> QueryCustomers(this ApplicationDbContext dbContext)
+    {
+        return from user in dbContext.Users.AsNoTracking()
+               join userRole in dbContext.UserRoles on user.Id equals userRole.UserId
+               join role in dbContext.Roles on userRole.RoleId equals role.Id
+               where role.Name == UserRoleNames.Customer
+               select user;
     }
 }

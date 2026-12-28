@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text;
 using SmartService.Domain.Entities;
@@ -32,14 +33,21 @@ public static class BookingStartRules
 
     /// <summary>
     /// True when the system cancelled the booking because nobody started it in time.
-    /// Needs <see cref="Booking.StatusChanges"/> to be loaded.
+    /// An expression so other rules can reuse it in database queries.
     /// </summary>
-    public static bool WasMissedStart(Booking booking) =>
+    public static Expression<Func<Booking, bool>> IsMissedStart { get; } = booking =>
         booking.Status == BookingStatus.Cancelled
         && booking.StatusChanges.Any(change =>
             change.FromStatus == BookingStatus.Accepted
             && change.ToStatus == BookingStatus.Cancelled
             && change.ChangedByUserId == BookingActors.SystemUserId);
+
+    private static readonly Func<Booking, bool> IsMissedStartCompiled = IsMissedStart.Compile();
+
+    /// <summary>
+    /// Needs <see cref="Booking.StatusChanges"/> to be loaded.
+    /// </summary>
+    public static bool WasMissedStart(Booking booking) => IsMissedStartCompiled(booking);
 
     public static string GenerateOtp() =>
         RandomNumberGenerator.GetInt32(0, 10_000).ToString($"D{OtpLength}");
