@@ -6,7 +6,7 @@ import { REQUEST_STATUS_OPTIONS } from '../components/filters/bookingFilters'
 import type { FilterDefinition } from '../components/filters/tableFilters'
 import { StatusPill } from '../components/StatusPill'
 import { formatPreferredSlot } from '../customers/formatServiceRequest'
-import { formatInr } from '../shared/formatInr'
+import { formatRupees } from '../shared/formatInr'
 
 const filters: FilterDefinition[] = [
   { key: 'service', label: 'Service', type: 'text' },
@@ -49,7 +49,7 @@ const columns: DataTableColumn<AdminServiceRequest>[] = [
     key: 'price',
     header: 'Price',
     align: 'right',
-    render: (request) => `₹${formatInr(request.customerPrice)}`,
+    render: (request) => formatRupees(request.customerPrice),
   },
   {
     key: 'provider',

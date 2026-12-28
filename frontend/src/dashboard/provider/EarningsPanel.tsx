@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { Booking } from '../../api/bookingApi'
 import { formatRupees } from '../../shared/formatInr'
-import { COMMISSION_PERCENT } from '../../shared/rateCard'
 import { DashboardPanel } from '../DashboardPanel'
 
 const VISIBLE_UNPAID_JOBS = 3
@@ -9,16 +8,17 @@ const VISIBLE_UNPAID_JOBS = 3
 interface EarningsPanelProps {
   earnings: number
   completedCount: number
+  commissionPercent: number
   unpaidJobs: Booking[]
 }
 
-export function EarningsPanel({ earnings, completedCount, unpaidJobs }: EarningsPanelProps) {
+export function EarningsPanel({ earnings, completedCount, commissionPercent, unpaidJobs }: EarningsPanelProps) {
   return (
     <DashboardPanel title="Earnings this month">
       <p className="dashboard-figure">{formatRupees(earnings)}</p>
       <p className="field-hint">
         Take-home from {completedCount} completed {completedCount === 1 ? 'job' : 'jobs'} after the{' '}
-        {COMMISSION_PERCENT}% commission.
+        {commissionPercent}% commission.
       </p>
       {unpaidJobs.length > 0 ? (
         <div className="dashboard-subsection">

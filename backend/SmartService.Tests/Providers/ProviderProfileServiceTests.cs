@@ -83,6 +83,7 @@ public sealed class ProviderProfileServiceTests
         Assert.Contains(response.Services, service => service.ServiceName == "AC Installation" && service.CustomerPrice == 1499m);
         Assert.Equal(5, Assert.Single(response.Categories).ExperienceYears);
         Assert.Null(response.RateCardAcceptedAtUtc);
+        Assert.Equal(RateCardCalculator.CommissionPercent, response.CommissionPercent);
     }
 
     [Fact]

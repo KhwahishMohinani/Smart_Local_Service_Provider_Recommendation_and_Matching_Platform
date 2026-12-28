@@ -6,7 +6,7 @@ import { BOOKING_STATUS_OPTIONS, PAYMENT_STATUS_OPTIONS } from '../components/fi
 import type { FilterDefinition } from '../components/filters/tableFilters'
 import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime } from '../customers/formatServiceRequest'
-import { formatInr } from '../shared/formatInr'
+import { formatRupees } from '../shared/formatInr'
 
 const filters: FilterDefinition[] = [
   { key: 'service', label: 'Service', type: 'text' },
@@ -38,7 +38,7 @@ const columns: DataTableColumn<AdminBooking>[] = [
     render: (booking) => <Link to={`/providers/${booking.providerProfileId}`}>{booking.providerBusinessName}</Link>,
   },
   { key: 'slot', header: 'Slot', render: (booking) => formatLocalDateTime(booking.slotStart) },
-  { key: 'price', header: 'Price', align: 'right', render: (booking) => `₹${formatInr(booking.price)}` },
+  { key: 'price', header: 'Price', align: 'right', render: (booking) => formatRupees(booking.price) },
   { key: 'status', header: 'Status', render: (booking) => <StatusPill status={booking.status} /> },
   {
     key: 'payment',

@@ -2,8 +2,6 @@ namespace SmartService.Application.AdminDirectory.Dtos;
 
 public abstract class AdminListQuery
 {
-    public string? Search { get; set; }
-
     public string? Status { get; set; }
 
     public string? CustomerId { get; set; }

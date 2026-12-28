@@ -2,9 +2,10 @@ using Microsoft.EntityFrameworkCore;
 using SmartService.Application.AdminDirectory;
 using SmartService.Application.AdminDirectory.Dtos;
 using SmartService.Application.Bookings;
+using SmartService.Application.Common;
+using SmartService.Application.ServiceRequests;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
-using SmartService.Domain.Identity;
 using SmartService.Infrastructure.Identity;
 
 namespace SmartService.Infrastructure.Persistence;
@@ -22,7 +23,7 @@ public sealed class AdminDirectoryStore : IAdminDirectoryStore
         AdminCustomerFilter filter,
         CancellationToken cancellationToken)
     {
-        var customers = FilterCustomers(QueryCustomers(), filter);
+        var customers = FilterCustomers(_dbContext.QueryCustomers(), filter);
         var page = filter.List.Page;
         var totalCount = await customers.CountAsync(cancellationToken);
         var summaries = await customers
@@ -104,14 +105,6 @@ public sealed class AdminDirectoryStore : IAdminDirectoryStore
             customers = customers.Where(user => user.IsActive == isActive);
         }
 
-        if (filter.List.Search is { } search)
-        {
-            customers = customers.Where(user =>
-                user.FullName.Contains(search)
-                || (user.Email != null && user.Email.Contains(search))
-                || (user.PhoneNumber != null && user.PhoneNumber.Contains(search)));
-        }
-
         if (filter.Name is { } name)
         {
             customers = customers.Where(user => user.FullName.Contains(name));
@@ -154,16 +147,6 @@ public sealed class AdminDirectoryStore : IAdminDirectoryStore
             requests = requests.Where(request => request.CustomerUserId == customerId);
         }
 
-        if (filter.List.Search is { } search)
-        {
-            var matchingCustomers = QueryUserIdsMatching(search);
-            requests = requests.Where(request =>
-                request.Service.Name.Contains(search)
-                || request.Service.Category.Name.Contains(search)
-                || request.Address.Contains(search)
-                || matchingCustomers.Contains(request.CustomerUserId));
-        }
-
         if (filter.Service is { } service)
         {
             requests = requests.Where(request =>
@@ -201,25 +184,11 @@ public sealed class AdminDirectoryStore : IAdminDirectoryStore
         return requests;
     }
 
-    /// <summary>
-    /// Mirrors ServiceRequestMapper.FindMatchedBooking so only the provider shown in the list matches.
-    /// </summary>
     private static IQueryable<ServiceRequest> FilterByMatchedProvider(IQueryable<ServiceRequest> requests, string provider)
     {
-        return requests.Where(request =>
-            request.Bookings
-                .Where(booking =>
-                    (request.Status == ServiceRequestStatus.Booked && booking.Status != BookingStatus.Cancelled)
-                    || (request.Status == ServiceRequestStatus.Expired
-                        && booking.Status == BookingStatus.Cancelled
-                        && booking.StatusChanges.Any(change =>
-                            change.FromStatus == BookingStatus.Accepted
-                            && change.ToStatus == BookingStatus.Cancelled
-                            && change.ChangedByUserId == BookingActors.SystemUserId)))
-                .OrderByDescending(booking => booking.CreatedAtUtc)
-                .Select(booking => booking.ProviderProfile.BusinessName)
-                .FirstOrDefault()!
-                .Contains(provider));
+        return requests.Where(ExpressionInlining.Expand<ServiceRequest, bool>(request =>
+            ExpressionInlining.Apply(MatchedBookingRules.Select, request)!
+                .ProviderProfile.BusinessName.Contains(provider)));
     }
 
     private IQueryable<Booking> FilterBookings(IQueryable<Booking> bookings, AdminServiceFilter<BookingStatus> filter)
@@ -232,17 +201,6 @@ public sealed class AdminDirectoryStore : IAdminDirectoryStore
         if (filter.List.CustomerId is { } customerId)
         {
             bookings = bookings.Where(booking => booking.CustomerUserId == customerId);
-        }
-
-        if (filter.List.Search is { } search)
-        {
-            var matchingCustomers = QueryUserIdsMatching(search);
-            bookings = bookings.Where(booking =>
-                booking.Service.Name.Contains(search)
-                || booking.Service.Category.Name.Contains(search)
-                || booking.ProviderProfile.BusinessName.Contains(search)
-                || booking.ServiceRequest.Address.Contains(search)
-                || matchingCustomers.Contains(booking.CustomerUserId));
         }
 
         if (filter.Service is { } service)
@@ -289,15 +247,6 @@ public sealed class AdminDirectoryStore : IAdminDirectoryStore
             booking.Status == BookingStatus.Completed && booking.PaymentStatus == BookingPaymentStatus.Paid),
         _ => bookings
     };
-
-    private IQueryable<ApplicationUser> QueryCustomers()
-    {
-        return from user in _dbContext.Users.AsNoTracking()
-               join userRole in _dbContext.UserRoles on user.Id equals userRole.UserId
-               join role in _dbContext.Roles on userRole.RoleId equals role.Id
-               where role.Name == UserRoleNames.Customer
-               select user;
-    }
 
     private IQueryable<string> QueryUserIdsMatching(string search)
     {

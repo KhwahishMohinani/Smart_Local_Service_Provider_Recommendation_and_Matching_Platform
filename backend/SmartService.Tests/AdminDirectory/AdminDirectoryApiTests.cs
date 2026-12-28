@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using SmartService.Application.AdminDirectory.Dtos;
 using SmartService.Application.Bookings.Dtos;
+using SmartService.Application.Catalogue.Dtos;
 using SmartService.Tests.Auth;
 using SmartService.Tests.Bookings;
 using static SmartService.Tests.Bookings.BookingApiClient;
@@ -58,8 +59,8 @@ public sealed class AdminDirectoryApiTests : IClassFixture<SmartServiceApiFactor
         await BookAsync(customer, dayOffset: 20, hour: 10);
 
         var all = await GetAsync<AdminCustomerResponse>($"{CustomersPath}?pageSize=100");
-        var found = await GetAsync<AdminCustomerResponse>($"{CustomersPath}?search={customer}");
-        var inactive = await GetAsync<AdminCustomerResponse>($"{CustomersPath}?status=Inactive&search={customer}");
+        var found = await GetAsync<AdminCustomerResponse>($"{CustomersPath}?email={customer}");
+        var inactive = await GetAsync<AdminCustomerResponse>($"{CustomersPath}?status=Inactive&email={customer}");
 
         Assert.Contains(all.Items, item => item.Email == Customer);
         Assert.DoesNotContain(all.Items, item => item.Email is Admin or CoolAir);
@@ -81,7 +82,7 @@ public sealed class AdminDirectoryApiTests : IClassFixture<SmartServiceApiFactor
         var pending = await _api.CreateRequestAsync(customer, "AC Not Cooling", 21, 14);
 
         var all = await GetAsync<AdminServiceRequestResponse>($"{RequestsPath}?customerId={customerId}");
-        var booked = await GetAsync<AdminServiceRequestResponse>($"{RequestsPath}?status=booked&search={customer}");
+        var booked = await GetAsync<AdminServiceRequestResponse>($"{RequestsPath}?status=booked&customer={customer}");
 
         Assert.Equal(2, all.TotalCount);
         var matching = all.Items.Single(item => item.Id == pending.Id);
@@ -93,6 +94,32 @@ public sealed class AdminDirectoryApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal("Other Customer", matched.CustomerName);
         Assert.Equal(booking.ProviderProfileId, matched.ProviderProfileId);
         Assert.Equal(booking.ProviderBusinessName, matched.ProviderBusinessName);
+    }
+
+    [Fact]
+    public async Task BookedRequests_KeepTheBookingPrice_AfterTheCataloguePriceChanges()
+    {
+        var customer = await _api.RegisterCustomerAsync();
+        var customerId = await _api.GetUserIdAsync(customer);
+        var booking = await BookAsync(customer, dayOffset: 19, hour: 10);
+        var pending = await _api.CreateRequestAsync(customer, booking.ServiceName, 19, 14);
+        var catalogue = await _api.SendAsync(HttpMethod.Get, "/api/admin/catalogue/services", Admin);
+        var service = (await catalogue.Content.ReadFromJsonAsync<CatalogueServiceResponse[]>(JsonOptions))!
+            .Single(candidate => candidate.Id == pending.ServiceId);
+        var newPrice = booking.Price + 100m;
+
+        await UpdateCataloguePriceAsync(service, newPrice);
+        try
+        {
+            var requests = await GetAsync<AdminServiceRequestResponse>($"{RequestsPath}?customerId={customerId}");
+
+            Assert.Equal(booking.Price, requests.Items.Single(item => item.Id == booking.ServiceRequestId).CustomerPrice);
+            Assert.Equal(newPrice, requests.Items.Single(item => item.Id == pending.Id).CustomerPrice);
+        }
+        finally
+        {
+            await UpdateCataloguePriceAsync(service, service.CustomerPrice);
+        }
     }
 
     [Fact]
@@ -256,6 +283,16 @@ public sealed class AdminDirectoryApiTests : IClassFixture<SmartServiceApiFactor
         var response = await _api.SendAsync(HttpMethod.Get, path, Admin);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<PagedResponse<T>>(JsonOptions))!;
+    }
+
+    private async Task UpdateCataloguePriceAsync(CatalogueServiceResponse service, decimal price)
+    {
+        var response = await _api.SendAsync(
+            HttpMethod.Put,
+            $"/api/admin/catalogue/services/{service.Id}",
+            Admin,
+            new UpdateCatalogueServiceRequest(service.CategoryId, service.Name, service.Description, price));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     private async Task<BookingResponse> BookAsync(string customerEmail, int dayOffset, int hour)
