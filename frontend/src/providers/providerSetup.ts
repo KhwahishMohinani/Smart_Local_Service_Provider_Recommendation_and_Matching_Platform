@@ -41,12 +41,46 @@ export function getProfileSectionPath(sectionId: ProfileSectionId): string {
   return `/profile/${sectionId}`
 }
 
+export function isProviderProfilePath(pathname: string): boolean {
+  return pathname === '/profile' || pathname.startsWith('/profile/')
+}
+
 export function hasCompleteIdentityProof(profile: ProviderProfile | null): boolean {
   return Boolean(
     profile?.identityDocumentType &&
       profile.identityDocumentNumber?.trim() &&
       profile.identityDocumentFileName,
   )
+}
+
+export interface ProfileNavProgress {
+  hasBusinessDetails: boolean
+  hasLocationDetails: boolean
+  hasIdentityDetails: boolean
+}
+
+export function isProfileNavSectionComplete(
+  sectionId: string,
+  profile: ProviderProfile | null,
+  setupSteps: ProviderSetupStep[],
+  progress: ProfileNavProgress,
+  personalComplete: boolean,
+): boolean {
+  if (sectionId === PERSONAL_DETAILS_SECTION.id) {
+    return personalComplete
+  }
+
+  const savedStep = setupSteps.find((step) => step.id === sectionId)
+  switch (sectionId) {
+    case 'business':
+      return Boolean(savedStep?.isComplete || progress.hasBusinessDetails)
+    case 'location':
+      return Boolean(savedStep?.isComplete || progress.hasLocationDetails)
+    case 'identity':
+      return hasCompleteIdentityProof(profile) || progress.hasIdentityDetails
+    default:
+      return Boolean(savedStep?.isComplete)
+  }
 }
 
 export function getProviderSetupSteps(profile: ProviderProfile | null): ProviderSetupStep[] {
