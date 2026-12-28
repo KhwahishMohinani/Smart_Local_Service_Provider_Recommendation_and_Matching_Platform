@@ -1,16 +1,19 @@
 using SmartService.Application.Account.Dtos;
 using SmartService.Application.Auth;
 using SmartService.Application.Auth.Exceptions;
+using SmartService.Application.Providers;
 
 namespace SmartService.Application.Account;
 
 public sealed class AccountProfileService : IAccountProfileService
 {
     private readonly IAccountProfileStore _store;
+    private readonly IProviderProfileService _providerProfileService;
 
-    public AccountProfileService(IAccountProfileStore store)
+    public AccountProfileService(IAccountProfileStore store, IProviderProfileService providerProfileService)
     {
         _store = store;
+        _providerProfileService = providerProfileService;
     }
 
     public async Task<AccountProfileResponse> GetOwnProfileAsync(string userId, CancellationToken cancellationToken)
@@ -26,6 +29,16 @@ public sealed class AccountProfileService : IAccountProfileService
     {
         EnsureIdentified(userId);
         var fullName = FullNameRules.Normalize(request.FullName);
+        var current = await _store.FindAsync(userId, cancellationToken) ?? throw UnidentifiedUser();
+        if (await _providerProfileService.StageOrApplyFullNameChangeAsync(
+                userId,
+                current.FullName,
+                fullName,
+                cancellationToken))
+        {
+            return current with { PendingNameReview = true };
+        }
+
         return await _store.UpdateFullNameAsync(userId, fullName, cancellationToken) ?? throw UnidentifiedUser();
     }
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ApiError } from '../api/http'
 import {
   listAdminProviders,
   updateProviderVerification,
@@ -18,7 +19,7 @@ const PROVIDER_FILTERS: RowFilter<AdminProviderSummary>[] = [
     label: 'Status',
     type: 'select',
     options: statusOptions(['Draft', 'PendingVerification', 'Verified', 'Rejected', 'Suspended']),
-    getValue: (provider) => provider.verificationStatus,
+    getValue: (provider) => (provider.hasPendingRevision ? 'PendingVerification' : provider.verificationStatus),
   },
 ]
 
@@ -72,11 +73,20 @@ export function AdminProvidersPanel({ token }: AdminProvidersPanelProps) {
     setIsSaving(true)
 
     try {
-      const updatedProfile = await updateProviderVerification(token, providerToSuspend.id, 'Suspended')
+      const updatedProfile = await updateProviderVerification(token, providerToSuspend.id, {
+        status: 'Suspended',
+        profileVersion: providerToSuspend.profileVersion,
+      })
       setProviders((current) =>
         current.map((item) =>
           item.id === updatedProfile.id
-            ? { ...item, verificationStatus: updatedProfile.verificationStatus, isActive: updatedProfile.isActive }
+            ? {
+                ...item,
+                verificationStatus: updatedProfile.verificationStatus,
+                isActive: updatedProfile.isActive,
+                profileVersion: updatedProfile.profileVersion,
+                hasPendingRevision: false,
+              }
             : item,
         ),
       )
@@ -84,6 +94,10 @@ export function AdminProvidersPanel({ token }: AdminProvidersPanelProps) {
       setProviderToSuspend(null)
     } catch (suspendError) {
       setError(suspendError instanceof Error ? suspendError.message : 'The service provider could not be suspended.')
+      if (suspendError instanceof ApiError && suspendError.status === 409) {
+        setProviderToSuspend(null)
+        setProviders(await listAdminProviders(token).catch(() => providers))
+      }
     } finally {
       setIsSaving(false)
     }
@@ -95,7 +109,16 @@ export function AdminProvidersPanel({ token }: AdminProvidersPanelProps) {
     {
       key: 'status',
       header: 'Status',
-      render: (provider) => <StatusPill status={provider.verificationStatus} />,
+      render: (provider) => (
+        <span className="status-pill-group">
+          <StatusPill status={provider.verificationStatus} />
+          {provider.hasPendingRevision ? (
+            <span className="status-pill status-pill-pending">Changes to review</span>
+          ) : provider.verificationStatus === 'PendingVerification' && provider.isResubmission ? (
+            <span className="status-pill status-pill-pending">Resubmitted</span>
+          ) : null}
+        </span>
+      ),
     },
     {
       key: 'services',

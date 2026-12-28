@@ -14,8 +14,13 @@ public interface IProviderVerificationService
         int providerId,
         CancellationToken cancellationToken);
 
+    Task<IdentityDocumentFile> GetProviderRevisionDocumentAsync(
+        int providerId,
+        CancellationToken cancellationToken);
+
     Task<ProviderProfileResponse> UpdateVerificationAsync(
         int providerId,
+        string adminUserId,
         UpdateProviderVerificationRequest request,
         CancellationToken cancellationToken);
 }

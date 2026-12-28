@@ -5,7 +5,7 @@ import { toErrorMessage } from '../providers/useActionRunner'
 import { useAsyncData } from '../shared/useAsyncData'
 import { useAuth } from './useAuth'
 
-export function useAccountProfile() {
+export function useAccountProfile(pendingName: string | null = null) {
   const { token, updateFullName } = useAuth()
   const load = useCallback(() => getAccountProfile(token ?? ''), [token])
   const { data: profile, setData: setProfile, error: loadError, isLoading, reload } = useAsyncData(
@@ -18,7 +18,7 @@ export function useAccountProfile() {
   const [statusMessage, setStatusMessage] = useState('')
   const [isSaving, setIsSaving] = useState(false)
 
-  const savedName = profile?.fullName ?? ''
+  const savedName = pendingName ?? profile?.fullName ?? ''
   const fullName = draftName ?? savedName
   const hasChanges = profile !== null && fullName.trim() !== savedName
 
@@ -58,7 +58,11 @@ export function useAccountProfile() {
       setProfile(saved)
       setDraftName(null)
       updateFullName(saved.fullName)
-      setStatusMessage('Your name has been updated.')
+      setStatusMessage(
+        saved.pendingNameReview
+          ? 'Name change saved for review. Submit your pending profile changes when ready.'
+          : 'Your name has been updated.',
+      )
       return true
     } catch (submitError) {
       setSaveError(toErrorMessage(submitError, 'Your profile could not be saved.'))

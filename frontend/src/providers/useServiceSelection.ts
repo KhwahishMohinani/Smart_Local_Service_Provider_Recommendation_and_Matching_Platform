@@ -7,17 +7,23 @@ import {
 } from '../api/catalogueApi'
 import {
   addOwnProviderServices,
+  removeOwnPendingService,
   removeOwnProviderService,
+  updateOwnProviderExperience,
   type ProviderProfile,
 } from '../api/providerApi'
+import { hasDraftRevision, hasPendingRevision, isApprovedCategory, toEditableProfile } from './providerReview'
 import { toErrorMessage, type ActionRunner } from './useActionRunner'
+import type { ReviewConfirmation } from './useReviewConfirmation'
 
 export function useServiceSelection(
   token: string,
-  profile: ProviderProfile | null,
+  liveProfile: ProviderProfile | null,
   setProfile: (profile: ProviderProfile) => void,
   actions: ActionRunner,
+  review: ReviewConfirmation,
 ) {
+  const profile = liveProfile ? toEditableProfile(liveProfile) : null
   const [categories, setCategories] = useState<ServiceCategory[]>([])
   const [catalogueServices, setCatalogueServices] = useState<CatalogueService[]>([])
   const [selectedCategoryId, setSelectedCategoryId] = useState('')
@@ -74,24 +80,85 @@ export function useServiceSelection(
     setExperienceYears(experienceForCategory(profile, Number(categoryId)))
   }
 
-  function addServices() {
+  async function confirmServiceChange(): Promise<boolean> {
+    if (!liveProfile) {
+      return true
+    }
+
+    const needsReview =
+      liveProfile.verificationStatus === 'PendingVerification' ||
+      hasPendingRevision(liveProfile) ||
+      liveProfile.verificationStatus === 'Verified'
+    if (!needsReview) {
+      return true
+    }
+
+    return review.confirmReview(liveProfile)
+  }
+
+  async function addServices() {
+    const years = Number(experienceYears)
+    const categoryId = Number(selectedCategoryId)
+    const approved = liveProfile?.categories.find((category) => category.categoryId === categoryId)
+    const needsReview =
+      liveProfile?.verificationStatus !== 'Verified' ||
+      hasPendingRevision(liveProfile) ||
+      !isApprovedCategory(liveProfile, categoryId) ||
+      approved?.experienceYears !== years
+    if (needsReview && !(await review.confirmReview(liveProfile))) {
+      return false
+    }
+
     return runAction(async () => {
       const savedProfile = await addOwnProviderServices(token, {
         serviceIds: selectedServiceIds,
-        experienceYears: Number(experienceYears),
+        experienceYears: years,
       })
       setProfile(savedProfile)
       setSelectedServiceIds([])
-      return selectedServiceIds.length > 1
-        ? 'Services added. Review and accept the rate card.'
-        : 'Service added. Review and accept the rate card.'
+      const added = selectedServiceIds.length > 1 ? 'Services added.' : 'Service added.'
+      return hasDraftRevision(savedProfile)
+        ? `${added} Accept the rate card and submit your changes for review.`
+        : `${added} Review and accept the rate card.`
     })
   }
 
-  function removeService(offeredServiceId: number) {
+  async function removeService(offeredServiceId: number) {
+    if (!(await confirmServiceChange())) {
+      return false
+    }
+
     return runAction(async () => {
       setProfile(await removeOwnProviderService(token, offeredServiceId))
-      return 'Service removed. Accept the updated rate card before submitting.'
+      return 'Service removed.'
+    })
+  }
+
+  async function removePendingService(serviceId: number) {
+    if (!(await confirmServiceChange())) {
+      return false
+    }
+
+    return runAction(async () => {
+      setProfile(await removeOwnPendingService(token, serviceId))
+      return 'Service removed.'
+    })
+  }
+
+  async function updateExperience(categoryId: number, years: number) {
+    const approved = liveProfile?.categories.find((category) => category.categoryId === categoryId)
+    const revertsToApproved = liveProfile?.verificationStatus === 'Verified' && approved?.experienceYears === years
+    const needsReview =
+      hasPendingRevision(liveProfile) ||
+      liveProfile?.verificationStatus !== 'Verified' ||
+      !revertsToApproved
+    if (needsReview && !(await review.confirmReview(liveProfile))) {
+      return false
+    }
+
+    return runAction(async () => {
+      setProfile(await updateOwnProviderExperience(token, categoryId, years))
+      return 'Experience updated.'
     })
   }
 
@@ -107,6 +174,8 @@ export function useServiceSelection(
     isLoading,
     addServices,
     removeService,
+    removePendingService,
+    updateExperience,
   }
 }
 

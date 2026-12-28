@@ -17,6 +17,8 @@ export interface PendingProvider {
   id: number
   businessName: string
   address: string
+  isResubmission: boolean
+  submittedAtUtc: string | null
 }
 
 export interface AdminDashboardSummary {

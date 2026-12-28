@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 import { ApiError } from '../api/http'
 import {
   acceptOwnRateCard,
+  discardOwnProviderRevision,
   getOwnProviderProfile,
   submitOwnProviderProfile,
   updateOwnProviderProfile,
   type ProviderProfile,
   type UpdateProviderProfileRequest,
 } from '../api/providerApi'
+import { hasDraftRevision, toEditableProfile } from './providerReview'
 import { toErrorMessage, type ActionRunner } from './useActionRunner'
 
 const EMPTY_PROFILE: UpdateProviderProfileRequest = {
@@ -80,21 +82,45 @@ export function useProviderProfile(token: string, actions: ActionRunner) {
 
   function acceptRateCard() {
     return runAction(async () => {
-      setProfile(await acceptOwnRateCard(token))
+      const updatedProfile = await acceptOwnRateCard(token)
+      setProfile(updatedProfile)
+      if (updatedProfile.verificationStatus === 'Verified' && !hasDraftRevision(updatedProfile)) {
+        return 'Rate card accepted.'
+      }
       return 'Rate card accepted. You can submit for verification.'
     })
   }
 
   function submitVerification() {
     return runAction(async () => {
-      setProfile(await submitOwnProviderProfile(token))
-      return 'Profile submitted for admin verification.'
+      const updatedProfile = await submitOwnProviderProfile(token)
+      setProfile(updatedProfile)
+      return updatedProfile.revision
+        ? 'Changes submitted for admin review.'
+        : 'Profile submitted for admin verification.'
     })
+  }
+
+  function discardRevision() {
+    return runAction(async () => {
+      const updatedProfile = await discardOwnProviderRevision(token)
+      setProfile(updatedProfile)
+      setForm(toFormState(updatedProfile))
+      return 'Pending changes discarded.'
+    })
+  }
+
+  async function reloadProfile(): Promise<ProviderProfile> {
+    const latest = await getOwnProviderProfile(token)
+    setProfile(latest)
+    return latest
   }
 
   return {
     profile,
+    editableProfile: profile ? toEditableProfile(profile) : null,
     setProfile,
+    reloadProfile,
     form,
     setForm,
     hasChanges,
@@ -102,12 +128,14 @@ export function useProviderProfile(token: string, actions: ActionRunner) {
     saveProfile,
     acceptRateCard,
     submitVerification,
+    discardRevision,
   }
 }
 
 export type ProviderProfileState = ReturnType<typeof useProviderProfile>
 
-function toFormState(profile: ProviderProfile): UpdateProviderProfileRequest {
+function toFormState(liveProfile: ProviderProfile): UpdateProviderProfileRequest {
+  const profile = toEditableProfile(liveProfile)
   return {
     businessName: profile.businessName,
     description: profile.description,

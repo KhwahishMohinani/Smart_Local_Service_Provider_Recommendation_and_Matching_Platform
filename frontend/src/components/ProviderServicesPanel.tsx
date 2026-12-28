@@ -1,5 +1,6 @@
-import type { FormEvent } from 'react'
-import type { ProviderProfile } from '../api/providerApi'
+import { useState, type FormEvent } from 'react'
+import type { ProviderCategoryExperience, ProviderProfile } from '../api/providerApi'
+import { toEditableProfile } from '../providers/providerReview'
 import { hasCompleteIdentityProof, type ProfileSectionId } from '../providers/providerSetup'
 import type { ServiceSelection } from '../providers/useServiceSelection'
 import { formatInr } from '../shared/formatInr'
@@ -14,7 +15,7 @@ interface ProviderServicesPanelProps {
 }
 
 export function ProviderServicesPanel({
-  profile,
+  profile: liveProfile,
   section,
   selection,
   isSaving,
@@ -36,15 +37,21 @@ export function ProviderServicesPanel({
     selection.setSelectedServiceIds([...selectedServiceIds, serviceId])
   }
 
-  if (!profile) {
+  if (!liveProfile) {
     return <p>Save your profile before adding services.</p>
   }
 
+  const profile = toEditableProfile(liveProfile)
   if (!hasCompleteIdentityProof(profile)) {
     return <p>Save identity proof before adding services.</p>
   }
 
-  const offeredServiceIds = new Set(profile.services.map((service) => service.serviceId))
+  const pendingServices = profile.revision?.services ?? []
+  const allServices = [...profile.services, ...pendingServices]
+  const offeredServiceIds = new Set(allServices.map((service) => service.serviceId))
+  const keepsLastService =
+    profile.services.length === 1 &&
+    (profile.verificationStatus === 'Verified' || profile.verificationStatus === 'PendingVerification')
   const availableSubcategories = catalogueServices.filter(
     (service) =>
       String(service.categoryId) === selectedCategoryId &&
@@ -125,9 +132,9 @@ export function ProviderServicesPanel({
 
         <div className="section-heading registered-services-heading">
           <h3>Your services</h3>
-          <span className="status-pill">{profile.services.length}</span>
+          <span className="status-pill">{allServices.length}</span>
         </div>
-        {profile.services.length === 0 ? <p>No services registered yet.</p> : null}
+        {allServices.length === 0 ? <p>No services registered yet.</p> : null}
         <ul className="item-list">
           {profile.services.map((service) => (
             <li key={service.id}>
@@ -143,6 +150,28 @@ export function ProviderServicesPanel({
                 type="button"
                 className="secondary-button"
                 onClick={() => void selection.removeService(service.id)}
+                disabled={isSaving || keepsLastService}
+                title={keepsLastService ? 'Keep at least one service on your profile.' : undefined}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+          {pendingServices.map((service) => (
+            <li key={`pending-${service.serviceId}`}>
+              <div>
+                <strong>
+                  {service.categoryName} · {service.serviceName}
+                </strong>{' '}
+                <span className="status-pill status-pill-pending">Not live yet</span>
+                <p>
+                  Customer price ₹{formatInr(service.customerPrice)} · Take-home ₹{formatInr(service.partnerTakeHome)}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => void selection.removePendingService(service.serviceId)}
                 disabled={isSaving}
               >
                 Remove
@@ -150,12 +179,16 @@ export function ProviderServicesPanel({
             </li>
           ))}
         </ul>
+        {keepsLastService ? <p className="field-hint">Keep at least one live service on your profile.</p> : null}
         {profile.categories.length > 0 ? (
           <ul className="experience-list">
             {profile.categories.map((category) => (
-              <li key={category.categoryId}>
-                {category.categoryName}: {category.experienceYears} years
-              </li>
+              <ExperienceItem
+                key={`${category.categoryId}-${category.experienceYears}`}
+                category={category}
+                isSaving={isSaving}
+                onSave={(years) => selection.updateExperience(category.categoryId, years)}
+              />
             ))}
           </ul>
         ) : null}
@@ -164,7 +197,7 @@ export function ProviderServicesPanel({
   }
 
   if (section === 'rate-card') {
-    const commissionPercent = profile.services[0]?.commissionPercent
+    const commissionPercent = allServices[0]?.commissionPercent
 
     return (
       <section className="profile-section">
@@ -175,7 +208,7 @@ export function ProviderServicesPanel({
             ? 'A platform commission is deducted from each job.'
             : `Platform commission is ${commissionPercent}%.`}
         </p>
-        {profile.services.length === 0 ? (
+        {allServices.length === 0 ? (
           <p>Add at least one service to preview your rate card.</p>
         ) : (
           <div className="rate-card-table-wrap">
@@ -189,8 +222,8 @@ export function ProviderServicesPanel({
                 </tr>
               </thead>
               <tbody>
-                {profile.services.map((service) => (
-                  <tr key={service.id}>
+                {allServices.map((service) => (
+                  <tr key={service.serviceId}>
                     <td>
                       {service.categoryName} · {service.serviceName}
                     </td>
@@ -225,4 +258,70 @@ export function ProviderServicesPanel({
   }
 
   return null
+}
+
+function ExperienceItem({
+  category,
+  isSaving,
+  onSave,
+}: {
+  category: ProviderCategoryExperience
+  isSaving: boolean
+  onSave: (years: number) => Promise<boolean>
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const years = Number(draft)
+    if (years === category.experienceYears || (await onSave(years))) {
+      setDraft(null)
+    }
+  }
+
+  if (draft === null) {
+    return (
+      <li>
+        <span>
+          {category.categoryName}: {category.experienceYears} {category.experienceYears === 1 ? 'year' : 'years'}
+        </span>
+        <button
+          type="button"
+          className="text-button"
+          aria-label={`Edit ${category.categoryName} experience`}
+          disabled={isSaving}
+          onClick={() => setDraft(String(category.experienceYears))}
+        >
+          Edit
+        </button>
+      </li>
+    )
+  }
+
+  return (
+    <li>
+      <form className="experience-edit" onSubmit={handleSubmit}>
+        <label>
+          {category.categoryName} experience years
+          <input
+            type="number"
+            min={0}
+            step={1}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            required
+            autoFocus
+          />
+        </label>
+        <div className="action-row">
+          <button type="button" className="secondary-button" disabled={isSaving} onClick={() => setDraft(null)}>
+            Cancel
+          </button>
+          <button type="submit" disabled={isSaving}>
+            Save
+          </button>
+        </div>
+      </form>
+    </li>
+  )
 }

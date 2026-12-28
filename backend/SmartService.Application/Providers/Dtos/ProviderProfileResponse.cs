@@ -1,3 +1,5 @@
+using SmartService.Application.Account.Dtos;
+
 namespace SmartService.Application.Providers.Dtos;
 
 public sealed record ProviderProfileResponse(
@@ -19,4 +21,11 @@ public sealed record ProviderProfileResponse(
     string? IdentityDocumentNumber,
     string? IdentityDocumentFileName,
     IReadOnlyList<ProviderCategoryResponse> Categories,
-    IReadOnlyList<ProviderServiceResponse> Services);
+    IReadOnlyList<ProviderServiceResponse> Services,
+    int ProfileVersion,
+    DateTime? SubmittedAtUtc,
+    bool IsResubmission,
+    string? RejectionReason,
+    ProviderRevisionResponse? Revision,
+    AccountProfileResponse? Account = null,
+    IReadOnlyList<ProviderVerificationEventResponse>? VerificationHistory = null);

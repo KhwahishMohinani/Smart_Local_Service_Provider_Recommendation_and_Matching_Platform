@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using SmartService.Application.Common;
+using SmartService.Application.Common.Exceptions;
 using SmartService.Application.Providers;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
@@ -31,6 +33,16 @@ public sealed class ProviderProfileStore : IProviderProfileStore
         CancellationToken cancellationToken)
     {
         var query = QueryProfiles();
+        if (verificationStatus == VerificationStatus.PendingVerification)
+        {
+            return await query
+                .Where(profile => profile.VerificationStatus == VerificationStatus.PendingVerification
+                    || (profile.Revision != null && profile.Revision.Status == VerificationStatus.PendingVerification))
+                .OrderBy(profile => profile.SubmittedAtUtc)
+                .ThenBy(profile => profile.Id)
+                .ToListAsync(cancellationToken);
+        }
+
         if (verificationStatus is not null)
         {
             query = query.Where(profile => profile.VerificationStatus == verificationStatus);
@@ -61,9 +73,53 @@ public sealed class ProviderProfileStore : IProviderProfileStore
         _dbContext.ProviderCategories.Remove(categoryExperience);
     }
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken)
+    public void RemoveRevision(ProviderProfileRevision revision)
     {
-        return _dbContext.SaveChangesAsync(cancellationToken);
+        revision.Provider.Revision = null;
+        _dbContext.ProviderProfileRevisions.Remove(revision);
+    }
+
+    public void RemoveRevisionCategory(ProviderRevisionCategory category)
+    {
+        category.Revision.Categories.Remove(category);
+        _dbContext.ProviderRevisionCategories.Remove(category);
+    }
+
+    public void RemoveRevisionService(ProviderRevisionService service)
+    {
+        service.Revision.Services.Remove(service);
+        _dbContext.ProviderRevisionServices.Remove(service);
+    }
+
+    public async Task<IReadOnlyList<ProviderVerificationEvent>> ListVerificationHistoryAsync(
+        int providerId,
+        CancellationToken cancellationToken)
+    {
+        return await _dbContext.ProviderVerificationEvents
+            .AsNoTracking()
+            .Where(change => change.ProviderId == providerId)
+            .OrderByDescending(change => change.OccurredAtUtc)
+            .ThenByDescending(change => change.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<IStoreTransaction> BeginTransactionAsync(CancellationToken cancellationToken)
+    {
+        return EfStoreTransaction.BeginAsync(_dbContext, cancellationToken);
+    }
+
+    public async Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw new ConcurrencyConflictException(
+                "This provider profile was just changed. Reload and try again.",
+                exception);
+        }
     }
 
     private IQueryable<ProviderProfile> QueryProfiles()
@@ -73,6 +129,14 @@ public sealed class ProviderProfileStore : IProviderProfileStore
             .ThenInclude(experience => experience.Category)
             .Include(profile => profile.OfferedServices)
             .ThenInclude(offeredService => offeredService.Service)
-            .ThenInclude(service => service.Category);
+            .ThenInclude(service => service.Category)
+            .Include(profile => profile.Revision)
+            .ThenInclude(revision => revision!.Categories)
+            .ThenInclude(category => category.Category)
+            .Include(profile => profile.Revision)
+            .ThenInclude(revision => revision!.Services)
+            .ThenInclude(service => service.Service)
+            .ThenInclude(service => service.Category)
+            .AsSplitQuery();
     }
 }

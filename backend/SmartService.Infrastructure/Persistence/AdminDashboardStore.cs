@@ -40,16 +40,29 @@ public sealed class AdminDashboardStore : IAdminDashboardStore
             .ToDictionaryAsync(group => group.Status, group => group.Count, cancellationToken);
     }
 
+    public Task<int> CountPendingRevisionsAsync(CancellationToken cancellationToken)
+    {
+        return _dbContext.ProviderProfileRevisions
+            .CountAsync(revision => revision.Status == VerificationStatus.PendingVerification, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<PendingProviderResponse>> ListPendingProvidersAsync(
         int limit,
         CancellationToken cancellationToken)
     {
         return await _dbContext.ProviderProfiles
             .AsNoTracking()
-            .Where(profile => profile.VerificationStatus == VerificationStatus.PendingVerification)
-            .OrderBy(profile => profile.BusinessName)
+            .Where(profile => profile.VerificationStatus == VerificationStatus.PendingVerification
+                || (profile.Revision != null && profile.Revision.Status == VerificationStatus.PendingVerification))
+            .OrderBy(profile => profile.SubmittedAtUtc)
+            .ThenBy(profile => profile.Id)
             .Take(limit)
-            .Select(profile => new PendingProviderResponse(profile.Id, profile.BusinessName, profile.Address))
+            .Select(profile => new PendingProviderResponse(
+                profile.Id,
+                profile.BusinessName,
+                profile.Address,
+                profile.IsResubmission,
+                profile.SubmittedAtUtc))
             .ToListAsync(cancellationToken);
     }
 

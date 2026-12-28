@@ -1,5 +1,5 @@
 import { CalendarClock, CircleCheck, Inbox, Star } from 'lucide-react'
-import { useCallback } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { getOwnAvailability } from '../../api/availabilityApi'
 import { getProviderBookings, type Booking } from '../../api/bookingApi'
@@ -28,9 +28,10 @@ interface ProviderWorkDashboardProps {
   token: string
   fullName: string
   profile: ProviderProfile
+  notice?: ReactNode
 }
 
-export function ProviderWorkDashboard({ token, fullName, profile }: ProviderWorkDashboardProps) {
+export function ProviderWorkDashboard({ token, fullName, profile, notice }: ProviderWorkDashboardProps) {
   const today = useCurrentTime()
   const loadJobs = useCallback(() => getProviderBookings(token), [token])
   const {
@@ -74,6 +75,7 @@ export function ProviderWorkDashboard({ token, fullName, profile }: ProviderWork
         ) : null}
       </section>
 
+      {notice}
       {isLoading ? <DashboardLoading message="Loading your jobs..." /> : null}
       <DashboardError message={jobsError} />
       <StatCardGrid>

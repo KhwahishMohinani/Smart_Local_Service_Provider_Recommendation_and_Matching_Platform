@@ -11,6 +11,8 @@ public interface IAdminDashboardStore
 
     Task<IReadOnlyDictionary<VerificationStatus, int>> CountProvidersByStatusAsync(CancellationToken cancellationToken);
 
+    Task<int> CountPendingRevisionsAsync(CancellationToken cancellationToken);
+
     Task<IReadOnlyList<PendingProviderResponse>> ListPendingProvidersAsync(int limit, CancellationToken cancellationToken);
 
     Task<int> CountNonCancelledBookingsAsync(CancellationToken cancellationToken);
