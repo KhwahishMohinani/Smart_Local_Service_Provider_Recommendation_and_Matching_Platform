@@ -38,8 +38,8 @@ public sealed class ProviderProfileStore : IProviderProfileStore
             return await query
                 .Where(profile => profile.VerificationStatus == VerificationStatus.PendingVerification
                     || (profile.Revision != null && profile.Revision.Status == VerificationStatus.PendingVerification))
-                .OrderBy(profile => profile.SubmittedAtUtc)
-                .ThenBy(profile => profile.Id)
+                .OrderByDescending(profile => profile.SubmittedAtUtc)
+                .ThenByDescending(profile => profile.Id)
                 .ToListAsync(cancellationToken);
         }
 
@@ -49,7 +49,7 @@ public sealed class ProviderProfileStore : IProviderProfileStore
         }
 
         return await query
-            .OrderBy(profile => profile.BusinessName)
+            .OrderByDescending(profile => profile.Id)
             .ToListAsync(cancellationToken);
     }
 

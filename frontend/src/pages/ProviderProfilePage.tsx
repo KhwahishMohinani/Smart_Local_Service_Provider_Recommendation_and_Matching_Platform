@@ -17,6 +17,7 @@ import {
   PROFILE_SECTIONS,
   getProviderSetupSteps,
   hasCompleteIdentityProof,
+  isProfileNavSectionComplete,
   isProfileSectionId,
 } from '../providers/providerSetup'
 
@@ -382,10 +383,13 @@ export function ProviderProfilePage() {
       <div className="profile-editor">
         <nav className="profile-section-nav" aria-label="Partner profile sections">
           {PROFILE_TABS.map((item, index) => {
-            const isComplete =
-              item.id === PERSONAL_DETAILS_SECTION.id
-                ? Boolean(personal.profile?.fullName.trim() && personal.profile.email)
-                : Boolean(steps.find((setupStep) => setupStep.id === item.id)?.isComplete)
+            const isComplete = isProfileNavSectionComplete(
+              item.id,
+              profile,
+              steps,
+              { hasBusinessDetails, hasLocationDetails, hasIdentityDetails },
+              Boolean(personal.profile?.fullName.trim() && personal.profile.email),
+            )
 
             return (
               <NavLink

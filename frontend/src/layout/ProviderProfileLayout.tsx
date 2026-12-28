@@ -1,15 +1,39 @@
-import { useEffect } from 'react'
-import { Navigate, Outlet, useBlocker, useLocation, useOutletContext } from 'react-router-dom'
+import { useCallback, useEffect } from 'react'
+import {
+  Navigate,
+  Outlet,
+  useBlocker,
+  useLocation,
+  useOutletContext,
+  type BlockerFunction,
+} from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { useProviderWorkspace, type ProviderWorkspace } from '../providers/useProviderWorkspace'
-import { PERSONAL_DETAILS_SECTION, isProfileSectionId } from '../providers/providerSetup'
+import {
+  PERSONAL_DETAILS_SECTION,
+  isProfileSectionId,
+  isProviderProfilePath,
+} from '../providers/providerSetup'
 
 export function ProviderProfileLayout() {
   const { token } = useAuth()
   const workspace = useProviderWorkspace(token ?? '')
   const hasUnsavedChanges =
     workspace.personal.hasChanges || workspace.details.hasChanges || workspace.identity.hasChanges
-  const blocker = useBlocker(hasUnsavedChanges)
+  const shouldBlockNavigation = useCallback<BlockerFunction>(
+    ({ currentLocation, nextLocation }) => {
+      if (!hasUnsavedChanges) {
+        return false
+      }
+
+      return !(
+        isProviderProfilePath(currentLocation.pathname) &&
+        isProviderProfilePath(nextLocation.pathname)
+      )
+    },
+    [hasUnsavedChanges],
+  )
+  const blocker = useBlocker(shouldBlockNavigation)
 
   useEffect(() => {
     if (blocker.state !== 'blocked') {

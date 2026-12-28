@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import type { ProviderCategoryExperience, ProviderProfile } from '../api/providerApi'
+import type { FormEvent } from 'react'
+import type { ProviderProfile } from '../api/providerApi'
 import { toEditableProfile } from '../providers/providerReview'
 import { hasCompleteIdentityProof, type ProfileSectionId } from '../providers/providerSetup'
 import type { ServiceSelection } from '../providers/useServiceSelection'
@@ -59,6 +59,16 @@ export function ProviderServicesPanel({
       service.customerPrice > 0,
   )
   const rateCardAccepted = Boolean(profile.rateCardAcceptedAtUtc)
+  const selectedCategoryIdNumber = Number(selectedCategoryId)
+  const savedCategoryExperience = profile.categories.find(
+    (category) => category.categoryId === selectedCategoryIdNumber,
+  )?.experienceYears
+  const experienceDraftYears = Number(experienceYears)
+  const canUpdateExperience =
+    savedCategoryExperience !== undefined &&
+    !Number.isNaN(experienceDraftYears) &&
+    experienceDraftYears !== savedCategoryExperience &&
+    selectedServiceIds.length === 0
 
   if (section === 'services') {
     return (
@@ -93,7 +103,10 @@ export function ProviderServicesPanel({
               placeholder="e.g. 5"
               required
             />
-            <span className="field-hint">Years of experience in this category.</span>
+            <span className="field-hint">
+              Years of experience in this category. To change experience for a category you already offer, select it
+              above, edit the years, and use Update experience.
+            </span>
           </label>
 
           <fieldset className="subcategory-fieldset">
@@ -122,12 +135,24 @@ export function ProviderServicesPanel({
             )}
           </fieldset>
 
-          <button
-            type="submit"
-            disabled={isSaving || selectedServiceIds.length === 0 || availableSubcategories.length === 0}
-          >
-            {selectedServiceIds.length > 1 ? 'Add services' : 'Add service'}
-          </button>
+          <div className="action-row">
+            <button
+              type="submit"
+              disabled={isSaving || selectedServiceIds.length === 0 || availableSubcategories.length === 0}
+            >
+              {selectedServiceIds.length > 1 ? 'Add services' : 'Add service'}
+            </button>
+            {canUpdateExperience ? (
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={isSaving}
+                onClick={() => void selection.updateExperience(selectedCategoryIdNumber, experienceDraftYears)}
+              >
+                Update experience
+              </button>
+            ) : null}
+          </div>
         </form>
 
         <div className="section-heading registered-services-heading">
@@ -180,18 +205,6 @@ export function ProviderServicesPanel({
           ))}
         </ul>
         {keepsLastService ? <p className="field-hint">Keep at least one live service on your profile.</p> : null}
-        {profile.categories.length > 0 ? (
-          <ul className="experience-list">
-            {profile.categories.map((category) => (
-              <ExperienceItem
-                key={`${category.categoryId}-${category.experienceYears}`}
-                category={category}
-                isSaving={isSaving}
-                onSave={(years) => selection.updateExperience(category.categoryId, years)}
-              />
-            ))}
-          </ul>
-        ) : null}
       </section>
     )
   }
@@ -258,70 +271,4 @@ export function ProviderServicesPanel({
   }
 
   return null
-}
-
-function ExperienceItem({
-  category,
-  isSaving,
-  onSave,
-}: {
-  category: ProviderCategoryExperience
-  isSaving: boolean
-  onSave: (years: number) => Promise<boolean>
-}) {
-  const [draft, setDraft] = useState<string | null>(null)
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const years = Number(draft)
-    if (years === category.experienceYears || (await onSave(years))) {
-      setDraft(null)
-    }
-  }
-
-  if (draft === null) {
-    return (
-      <li>
-        <span>
-          {category.categoryName}: {category.experienceYears} {category.experienceYears === 1 ? 'year' : 'years'}
-        </span>
-        <button
-          type="button"
-          className="text-button"
-          aria-label={`Edit ${category.categoryName} experience`}
-          disabled={isSaving}
-          onClick={() => setDraft(String(category.experienceYears))}
-        >
-          Edit
-        </button>
-      </li>
-    )
-  }
-
-  return (
-    <li>
-      <form className="experience-edit" onSubmit={handleSubmit}>
-        <label>
-          {category.categoryName} experience years
-          <input
-            type="number"
-            min={0}
-            step={1}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            required
-            autoFocus
-          />
-        </label>
-        <div className="action-row">
-          <button type="button" className="secondary-button" disabled={isSaving} onClick={() => setDraft(null)}>
-            Cancel
-          </button>
-          <button type="submit" disabled={isSaving}>
-            Save
-          </button>
-        </div>
-      </form>
-    </li>
-  )
 }
