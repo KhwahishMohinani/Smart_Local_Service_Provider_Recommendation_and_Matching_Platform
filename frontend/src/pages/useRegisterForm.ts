@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import type { RegisterRequest } from '../api/authApi'
+import { PASSWORD_HINT, validateEmail, validatePassword } from '../validation/authCredentials'
+
+export { PASSWORD_HINT, validateEmail, validatePassword }
 
 export const FULL_NAME_MAX_LENGTH = 150
 export const MOBILE_NUMBER_MAX_LENGTH = 16
-const PASSWORD_REQUIREMENTS = 'at least 8 characters, with uppercase, lowercase, a number, and a symbol'
-export const PASSWORD_HINT = `${PASSWORD_REQUIREMENTS[0].toUpperCase()}${PASSWORD_REQUIREMENTS.slice(1)}.`
 
 const MOBILE_NUMBER_PATTERN = /^\+?[0-9]{10,15}$/
-const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export type RegisterField = 'fullName' | 'email' | 'mobileNumber' | 'password'
 type RegisterValues = Record<RegisterField, string>
@@ -22,22 +21,6 @@ export function validateFullName(value: string): string {
   return value.trim().length > FULL_NAME_MAX_LENGTH
     ? `Full name must be ${FULL_NAME_MAX_LENGTH} characters or fewer.`
     : ''
-}
-
-export function validateEmail(value: string): string {
-  if (!value.trim()) {
-    return 'Email is required.'
-  }
-
-  return EMAIL_PATTERN.test(value.trim()) ? '' : 'Enter a valid email address.'
-}
-
-export function validatePassword(value: string): string {
-  if (!value) {
-    return 'Password is required.'
-  }
-
-  return PASSWORD_PATTERN.test(value) ? '' : `Password must be ${PASSWORD_REQUIREMENTS}.`
 }
 
 const validators: Record<RegisterField, (value: string) => string> = {

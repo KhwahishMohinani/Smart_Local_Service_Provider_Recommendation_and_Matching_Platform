@@ -8,7 +8,12 @@ public sealed class EmailSettingsTests
     [Fact]
     public void CanSendTo_SkipsBlockedDomainsAndInvalidAddresses()
     {
-        var settings = new EmailSettings { BlockedDomains = ["company.com"] };
+        var settings = new EmailSettings
+        {
+            AppName = "Test",
+            FrontendUrl = "http://localhost:5173",
+            BlockedDomains = ["company.com"]
+        };
 
         Assert.False(settings.CanSendTo("admin@Company.com"));
         Assert.False(settings.CanSendTo("not-an-address"));
@@ -18,7 +23,12 @@ public sealed class EmailSettingsTests
     [Fact]
     public void CanSendTo_HonoursTheAllowlist()
     {
-        var settings = new EmailSettings { AllowedRecipients = ["me@gmail.com"] };
+        var settings = new EmailSettings
+        {
+            AppName = "Test",
+            FrontendUrl = "http://localhost:5173",
+            AllowedRecipients = ["me@gmail.com"]
+        };
 
         Assert.True(settings.CanSendTo("ME@gmail.com"));
         Assert.False(settings.CanSendTo("other@gmail.com"));

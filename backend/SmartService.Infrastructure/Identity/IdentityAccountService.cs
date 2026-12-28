@@ -112,6 +112,7 @@ public sealed class IdentityAccountService : IIdentityAccountService
             user.FullName,
             user.Email ?? string.Empty,
             role,
-            user.IsActive);
+            user.IsActive,
+            user.SecurityStamp ?? string.Empty);
     }
 }

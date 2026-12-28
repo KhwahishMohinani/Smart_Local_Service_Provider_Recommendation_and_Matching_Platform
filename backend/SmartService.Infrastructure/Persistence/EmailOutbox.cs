@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SmartService.Application.Notifications;
 using SmartService.Domain.Entities;
@@ -38,13 +39,71 @@ public sealed class EmailOutbox : IEmailOutbox
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public Task<string?> FindProviderUserIdAsync(int providerProfileId, CancellationToken cancellationToken)
+    public async Task<bool> TryEnqueuePasswordResetAsync(
+        string recipientUserId,
+        DateTime nowUtc,
+        TimeSpan cooldown,
+        int maxPerHour,
+        int maxPerDay,
+        CancellationToken cancellationToken)
     {
-        return _dbContext.ProviderProfiles
-            .AsNoTracking()
-            .Where(profile => profile.Id == providerProfileId)
-            .Select(profile => profile.UserId)
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable,
+            cancellationToken);
+
+        var latest = await _dbContext.EmailNotifications
+            .Where(notification =>
+                notification.Type == EmailNotificationType.PasswordReset
+                && notification.RecipientUserId == recipientUserId
+                && notification.ReferenceId == null)
+            .OrderByDescending(notification => notification.Id)
             .FirstOrDefaultAsync(cancellationToken);
+
+        if (latest is not null && nowUtc - latest.CreatedAtUtc < cooldown)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        var hourAgo = nowUtc.AddHours(-1);
+        var sentInHour = await _dbContext.EmailNotifications.CountAsync(
+            notification =>
+                notification.Type == EmailNotificationType.PasswordReset
+                && notification.RecipientUserId == recipientUserId
+                && notification.CreatedAtUtc >= hourAgo,
+            cancellationToken);
+        if (sentInHour >= maxPerHour)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        var dayAgo = nowUtc.AddDays(-1);
+        var sentInDay = await _dbContext.EmailNotifications.CountAsync(
+            notification =>
+                notification.Type == EmailNotificationType.PasswordReset
+                && notification.RecipientUserId == recipientUserId
+                && notification.CreatedAtUtc >= dayAgo,
+            cancellationToken);
+        if (sentInDay >= maxPerDay)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        var notification = new EmailNotification
+        {
+            Type = EmailNotificationType.PasswordReset,
+            RecipientUserId = recipientUserId,
+            ReferenceId = null,
+            Status = EmailNotificationStatus.Pending,
+            CreatedAtUtc = nowUtc,
+            NextAttemptAtUtc = nowUtc
+        };
+        await _dbContext.EmailNotifications.AddAsync(notification, cancellationToken);
+        await _dbContext.SaveChangesOrConflictAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     public async Task<IReadOnlyList<EmailNotification>> ListDueAsync(

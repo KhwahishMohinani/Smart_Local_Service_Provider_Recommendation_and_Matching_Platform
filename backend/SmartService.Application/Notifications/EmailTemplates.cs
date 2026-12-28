@@ -74,7 +74,8 @@ internal sealed class EmailTemplates
             [$"{booking.ProviderProfile.BusinessName} has accepted your request."],
             CustomerDetails(booking),
             CustomerBookingAction(booking),
-            Footnote: "Your start code will be available 15 minutes before the booked time.");
+            Footnote:
+                $"Your start code will be available {(int)BookingStartRules.EarlyArrival.TotalMinutes} minutes before the booked time.");
 
     public EmailContent BookingCancelledByCustomer(Booking booking) =>
         new(

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using SmartService.API.BackgroundJobs;
 using SmartService.API.Extensions;
 using SmartService.API.Middleware;
@@ -15,6 +16,10 @@ if (!builder.Environment.IsEnvironment("Testing"))
     builder.Services.AddHostedService<EmailBackgroundService>();
 }
 
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+});
 builder.Services.AddPasswordResetRateLimiting(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -44,6 +49,7 @@ if (!app.Environment.IsEnvironment("Testing"))
 }
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseForwardedHeaders();
 app.UseCors("Frontend");
 app.UseRateLimiter();
 app.UseAuthentication();

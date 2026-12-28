@@ -1,5 +1,6 @@
 using SmartService.Application.Bookings;
 using SmartService.Application.Common.Time;
+using SmartService.Application.Providers;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
 
@@ -9,13 +10,23 @@ public sealed class EmailNotificationService : IEmailNotificationService
 {
     public static readonly TimeSpan RepeatCooldown = TimeSpan.FromMinutes(1);
 
+    public const int MaxPasswordResetsPerHour = 3;
+
+    public const int MaxPasswordResetsPerDay = 5;
+
     private readonly IEmailOutbox _outbox;
+    private readonly IProviderProfileStore _providerProfiles;
     private readonly EmailSettings _settings;
     private readonly IPlatformClock _clock;
 
-    public EmailNotificationService(IEmailOutbox outbox, EmailSettings settings, IPlatformClock clock)
+    public EmailNotificationService(
+        IEmailOutbox outbox,
+        IProviderProfileStore providerProfiles,
+        EmailSettings settings,
+        IPlatformClock clock)
     {
         _outbox = outbox;
+        _providerProfiles = providerProfiles;
         _settings = settings;
         _clock = clock;
     }
@@ -27,13 +38,13 @@ public sealed class EmailNotificationService : IEmailNotificationService
             return;
         }
 
-        var latest = await _outbox.FindLatestAsync(EmailNotificationType.PasswordReset, userId, null, cancellationToken);
-        if (latest is not null && _clock.UtcNow - latest.CreatedAtUtc < RepeatCooldown)
-        {
-            return;
-        }
-
-        await QueueAsync(EmailNotificationType.PasswordReset, userId, null, cancellationToken);
+        await _outbox.TryEnqueuePasswordResetAsync(
+            userId,
+            _clock.UtcNow,
+            RepeatCooldown,
+            MaxPasswordResetsPerHour,
+            MaxPasswordResetsPerDay,
+            cancellationToken);
     }
 
     public Task PasswordChangedAsync(string userId, CancellationToken cancellationToken) =>
@@ -128,7 +139,7 @@ public sealed class EmailNotificationService : IEmailNotificationService
         }
 
         var providerUserId = booking.ProviderProfile?.UserId
-            ?? await _outbox.FindProviderUserIdAsync(booking.ProviderProfileId, cancellationToken);
+            ?? (await _providerProfiles.FindByIdAsync(booking.ProviderProfileId, cancellationToken))?.UserId;
         if (providerUserId is not null)
         {
             await QueueAsync(type, providerUserId, booking.Id, cancellationToken);

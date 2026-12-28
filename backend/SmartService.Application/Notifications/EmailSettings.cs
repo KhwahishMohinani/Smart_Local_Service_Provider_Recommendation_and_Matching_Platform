@@ -4,9 +4,9 @@ public sealed class EmailSettings
 {
     public bool Enabled { get; init; }
 
-    public string AppName { get; init; } = "Smart Local Service";
+    public required string AppName { get; init; }
 
-    public string FrontendUrl { get; init; } = "http://localhost:5173";
+    public required string FrontendUrl { get; init; }
 
     /// <summary>
     /// Domains that never receive email, such as the demo accounts' domain.

@@ -3,7 +3,8 @@ import { Link, useLocation } from 'react-router-dom'
 import { requestPasswordReset } from '../api/authApi'
 import { AuthPanel } from '../components/AuthPanel'
 import { TextField } from '../components/TextField'
-import { validateEmail } from './useRegisterForm'
+import { PASSWORD_RESET_TOKEN_LIFETIME_MINUTES } from '../auth/passwordReset'
+import { validateEmail } from '../validation/authCredentials'
 
 export function ForgotPasswordPage() {
   const location = useLocation()
@@ -43,7 +44,7 @@ export function ForgotPasswordPage() {
       title={isSent ? 'Check your email' : 'Forgot your password?'}
       description={
         isSent
-          ? `If an account exists for ${email.trim()}, we've sent a link to reset your password. The link expires in 30 minutes.`
+          ? `If an account exists for ${email.trim()}, we've sent a link to reset your password. The link expires in ${PASSWORD_RESET_TOKEN_LIFETIME_MINUTES} minutes.`
           : "Enter your email and we'll send you a link to reset your password."
       }
     >

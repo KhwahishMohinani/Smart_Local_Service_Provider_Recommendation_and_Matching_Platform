@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.WebUtilities;
 using SmartService.Application.Auth;
@@ -14,6 +16,11 @@ namespace SmartService.Tests.Notifications;
 public sealed class PasswordResetApiTests : IClassFixture<SmartServiceApiFactory>
 {
     private const string NewPassword = "N3w-Password!";
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
 
     private readonly SmartServiceApiFactory _factory;
     private readonly BookingApiClient _api;
@@ -127,6 +134,39 @@ public sealed class PasswordResetApiTests : IClassFixture<SmartServiceApiFactory
         await ResetAsync(userId, token, NewPassword);
 
         Assert.Equal(HttpStatusCode.OK, (await LoginAsync(email, NewPassword)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ResetPassword_RevokesExistingJwt()
+    {
+        var email = await _api.RegisterCustomerAsync();
+        var loginResponse = await LoginAsync(email, Password);
+        var loginPayload = await loginResponse.Content.ReadFromJsonAsync<AuthResponse>(JsonOptions);
+        Assert.NotNull(loginPayload);
+
+        var (userId, token) = await RequestResetLinkAsync(email);
+        Assert.Equal(HttpStatusCode.NoContent, (await ResetAsync(userId, token, NewPassword)).StatusCode);
+
+        using var meRequest = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
+        meRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", loginPayload.Token);
+        var meResponse = await _api.Http.SendAsync(meRequest);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, meResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task ForgotPassword_QueuesOnlyOneEmail_WhenRequestedInParallel()
+    {
+        var email = await _api.RegisterCustomerAsync();
+        _api.PinClock(dayOffset: 2, hour: 9, minute: 0);
+
+        var tasks = Enumerable.Range(0, 10)
+            .Select(_ => ForgotAsync(email))
+            .ToArray();
+        await Task.WhenAll(tasks);
+        await _factory.DispatchEmailsAsync();
+
+        Assert.Single(_factory.Emails.SentTo(email));
     }
 
     [Fact]

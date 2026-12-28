@@ -17,7 +17,13 @@ public interface IEmailOutbox
         int? referenceId,
         CancellationToken cancellationToken);
 
-    Task<string?> FindProviderUserIdAsync(int providerProfileId, CancellationToken cancellationToken);
+    Task<bool> TryEnqueuePasswordResetAsync(
+        string recipientUserId,
+        DateTime nowUtc,
+        TimeSpan cooldown,
+        int maxPerHour,
+        int maxPerDay,
+        CancellationToken cancellationToken);
 
     Task<IReadOnlyList<EmailNotification>> ListDueAsync(DateTime nowUtc, int limit, CancellationToken cancellationToken);
 

@@ -4,7 +4,7 @@ import { resetPassword } from '../api/authApi'
 import { useAuth } from '../auth/useAuth'
 import { AuthPanel } from '../components/AuthPanel'
 import { PasswordField } from '../components/PasswordField'
-import { PASSWORD_HINT, validatePassword } from './useRegisterForm'
+import { PASSWORD_HINT, validatePassword } from '../validation/authCredentials'
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams()
