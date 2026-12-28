@@ -18,6 +18,7 @@ import { useAuth } from '../auth/useAuth'
 import { DashboardPanel } from '../dashboard/DashboardPanel'
 import { StatCard, StatCardGrid } from '../dashboard/StatCard'
 import { formatReviewDate, hasPendingRevision, isSameText } from '../providers/providerReview'
+import { parseUtcDate } from '../utils/formatUtcDate'
 import { formatAverageRating } from '../shared/formatAverageRating'
 import { formatInr } from '../shared/formatInr'
 import { openBlobInNewTab } from '../shared/openBlobInNewTab'
@@ -534,8 +535,7 @@ function formatExperience(years: number): string {
 }
 
 function formatUtcDate(value: string): string {
-  const hasZone = /(Z|[+-]\d{2}:\d{2})$/.test(value)
-  return new Date(hasZone ? value : `${value}Z`).toLocaleDateString('en-IN', {
+  return parseUtcDate(value).toLocaleDateString('en-IN', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

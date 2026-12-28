@@ -17,6 +17,7 @@ export interface Booking {
   slotStart: string
   slotEnd: string
   price: number
+  partnerTakeHome: number | null
   status: string
   providerProfileId: number
   providerBusinessName: string

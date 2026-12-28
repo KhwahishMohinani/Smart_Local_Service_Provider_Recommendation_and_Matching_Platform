@@ -1,13 +1,16 @@
 import { useParams } from 'react-router-dom'
-import { isUnpaidCompleted, type Booking } from '../api/bookingApi'
+import type { Booking } from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
 import { BookingDetailPanels } from '../components/BookingDetailPanels'
 import { BookingRatingCell } from '../components/BookingRatingCell'
 import { DetailActions, DetailFallback, DetailItem, DetailMessages, DetailPage } from '../components/DetailPage'
-import { StatusPill } from '../components/StatusPill'
 import { formatUtcDateTime } from '../customers/formatServiceRequest'
+import {
+  BookingPaymentSection,
+  providerPaymentHints,
+} from '../components/BookingPaymentSection'
+import { ProviderBookingDialogs } from '../providers/ProviderBookingDialogs'
 import { useProviderBookings } from '../providers/useProviderBookings'
-import { formatRupees } from '../shared/formatInr'
 
 const BACK = { to: '/jobs', label: 'My jobs' }
 
@@ -15,7 +18,7 @@ export function ProviderBookingDetailPage() {
   const { token } = useAuth()
   const { bookingId } = useParams()
   const parsedId = Number(bookingId)
-  const { bookings, loadError, isLoading, error, statusMessage, isSaving, getActions, dialogs } =
+  const { bookings, loadError, isLoading, error, statusMessage, isSaving, getActions, dialogProps } =
     useProviderBookings(token, parsedId)
   const booking = bookings?.find((item) => item.id === parsedId)
 
@@ -60,7 +63,7 @@ export function ProviderBookingDetailPage() {
               <DetailItem label="Started">{formatUtcDateTime(booking.startedAtUtc)}</DetailItem>
             ) : null}
             <DetailItem label="Payment">
-              <Payment booking={booking} />
+              <BookingPaymentSection booking={booking} {...providerPaymentHints(booking)} />
             </DetailItem>
             <DetailItem label="Rating">
               <BookingRatingCell
@@ -76,7 +79,7 @@ export function ProviderBookingDetailPage() {
         }
       />
 
-      {dialogs}
+      <ProviderBookingDialogs {...dialogProps} />
     </DetailPage>
   )
 }
@@ -101,21 +104,3 @@ function arrivalHint(booking: Booking): string | null {
   return 'Start opens 15 minutes before the slot.'
 }
 
-function Payment({ booking }: { booking: Booking }) {
-  if (booking.status !== 'Completed' || !booking.paymentStatus) {
-    return <p className="field-hint">—</p>
-  }
-
-  return (
-    <div>
-      <StatusPill status={booking.paymentStatus} />
-      <p className="field-hint">
-        {isUnpaidCompleted(booking.status, booking.paymentStatus)
-          ? `Collect ${formatRupees(booking.price)} from the customer, then mark this job paid.`
-          : booking.paidAtUtc
-            ? `Payment confirmed on ${formatUtcDateTime(booking.paidAtUtc)}.`
-            : 'Payment confirmed.'}
-      </p>
-    </div>
-  )
-}
