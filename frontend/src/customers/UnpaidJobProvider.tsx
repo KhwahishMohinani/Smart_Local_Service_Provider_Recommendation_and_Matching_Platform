@@ -40,8 +40,8 @@ export function UnpaidJobProvider({ children }: { children: ReactNode }) {
   }, [customerToken])
 
   useEffect(() => {
-    // My bookings loads the same list and syncs it back.
-    if (pathname !== '/bookings') {
+    // The dashboard and My bookings load the same list and sync it back.
+    if (pathname !== '/bookings' && pathname !== '/dashboard') {
       refresh()
     }
   }, [pathname, refresh])

@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SmartService.API.Extensions;
+using SmartService.Application.AdminDirectory;
+using SmartService.Application.AdminDirectory.Dtos;
 using SmartService.Application.Bookings;
 using SmartService.Application.Bookings.Dtos;
 using SmartService.Domain.Identity;
@@ -13,10 +15,21 @@ namespace SmartService.API.Controllers;
 public sealed class AdminBookingsController : ControllerBase
 {
     private readonly IBookingService _bookingService;
+    private readonly IAdminDirectoryService _directoryService;
 
-    public AdminBookingsController(IBookingService bookingService)
+    public AdminBookingsController(IBookingService bookingService, IAdminDirectoryService directoryService)
     {
         _bookingService = bookingService;
+        _directoryService = directoryService;
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<PagedResponse<AdminBookingResponse>>> ListBookings(
+        [FromQuery] AdminBookingQuery query,
+        CancellationToken cancellationToken)
+    {
+        var bookings = await _directoryService.ListBookingsAsync(query, cancellationToken);
+        return Ok(bookings);
     }
 
     [HttpGet("unpaid")]

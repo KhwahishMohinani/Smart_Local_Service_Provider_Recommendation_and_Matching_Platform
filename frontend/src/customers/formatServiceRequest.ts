@@ -41,10 +41,6 @@ export function isExpiredRequest(status: ServiceRequestStatus): boolean {
   return status === 'Expired'
 }
 
-export function isActiveRequest(status: ServiceRequestStatus): boolean {
-  return status === 'Matching' || status === 'NoProviderFound' || status === 'Booked'
-}
-
 function normalizeTime(preferredTime: string): string {
   return preferredTime.length === 5 ? `${preferredTime}:00` : preferredTime
 }

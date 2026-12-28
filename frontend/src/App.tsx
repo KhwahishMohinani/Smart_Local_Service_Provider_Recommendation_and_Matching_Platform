@@ -8,10 +8,13 @@ import { UnpaidJobProvider } from './customers/UnpaidJobProvider'
 import { AppLayout } from './layout/AppLayout'
 import { ProviderProfileIndexRedirect, ProviderProfileLayout } from './layout/ProviderProfileLayout'
 import { AdminAddCategoryPage } from './pages/AdminAddCategoryPage'
+import { AdminBookingsPage } from './pages/AdminBookingsPage'
 import { AdminCataloguePage } from './pages/AdminCataloguePage'
 import { AdminCatalogueServiceFormPage } from './pages/AdminCatalogueServiceFormPage'
+import { AdminCustomersPage } from './pages/AdminCustomersPage'
 import { AdminProviderDetailPage } from './pages/AdminProviderDetailPage'
 import { AdminProvidersPage } from './pages/AdminProvidersPage'
+import { AdminRequestsPage } from './pages/AdminRequestsPage'
 import { AdminUnpaidJobsPage } from './pages/AdminUnpaidJobsPage'
 import { CustomerBookingsPage } from './pages/CustomerBookingsPage'
 import { CustomerRequestFormPage } from './pages/CustomerRequestFormPage'
@@ -44,6 +47,9 @@ export default function App() {
             >
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route element={<AdminRoute />}>
+                <Route path="/customers" element={<AdminCustomersPage />} />
+                <Route path="/admin/requests" element={<AdminRequestsPage />} />
+                <Route path="/admin/bookings" element={<AdminBookingsPage />} />
                 <Route path="/providers" element={<AdminProvidersPage />} />
                 <Route path="/providers/:providerId" element={<AdminProviderDetailPage />} />
                 <Route path="/catalogue" element={<AdminCataloguePage />} />

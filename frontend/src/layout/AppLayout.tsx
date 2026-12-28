@@ -116,8 +116,11 @@ function getNavItems(role: string, hasUnpaidJob: boolean): NavItem[] {
   if (role === 'Admin') {
     return [
       { to: '/dashboard', label: 'Dashboard' },
+      { to: '/customers', label: 'Customers' },
       { to: '/providers', label: 'Service providers' },
       { to: '/catalogue', label: 'Services' },
+      { to: '/admin/requests', label: 'Requests' },
+      { to: '/admin/bookings', label: 'Bookings' },
       { to: '/unpaid-jobs', label: 'Unpaid jobs' },
     ]
   }

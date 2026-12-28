@@ -1,4 +1,5 @@
 using SmartService.Application.Bookings.Dtos;
+using SmartService.Application.Catalogue;
 using SmartService.Application.Common.Exceptions;
 using SmartService.Application.Common.Time;
 using SmartService.Domain.Entities;
@@ -67,6 +68,7 @@ internal static class BookingMapper
             booking.SlotStart,
             booking.SlotEnd,
             booking.Price,
+            isCustomerView ? null : RateCardCalculator.Calculate(booking.Price).PartnerTakeHome,
             booking.Status.ToString(),
             booking.ProviderProfileId,
             booking.ProviderProfile.BusinessName,

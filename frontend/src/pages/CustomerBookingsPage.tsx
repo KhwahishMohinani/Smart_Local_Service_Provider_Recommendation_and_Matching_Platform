@@ -10,7 +10,10 @@ import {
 import { useAuth } from '../auth/useAuth'
 import { BookingRatingCell } from '../components/BookingRatingCell'
 import { ConfirmDialog } from '../components/ConfirmDialog'
-import { DataTable, type DataTableColumn } from '../components/DataTable'
+import type { DataTableColumn } from '../components/DataTable'
+import { bookingFilters } from '../components/filters/bookingFilters'
+import { FilteredDataTable } from '../components/filters/FilteredDataTable'
+import type { RowFilter } from '../components/filters/tableFilters'
 import { RateJobDialog } from '../components/RateJobDialog'
 import type { RowAction } from '../components/RowActionsMenu'
 import { StatusPill } from '../components/StatusPill'
@@ -21,6 +24,15 @@ import { MAX_STARS, MIN_STARS } from '../shared/ratingRules'
 import { useAsyncData } from '../shared/useAsyncData'
 
 const BOOKING_REFRESH_MS = 15_000
+
+const BOOKING_FILTERS: RowFilter<Booking>[] = [
+  bookingFilters.service,
+  bookingFilters.provider,
+  bookingFilters.address,
+  bookingFilters.slot,
+  bookingFilters.status,
+  bookingFilters.payment,
+]
 
 function needsRefresh(booking: Booking): boolean {
   return (
@@ -202,7 +214,8 @@ export function CustomerBookingsPage() {
 
       <section className="workspace-card">
         {bookings ? (
-          <DataTable
+          <FilteredDataTable
+            filters={BOOKING_FILTERS}
             columns={columns}
             rows={bookings}
             getRowId={(booking) => booking.id}
