@@ -110,6 +110,10 @@ export function markProviderBookingPaid(token: string, bookingId: number): Promi
   return sendJson(`/api/providers/me/bookings/${bookingId}/mark-paid`, { method: 'POST', token })
 }
 
+export function getAdminBooking(token: string, bookingId: number): Promise<Booking> {
+  return sendJson(`/api/admin/bookings/${bookingId}`, { token })
+}
+
 export function getAdminUnpaidBookings(token: string): Promise<Booking[]> {
   return sendJson('/api/admin/bookings/unpaid', { token })
 }

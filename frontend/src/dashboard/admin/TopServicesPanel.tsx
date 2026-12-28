@@ -10,7 +10,7 @@ export function TopServicesPanel({ services, monthLabel }: TopServicesPanelProps
   const highestCount = Math.max(1, ...services.map((service) => service.bookingCount))
 
   return (
-    <DashboardPanel title="Top booked services" subtitle={monthLabel} link={{ to: '/catalogue', label: 'Services' }}>
+    <DashboardPanel title="Top booked services" subtitle={monthLabel} link={{ to: '/catalogue/services', label: 'Services' }}>
       {services.length === 0 ? (
         <DashboardEmpty>No services were booked in this month.</DashboardEmpty>
       ) : (

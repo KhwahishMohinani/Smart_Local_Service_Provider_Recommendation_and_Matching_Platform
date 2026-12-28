@@ -7,15 +7,15 @@ import type { DataTableColumn } from '../components/DataTable'
 import { describeService, PAYMENT_STATUS_OPTIONS, REQUEST_STATUS_OPTIONS } from '../components/filters/bookingFilters'
 import { FilteredDataTable } from '../components/filters/FilteredDataTable'
 import type { RowFilter } from '../components/filters/tableFilters'
+import { RequestServiceLink } from '../components/RequestServiceLink'
+import { SlotCell } from '../components/SlotCell'
 import { StatusPill } from '../components/StatusPill'
-import {
-  formatPreferredSlot,
-  isChangeableRequest,
-  isExpiredRequest,
-} from '../customers/formatServiceRequest'
+import { isChangeableRequest, isExpiredRequest } from '../customers/formatServiceRequest'
+import { requestFormState, REQUESTS_ORIGIN } from '../customers/requestFormOrigin'
 import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
 import { useHasUnpaidCompletedBooking } from '../customers/useHasUnpaidCompletedBooking'
 import { useOwnServiceRequests } from '../customers/useOwnServiceRequests'
+import { formatStatus } from '../providers/formatStatus'
 import { formatInr } from '../shared/formatInr'
 
 const REQUEST_REFRESH_MS = 15_000
@@ -97,20 +97,12 @@ export function CustomerRequestsPage() {
     {
       key: 'service',
       header: 'Service',
-      render: (request) => (
-        <div>
-          <strong>
-            {request.categoryName} · {request.serviceName}
-          </strong>
-          <p className="field-hint">{request.description}</p>
-        </div>
-      ),
+      render: (request) => `${request.categoryName} · ${request.serviceName}`,
     },
-    { key: 'address', header: 'Address', render: (request) => request.address },
     {
       key: 'slot',
       header: 'Preferred slot',
-      render: (request) => formatPreferredSlot(request.preferredDate, request.preferredTime),
+      render: (request) => <SlotCell value={`${request.preferredDate}T${request.preferredTime}`} />,
     },
     {
       key: 'price',
@@ -126,27 +118,16 @@ export function CustomerRequestsPage() {
     {
       key: 'status',
       header: 'Status',
-      render: (request) => <StatusPill status={request.status} />,
-    },
-    {
-      key: 'job',
-      header: 'Job',
-      render: (request) =>
-        request.matchedProvider ? (
-          <StatusPill status={request.matchedProvider.bookingStatus} />
-        ) : (
-          <span className="field-hint">—</span>
-        ),
-    },
-    {
-      key: 'payment',
-      header: 'Payment',
-      render: (request) =>
-        request.matchedProvider?.paymentStatus ? (
-          <StatusPill status={request.matchedProvider.paymentStatus} />
-        ) : (
-          <span className="field-hint">—</span>
-        ),
+      render: (request) => (
+        <div>
+          <StatusPill status={request.status} />
+          {request.status === 'Booked' && request.matchedProvider ? (
+            <p className="field-hint data-table-nowrap">
+              Job: {formatStatus(request.matchedProvider.bookingStatus)}
+            </p>
+          ) : null}
+        </div>
+      ),
     },
   ]
 
@@ -162,7 +143,6 @@ export function CustomerRequestsPage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Customer</p>
           <h1>My requests</h1>
           <p>
             Track matching for each request. You can edit or cancel a request until a provider accepts it or its
@@ -174,9 +154,7 @@ export function CustomerRequestsPage() {
             View unpaid job
           </Link>
         ) : (
-          <Link className="primary-link" to="/requests/new">
-            Request a service
-          </Link>
+          <RequestServiceLink origin={REQUESTS_ORIGIN} />
         )}
       </section>
 
@@ -194,14 +172,10 @@ export function CustomerRequestsPage() {
           columns={columns}
           rows={requests}
           getRowId={(request) => request.id}
+          getRowHref={(request) => `/requests/${request.id}`}
           emptyMessage={error ? '' : 'You have not submitted a service request yet.'}
           actionsLabel={(request) => `Actions for ${request.serviceName}`}
           getRowActions={(request) => [
-            {
-              id: 'status',
-              label: 'View status',
-              onSelect: () => navigate(`/requests/${request.id}`),
-            },
             ...(isChangeableRequest(request.status)
               ? [
                   {
@@ -222,7 +196,8 @@ export function CustomerRequestsPage() {
                   {
                     id: 'request-again',
                     label: 'Request again',
-                    onSelect: () => navigate(`/requests/new?copyFrom=${request.id}`),
+                    onSelect: () =>
+                      navigate(`/requests/new?copyFrom=${request.id}`, { state: requestFormState(REQUESTS_ORIGIN) }),
                   },
                 ]
               : []),

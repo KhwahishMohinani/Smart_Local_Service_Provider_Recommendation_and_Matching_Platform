@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using SmartService.Application.Account;
 using SmartService.Application.AdminDirectory;
 using SmartService.Application.Auth;
 using SmartService.Application.Availability;
@@ -25,6 +26,7 @@ public static class DependencyInjection
             new PlatformClock(provider.GetRequiredService<TimeProvider>(), timeZone));
 
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IAccountProfileService, AccountProfileService>();
         services.AddScoped<ICatalogueService, CatalogueService>();
         services.AddScoped<IProviderProfileService, ProviderProfileService>();
         services.AddScoped<IProviderVerificationService, ProviderVerificationService>();

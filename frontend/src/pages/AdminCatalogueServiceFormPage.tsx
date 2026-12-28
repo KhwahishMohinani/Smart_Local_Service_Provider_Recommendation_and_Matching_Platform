@@ -120,10 +120,10 @@ export function AdminCatalogueServiceFormPage() {
       const request = toServiceRequest(serviceForm)
       if (isEdit) {
         await updateCatalogueService(token, parsedServiceId, request)
-        navigate('/catalogue', { state: { statusMessage: 'Service updated.' } })
+        navigate('/catalogue/services', { state: { statusMessage: 'Service updated.' } })
       } else {
         await createCatalogueService(token, request)
-        navigate('/catalogue', { state: { statusMessage: 'Service added to the catalogue.' } })
+        navigate('/catalogue/services', { state: { statusMessage: 'Service added to the catalogue.' } })
       }
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'The request could not be completed.')
@@ -145,7 +145,7 @@ export function AdminCatalogueServiceFormPage() {
       <div className="workspace-page">
         <section className="workspace-card">
           <p className="form-error" role="alert">{error || 'The catalogue service was not found.'}</p>
-          <Link className="secondary-link" to="/catalogue">
+          <Link className="secondary-link" to="/catalogue/services">
             Back to services
           </Link>
         </section>
@@ -157,7 +157,6 @@ export function AdminCatalogueServiceFormPage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Admin</p>
           <h1>{isEdit ? 'Edit service' : 'Add service'}</h1>
           <p>
             {isEdit
@@ -168,7 +167,7 @@ export function AdminCatalogueServiceFormPage() {
       </section>
 
       <section className="workspace-card">
-        <Link className="secondary-link" to="/catalogue">
+        <Link className="secondary-link" to="/catalogue/services">
           Back to services
         </Link>
 
@@ -229,7 +228,7 @@ export function AdminCatalogueServiceFormPage() {
                 type="button"
                 className="secondary-button"
                 disabled={isSaving}
-                onClick={() => navigate('/catalogue')}
+                onClick={() => navigate('/catalogue/services')}
               >
                 Cancel
               </button>

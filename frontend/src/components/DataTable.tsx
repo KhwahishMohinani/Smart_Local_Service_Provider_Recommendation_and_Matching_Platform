@@ -1,5 +1,8 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { RowActionsMenu, type RowAction } from './RowActionsMenu'
+
+const ROW_CLICK_IGNORE = 'a, button, input, select, textarea, label, [role="menu"], .row-actions'
 
 export interface DataTableColumn<T> {
   key: string
@@ -15,6 +18,10 @@ export interface DataTableProps<T> {
   emptyMessage: string
   getRowActions?: (row: T) => RowAction[]
   actionsLabel?: (row: T) => string
+  /** Makes each row open this page. The first column becomes a link to it. */
+  getRowHref?: (row: T) => string
+  /** Navigation state sent along when a row is opened. */
+  rowLinkState?: unknown
 }
 
 export function DataTable<T>({
@@ -24,16 +31,32 @@ export function DataTable<T>({
   emptyMessage,
   getRowActions,
   actionsLabel,
+  getRowHref,
+  rowLinkState,
 }: DataTableProps<T>) {
+  const navigate = useNavigate()
   const showActions = Boolean(getRowActions)
 
   if (rows.length === 0) {
     return <p className="table-empty">{emptyMessage}</p>
   }
 
+  function openRow(event: MouseEvent<HTMLTableRowElement>, href: string) {
+    if ((event.target as Element).closest(ROW_CLICK_IGNORE) || window.getSelection()?.toString()) {
+      return
+    }
+
+    if (event.ctrlKey || event.metaKey) {
+      window.open(href, '_blank', 'noopener')
+      return
+    }
+
+    navigate(href, { state: rowLinkState })
+  }
+
   return (
     <div className="data-table-wrap">
-      <table className="data-table">
+      <table className={getRowHref ? 'data-table data-table-linked' : 'data-table'}>
         <thead>
           <tr>
             {columns.map((column) => (
@@ -48,12 +71,19 @@ export function DataTable<T>({
           {rows.map((row) => {
             const rowId = getRowId(row)
             const actions = getRowActions?.(row) ?? []
+            const href = getRowHref?.(row)
 
             return (
-              <tr key={rowId}>
-                {columns.map((column) => (
+              <tr key={rowId} onClick={href ? (event) => openRow(event, href) : undefined}>
+                {columns.map((column, index) => (
                   <td key={column.key} className={column.align === 'right' ? 'data-table-align-right' : undefined}>
-                    {column.render(row)}
+                    {href && index === 0 ? (
+                      <Link className="data-table-row-link" to={href} state={rowLinkState}>
+                        {column.render(row)}
+                      </Link>
+                    ) : (
+                      column.render(row)
+                    )}
                   </td>
                 ))}
                 {showActions ? (

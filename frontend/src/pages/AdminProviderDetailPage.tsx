@@ -148,7 +148,7 @@ export function AdminProviderDetailPage() {
         Service providers
       </Link>
 
-      <section className="workspace-hero provider-detail-hero">
+      <section className="workspace-hero">
         <div>
           <p className="eyebrow">Service provider</p>
           <div className="provider-detail-title">

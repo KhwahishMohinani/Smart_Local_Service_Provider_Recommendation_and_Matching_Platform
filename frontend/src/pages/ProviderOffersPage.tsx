@@ -25,7 +25,6 @@ export function ProviderOffersPage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Provider</p>
           <h1>Incoming requests</h1>
           <p>
             Customers near you who need a service you offer. Accept before the timer runs out, or the request goes

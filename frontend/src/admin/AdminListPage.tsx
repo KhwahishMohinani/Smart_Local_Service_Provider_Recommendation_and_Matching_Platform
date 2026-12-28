@@ -4,6 +4,7 @@ import { useAuth } from '../auth/useAuth'
 import { DataTable, type DataTableColumn } from '../components/DataTable'
 import { TableFilterBar } from '../components/filters/TableFilterBar'
 import type { FilterDefinition } from '../components/filters/tableFilters'
+import { adminDetailState } from './adminDetailOrigin'
 import { useAdminList, type AdminListLoader } from './useAdminList'
 
 const SEARCH_DELAY_MS = 300
@@ -21,6 +22,7 @@ interface AdminListPageProps<T> {
   columns: DataTableColumn<T>[]
   getRowId: (row: T) => string | number
   getCustomerName?: (row: T) => string
+  getRowHref?: (row: T) => string
 }
 
 export function AdminListPage<T>({
@@ -32,6 +34,7 @@ export function AdminListPage<T>({
   columns,
   getRowId,
   getCustomerName,
+  getRowHref,
 }: AdminListPageProps<T>) {
   const { token } = useAuth()
   const location = useLocation()
@@ -56,7 +59,6 @@ export function AdminListPage<T>({
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Admin</p>
           <h1>{title}</h1>
           <p>{description}</p>
         </div>
@@ -94,6 +96,8 @@ export function AdminListPage<T>({
               columns={columns}
               rows={list.items}
               getRowId={getRowId}
+              getRowHref={getRowHref}
+              rowLinkState={adminDetailState({ to: `${location.pathname}${location.search}`, label: title })}
               emptyMessage={describeEmpty(list, noun, isFiltered)}
             />
             <Pagination list={list} noun={noun} onPageChange={goToPage} />

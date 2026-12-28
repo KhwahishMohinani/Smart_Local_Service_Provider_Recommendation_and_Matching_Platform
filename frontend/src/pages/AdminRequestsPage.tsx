@@ -1,11 +1,10 @@
-import { Link } from 'react-router-dom'
 import { AdminListPage } from '../admin/AdminListPage'
 import { listAdminRequests, type AdminServiceRequest } from '../api/adminDirectoryApi'
 import type { DataTableColumn } from '../components/DataTable'
 import { REQUEST_STATUS_OPTIONS } from '../components/filters/bookingFilters'
 import type { FilterDefinition } from '../components/filters/tableFilters'
+import { SlotCell } from '../components/SlotCell'
 import { StatusPill } from '../components/StatusPill'
-import { formatPreferredSlot } from '../customers/formatServiceRequest'
 import { formatRupees } from '../shared/formatInr'
 
 const filters: FilterDefinition[] = [
@@ -21,29 +20,13 @@ const columns: DataTableColumn<AdminServiceRequest>[] = [
   {
     key: 'service',
     header: 'Service',
-    render: (request) => (
-      <div>
-        <strong>
-          {request.categoryName} · {request.serviceName}
-        </strong>
-        <p className="field-hint">{request.description}</p>
-      </div>
-    ),
+    render: (request) => `${request.categoryName} · ${request.serviceName}`,
   },
-  {
-    key: 'customer',
-    header: 'Customer',
-    render: (request) => (
-      <div>
-        {request.customerName}
-        <p className="field-hint">{request.address}</p>
-      </div>
-    ),
-  },
+  { key: 'customer', header: 'Customer', render: (request) => request.customerName },
   {
     key: 'slot',
     header: 'Preferred slot',
-    render: (request) => formatPreferredSlot(request.preferredDate, request.preferredTime),
+    render: (request) => <SlotCell value={`${request.preferredDate}T${request.preferredTime}`} />,
   },
   {
     key: 'price',
@@ -54,12 +37,7 @@ const columns: DataTableColumn<AdminServiceRequest>[] = [
   {
     key: 'provider',
     header: 'Provider',
-    render: (request) =>
-      request.providerProfileId ? (
-        <Link to={`/providers/${request.providerProfileId}`}>{request.providerBusinessName}</Link>
-      ) : (
-        '—'
-      ),
+    render: (request) => request.providerBusinessName ?? '—',
   },
   { key: 'status', header: 'Status', render: (request) => <StatusPill status={request.status} /> },
 ]
@@ -74,6 +52,7 @@ export function AdminRequestsPage() {
       loadList={listAdminRequests}
       columns={columns}
       getRowId={(request) => request.id}
+      getRowHref={(request) => `/admin/requests/${request.id}`}
       getCustomerName={(request) => request.customerName}
     />
   )

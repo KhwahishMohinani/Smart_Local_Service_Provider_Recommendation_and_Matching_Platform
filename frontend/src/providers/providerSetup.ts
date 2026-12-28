@@ -11,6 +11,13 @@ export const PROFILE_SECTIONS = [
 
 export type ProfileSectionId = (typeof PROFILE_SECTIONS)[number]['id']
 
+// Kept outside PROFILE_SECTIONS because personal details are not part of provider onboarding.
+export const PERSONAL_DETAILS_SECTION = {
+  id: 'personal',
+  label: 'Personal details',
+  path: '/profile/personal',
+} as const
+
 export const IDENTITY_DOCUMENT_TYPES = [
   { value: 'Aadhaar', label: 'Aadhaar card' },
   { value: 'Passport', label: 'Passport' },

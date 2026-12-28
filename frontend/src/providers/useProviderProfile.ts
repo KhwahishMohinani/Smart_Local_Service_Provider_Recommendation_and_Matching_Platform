@@ -58,13 +58,24 @@ export function useProviderProfile(token: string, actions: ActionRunner) {
     }
   }, [token, setError])
 
-  function saveProfile() {
-    return runAction(async () => {
-      const savedProfile = await updateOwnProviderProfile(token, form)
-      setProfile(savedProfile)
-      setForm(toFormState(savedProfile))
-      return 'Profile saved. Add identity proof next.'
+  const savedForm = profile ? toFormState(profile) : EMPTY_PROFILE
+  const hasChanges =
+    form.businessName.trim() !== savedForm.businessName ||
+    form.description.trim() !== savedForm.description ||
+    form.address.trim() !== savedForm.address ||
+    form.serviceRadiusKm !== savedForm.serviceRadiusKm ||
+    form.isAvailable !== savedForm.isAvailable
+
+  async function saveProfile(): Promise<ProviderProfile | null> {
+    let savedProfile: ProviderProfile | null = null
+    await runAction(async () => {
+      const updatedProfile = await updateOwnProviderProfile(token, form)
+      setProfile(updatedProfile)
+      setForm(toFormState(updatedProfile))
+      savedProfile = updatedProfile
+      return 'Profile saved.'
     })
+    return savedProfile
   }
 
   function acceptRateCard() {
@@ -81,7 +92,17 @@ export function useProviderProfile(token: string, actions: ActionRunner) {
     })
   }
 
-  return { profile, setProfile, form, setForm, isLoading, saveProfile, acceptRateCard, submitVerification }
+  return {
+    profile,
+    setProfile,
+    form,
+    setForm,
+    hasChanges,
+    isLoading,
+    saveProfile,
+    acceptRateCard,
+    submitVerification,
+  }
 }
 
 export type ProviderProfileState = ReturnType<typeof useProviderProfile>

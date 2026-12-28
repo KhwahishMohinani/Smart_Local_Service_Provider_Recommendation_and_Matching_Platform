@@ -5,9 +5,15 @@ interface BookingRatingCellProps {
   stars: number | null
   comment: string | null
   emptyHint?: string
+  showFullComment?: boolean
 }
 
-export function BookingRatingCell({ stars, comment, emptyHint = '—' }: BookingRatingCellProps) {
+export function BookingRatingCell({
+  stars,
+  comment,
+  emptyHint = '—',
+  showFullComment = false,
+}: BookingRatingCellProps) {
   if (stars === null) {
     return <span className="field-hint">{emptyHint}</span>
   }
@@ -15,7 +21,8 @@ export function BookingRatingCell({ stars, comment, emptyHint = '—' }: Booking
   return (
     <div className="booking-rating">
       <StarRatingDisplay stars={stars} />
-      {comment ? <RatingComment comment={comment} /> : null}
+      {comment && showFullComment ? <p className="field-hint booking-rating-comment">{comment}</p> : null}
+      {comment && !showFullComment ? <RatingComment comment={comment} /> : null}
     </div>
   )
 }

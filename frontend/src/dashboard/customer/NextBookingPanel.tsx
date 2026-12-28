@@ -36,7 +36,7 @@ function StartCode({ booking }: { booking: Booking }) {
         <p className="start-code">{booking.startOtp}</p>
         {booking.isStartOtpLocked ? (
           <p className="field-hint">
-            Too many incorrect attempts. <Link to="/bookings">Generate a new code</Link>
+            Too many incorrect attempts. <Link to={`/bookings/${booking.id}`}>Generate a new code</Link>
           </p>
         ) : (
           <p className="field-hint">Share only when the provider arrives.</p>

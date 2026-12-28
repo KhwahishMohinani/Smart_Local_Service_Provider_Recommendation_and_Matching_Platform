@@ -6,7 +6,6 @@ import { RequiredLabel } from './RequiredLabel'
 interface ProviderProfileFormProps {
   form: UpdateProviderProfileRequest
   section: Extract<ProfileSectionId, 'business' | 'location'>
-  isSaving: boolean
   onChange: (form: UpdateProviderProfileRequest) => void
   onSubmit: () => Promise<void>
 }
@@ -14,7 +13,6 @@ interface ProviderProfileFormProps {
 export function ProviderProfileForm({
   form,
   section,
-  isSaving,
   onChange,
   onSubmit,
 }: ProviderProfileFormProps) {
@@ -88,9 +86,6 @@ export function ProviderProfileForm({
           </label>
         </section>
       )}
-      <button type="submit" className="visually-hidden" tabIndex={-1} aria-hidden="true" disabled={isSaving}>
-        Save
-      </button>
     </form>
   )
 }

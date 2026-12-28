@@ -12,7 +12,6 @@ export function AdminProvidersPage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Admin</p>
           <h1>Service providers</h1>
           <p>Review every registered provider, including status, location, and offered services.</p>
         </div>

@@ -9,6 +9,7 @@ export interface AuthContextValue {
   login: (request: LoginRequest) => Promise<void>
   register: (request: RegisterRequest) => Promise<void>
   logout: () => void
+  updateFullName: (fullName: string) => void
 }
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined)

@@ -1,7 +1,7 @@
-import { AdminCataloguePanel } from '../components/AdminCataloguePanel'
+import { AdminCataloguePanel, type CatalogueSection } from '../components/AdminCataloguePanel'
 import { useAuth } from '../auth/useAuth'
 
-export function AdminCataloguePage() {
+export function AdminCataloguePage({ section }: { section: CatalogueSection }) {
   const { token } = useAuth()
 
   if (!token) {
@@ -10,15 +10,7 @@ export function AdminCataloguePage() {
 
   return (
     <div className="workspace-page">
-      <section className="workspace-hero">
-        <div>
-          <p className="eyebrow">Admin</p>
-          <h1>Services</h1>
-          <p>Review published catalogue services, then add, edit, or delete jobs providers can offer.</p>
-        </div>
-      </section>
-
-      <AdminCataloguePanel token={token} />
+      <AdminCataloguePanel token={token} section={section} />
     </div>
   )
 }

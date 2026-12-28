@@ -55,6 +55,26 @@ public sealed class AdminDirectoryService : IAdminDirectoryService
         return ToPagedResponse(requests, filter.List.Page, request => ToResponse(request, customerNames));
     }
 
+    public async Task<AdminServiceRequestDetailResponse> GetServiceRequestAsync(
+        int requestId,
+        CancellationToken cancellationToken)
+    {
+        var request = await _directoryStore.FindServiceRequestAsync(requestId, cancellationToken)
+            ?? throw new ResourceNotFoundException("The service request was not found.");
+        var customerNames = await _directoryStore.GetUserNamesAsync([request.CustomerUserId], cancellationToken);
+        var summary = ToResponse(request, customerNames);
+        var bookings = request.Bookings
+            .OrderByDescending(booking => booking.CreatedAtUtc)
+            .ThenByDescending(booking => booking.Id)
+            .Select(booking => ToResponse(booking, customerNames))
+            .ToArray();
+
+        return new AdminServiceRequestDetailResponse(
+            summary,
+            MatchedBookingRules.Find(request)?.Id,
+            bookings);
+    }
+
     public async Task<PagedResponse<AdminBookingResponse>> ListBookingsAsync(
         AdminBookingQuery query,
         CancellationToken cancellationToken)

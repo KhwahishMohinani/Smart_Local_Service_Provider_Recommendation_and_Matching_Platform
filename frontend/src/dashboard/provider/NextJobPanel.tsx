@@ -76,7 +76,7 @@ export function NextJobPanel({ token, job, onJobStarted }: NextJobPanelProps) {
 function NextJobAction({ job, onStart }: { job: Booking; onStart: () => void }) {
   if (job.status === 'InProgress') {
     return (
-      <Link className="secondary-link" to="/jobs">
+      <Link className="secondary-link" to={`/jobs/${job.id}`}>
         Manage this job
       </Link>
     )

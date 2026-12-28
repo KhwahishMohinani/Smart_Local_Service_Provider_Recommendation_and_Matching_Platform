@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import {
   listAdminProviders,
   updateProviderVerification,
@@ -9,7 +8,6 @@ import { ConfirmDialog } from './ConfirmDialog'
 import type { DataTableColumn } from './DataTable'
 import { FilteredDataTable } from './filters/FilteredDataTable'
 import { statusOptions, type RowFilter } from './filters/tableFilters'
-import type { RowAction } from './RowActionsMenu'
 import { StatusPill } from './StatusPill'
 
 const PROVIDER_FILTERS: RowFilter<AdminProviderSummary>[] = [
@@ -29,7 +27,6 @@ interface AdminProvidersPanelProps {
 }
 
 export function AdminProvidersPanel({ token }: AdminProvidersPanelProps) {
-  const navigate = useNavigate()
   const [providers, setProviders] = useState<AdminProviderSummary[]>([])
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
@@ -124,28 +121,21 @@ export function AdminProvidersPanel({ token }: AdminProvidersPanelProps) {
           columns={columns}
           rows={providers}
           getRowId={(provider) => provider.id}
+          getRowHref={(provider) => `/providers/${provider.id}`}
           emptyMessage="No service provider profiles yet."
           actionsLabel={(provider) => `Actions for ${provider.businessName}`}
-          getRowActions={(provider) => {
-            const actions: RowAction[] = [
-              {
-                id: 'view',
-                label: 'View',
-                onSelect: () => navigate(`/providers/${provider.id}`),
-              },
-            ]
-
-            if (!isSaving && canSuspendProvider(provider.verificationStatus)) {
-              actions.push({
-                id: 'suspend',
-                label: 'Suspend',
-                tone: 'danger',
-                onSelect: () => setProviderToSuspend(provider),
-              })
-            }
-
-            return actions
-          }}
+          getRowActions={(provider) =>
+            !isSaving && canSuspendProvider(provider.verificationStatus)
+              ? [
+                  {
+                    id: 'suspend',
+                    label: 'Suspend',
+                    tone: 'danger',
+                    onSelect: () => setProviderToSuspend(provider),
+                  },
+                ]
+              : []
+          }
         />
       </section>
 

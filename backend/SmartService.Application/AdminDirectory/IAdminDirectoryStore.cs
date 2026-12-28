@@ -14,6 +14,8 @@ public interface IAdminDirectoryStore
         AdminServiceFilter<ServiceRequestStatus> filter,
         CancellationToken cancellationToken);
 
+    Task<ServiceRequest?> FindServiceRequestAsync(int requestId, CancellationToken cancellationToken);
+
     Task<PageResult<Booking>> ListBookingsAsync(
         AdminBookingFilter filter,
         CancellationToken cancellationToken);

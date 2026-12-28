@@ -27,7 +27,7 @@ export function AdminAddCategoryPage() {
 
     try {
       await createCatalogueCategory(token, { name: categoryName, description: categoryDescription })
-      navigate('/catalogue', { state: { statusMessage: 'Category added to the catalogue.' } })
+      navigate('/catalogue/categories', { state: { statusMessage: 'Category added to the catalogue.' } })
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'The request could not be completed.')
     } finally {
@@ -39,15 +39,14 @@ export function AdminAddCategoryPage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Admin</p>
           <h1>Add category</h1>
           <p>Create a catalogue category that services and providers can use.</p>
         </div>
       </section>
 
       <section className="workspace-card">
-        <Link className="secondary-link" to="/catalogue">
-          Back to services
+        <Link className="secondary-link" to="/catalogue/categories">
+          Back to categories
         </Link>
         <form className="stack-form" onSubmit={handleSubmit}>
           <label>
@@ -69,7 +68,7 @@ export function AdminAddCategoryPage() {
               type="button"
               className="secondary-button"
               disabled={isSaving}
-              onClick={() => navigate('/catalogue')}
+              onClick={() => navigate('/catalogue/categories')}
             >
               Cancel
             </button>

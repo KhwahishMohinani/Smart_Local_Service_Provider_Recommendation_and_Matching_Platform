@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using SmartService.Application.Account;
 using SmartService.Application.AdminDirectory;
 using SmartService.Application.Auth;
 using SmartService.Application.Availability;
@@ -59,6 +60,7 @@ public static class DependencyInjection
         AddJwtAuthentication(services);
 
         services.AddScoped<IIdentityAccountService, IdentityAccountService>();
+        services.AddScoped<IAccountProfileStore, AccountProfileStore>();
         services.AddScoped<ICatalogueStore, CatalogueStore>();
         services.AddScoped<IProviderProfileStore, ProviderProfileStore>();
         services.AddScoped<IServiceRequestStore, ServiceRequestStore>();

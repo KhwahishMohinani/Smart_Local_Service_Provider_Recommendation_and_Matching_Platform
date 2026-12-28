@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ADMIN_UNPAID_ORIGIN, adminDetailState } from '../admin/adminDetailOrigin'
 import { getAdminUnpaidBookings, markAdminBookingPaid, type Booking } from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -6,8 +7,8 @@ import type { DataTableColumn } from '../components/DataTable'
 import { bookingFilters } from '../components/filters/bookingFilters'
 import { FilteredDataTable } from '../components/filters/FilteredDataTable'
 import type { RowFilter } from '../components/filters/tableFilters'
+import { SlotCell } from '../components/SlotCell'
 import { StatusPill } from '../components/StatusPill'
-import { formatLocalDateTime } from '../customers/formatServiceRequest'
 import { formatInr } from '../shared/formatInr'
 
 const UNPAID_JOB_FILTERS: RowFilter<Booking>[] = [
@@ -92,18 +93,11 @@ export function AdminUnpaidJobsPage() {
     {
       key: 'service',
       header: 'Job',
-      render: (booking) => (
-        <div>
-          <strong>
-            {booking.categoryName} · {booking.serviceName}
-          </strong>
-          <p className="field-hint">{booking.address}</p>
-        </div>
-      ),
+      render: (booking) => `${booking.categoryName} · ${booking.serviceName}`,
     },
     { key: 'customer', header: 'Customer', render: (booking) => booking.customerName },
     { key: 'provider', header: 'Provider', render: (booking) => booking.providerBusinessName },
-    { key: 'slot', header: 'Slot', render: (booking) => formatLocalDateTime(booking.slotStart) },
+    { key: 'slot', header: 'Slot', render: (booking) => <SlotCell value={booking.slotStart} /> },
     { key: 'price', header: 'Price', align: 'right', render: (booking) => `₹${formatInr(booking.price)}` },
     {
       key: 'payment',
@@ -124,7 +118,6 @@ export function AdminUnpaidJobsPage() {
     <div className="workspace-page">
       <section className="workspace-hero">
         <div>
-          <p className="eyebrow">Admin</p>
           <h1>Unpaid jobs</h1>
           <p>
             Completed jobs stay unpaid until the provider records offline payment. If a customer is blocked,
@@ -139,6 +132,8 @@ export function AdminUnpaidJobsPage() {
           columns={columns}
           rows={bookings}
           getRowId={(booking) => booking.id}
+          getRowHref={(booking) => `/admin/bookings/${booking.id}`}
+          rowLinkState={adminDetailState(ADMIN_UNPAID_ORIGIN)}
           emptyMessage="No completed jobs are waiting for payment."
           actionsLabel={(booking) => `Actions for ${booking.serviceName}`}
           getRowActions={(booking) => [

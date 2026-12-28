@@ -56,7 +56,7 @@ export function ProviderIdentityForm({ identity, savedFileName, isSaving, onSubm
             type="file"
             accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
             onChange={(event) => identity.setFile(event.target.files?.[0] ?? null)}
-            required={!savedFileName}
+            required={!savedFileName && !identity.file}
           />
           <span className="field-hint">JPG, PNG, or PDF, up to 5 MB.</span>
         </label>
@@ -75,9 +75,6 @@ export function ProviderIdentityForm({ identity, savedFileName, isSaving, onSubm
           </p>
         ) : null}
       </section>
-      <button type="submit" className="visually-hidden" tabIndex={-1} aria-hidden="true" disabled={isSaving}>
-        Save
-      </button>
     </form>
   )
 }

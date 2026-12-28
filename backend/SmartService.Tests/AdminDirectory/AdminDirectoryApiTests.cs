@@ -26,6 +26,8 @@ public sealed class AdminDirectoryApiTests : IClassFixture<SmartServiceApiFactor
     [InlineData(CustomersPath)]
     [InlineData(RequestsPath)]
     [InlineData(BookingsPath)]
+    [InlineData(RequestsPath + "/1")]
+    [InlineData(BookingsPath + "/1")]
     public async Task OnlyAdmins_CanOpenTheLists(string path)
     {
         Assert.Equal(HttpStatusCode.Unauthorized, (await _api.Http.GetAsync(path)).StatusCode);
@@ -276,6 +278,55 @@ public sealed class AdminDirectoryApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal("Search must be 100 characters or fewer.", await ReadMessageAsync(response));
     }
 
+    [Fact]
+    public async Task RequestDetails_ListEveryBookingAndMarkTheMatchedOne()
+    {
+        var customer = await _api.RegisterCustomerAsync();
+        var dropped = await BookAsync(customer, dayOffset: 28, hour: 10);
+        Assert.Equal(HttpStatusCode.OK, (await _api.UpdateBookingStatusAsync(CoolAir, dropped.Id, "Cancelled")).StatusCode);
+        var current = await BookAsync(customer, dayOffset: 28, hour: 14);
+
+        var rematched = await GetItemAsync<AdminServiceRequestDetailResponse>($"{RequestsPath}/{dropped.ServiceRequestId}");
+        var booked = await GetItemAsync<AdminServiceRequestDetailResponse>($"{RequestsPath}/{current.ServiceRequestId}");
+
+        Assert.Null(rematched.MatchedBookingId);
+        Assert.Equal(dropped.Id, Assert.Single(rematched.Bookings).Id);
+        Assert.Equal("Other Customer", booked.Request.CustomerName);
+        Assert.Equal(current.Id, booked.MatchedBookingId);
+        var linked = Assert.Single(booked.Bookings);
+        Assert.Equal(current.ProviderBusinessName, linked.ProviderBusinessName);
+        Assert.Equal("Accepted", linked.Status);
+    }
+
+    [Fact]
+    public async Task BookingDetails_IncludeHistory_AndNeverExposeTheStartCode()
+    {
+        var customer = await _api.RegisterCustomerAsync();
+        var booking = await BookAsync(customer, dayOffset: 29, hour: 10);
+        _api.PinClock(29, hour: 9, minute: 50);
+        await _api.ProcessDueWorkAsync();
+        Assert.NotNull((await _api.GetStoredBookingAsync(booking.Id)).StartOtp);
+
+        var details = await GetItemAsync<BookingResponse>($"{BookingsPath}/{booking.Id}");
+
+        Assert.Equal(booking.Id, details.Id);
+        Assert.Equal(booking.Description, details.Description);
+        Assert.Equal("Other Customer", details.CustomerName);
+        Assert.NotEmpty(details.History);
+        Assert.Null(details.StartOtp);
+        Assert.False(details.CanRate);
+    }
+
+    [Theory]
+    [InlineData(RequestsPath + "/999999")]
+    [InlineData(BookingsPath + "/999999")]
+    public async Task MissingDetails_ReturnNotFound(string path)
+    {
+        var response = await _api.SendAsync(HttpMethod.Get, path, Admin);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     private static string Day(int dayOffset) => PlatformDate(dayOffset).ToString("yyyy-MM-dd");
 
     private async Task<PagedResponse<T>> GetAsync<T>(string path)
@@ -283,6 +334,13 @@ public sealed class AdminDirectoryApiTests : IClassFixture<SmartServiceApiFactor
         var response = await _api.SendAsync(HttpMethod.Get, path, Admin);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<PagedResponse<T>>(JsonOptions))!;
+    }
+
+    private async Task<T> GetItemAsync<T>(string path)
+    {
+        var response = await _api.SendAsync(HttpMethod.Get, path, Admin);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<T>(JsonOptions))!;
     }
 
     private async Task UpdateCataloguePriceAsync(CatalogueServiceResponse service, decimal price)

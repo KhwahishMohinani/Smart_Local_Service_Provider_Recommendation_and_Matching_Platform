@@ -23,7 +23,8 @@ public sealed partial class AuthService : IAuthService
         RegisterRequest request,
         CancellationToken cancellationToken)
     {
-        ValidateRegistration(request);
+        var fullName = FullNameRules.Normalize(request.FullName);
+        ValidateRegistration(request, fullName);
 
         var email = request.Email.Trim();
 
@@ -34,7 +35,7 @@ public sealed partial class AuthService : IAuthService
         }
 
         var createResult = await _identityAccountService.CreateUserAsync(
-            request.FullName.Trim(),
+            fullName,
             email,
             request.MobileNumber.Trim(),
             request.Password,
@@ -126,19 +127,8 @@ public sealed partial class AuthService : IAuthService
         }
     }
 
-    private static void ValidateRegistration(RegisterRequest request)
+    private static void ValidateRegistration(RegisterRequest request, string fullName)
     {
-        if (string.IsNullOrWhiteSpace(request.FullName))
-        {
-            throw new RequestValidationException("Full name is required.");
-        }
-
-        if (request.FullName.Trim().Length > UserConstraints.FullNameMaxLength)
-        {
-            throw new RequestValidationException(
-                $"Full name must be {UserConstraints.FullNameMaxLength} characters or fewer.");
-        }
-
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
         {
             throw new RequestValidationException("Email and password are required.");

@@ -208,6 +208,16 @@ public sealed class BookingService : IBookingService
             cancellationToken);
     }
 
+    public Task<BookingResponse> GetAdminBookingAsync(int bookingId, CancellationToken cancellationToken)
+    {
+        return BookingMapper.LoadResponseAsync(
+            _bookingStore,
+            _clock,
+            bookingId,
+            isCustomerView: false,
+            cancellationToken);
+    }
+
     public async Task<BookingResponse> MarkAdminBookingPaidAsync(
         string adminUserId,
         int bookingId,
