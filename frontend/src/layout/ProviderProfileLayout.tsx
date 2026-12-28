@@ -1,4 +1,5 @@
-import { Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Navigate, Outlet, useBlocker, useLocation, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { useProviderWorkspace, type ProviderWorkspace } from '../providers/useProviderWorkspace'
 import { PERSONAL_DETAILS_SECTION, isProfileSectionId } from '../providers/providerSetup'
@@ -6,6 +7,24 @@ import { PERSONAL_DETAILS_SECTION, isProfileSectionId } from '../providers/provi
 export function ProviderProfileLayout() {
   const { token } = useAuth()
   const workspace = useProviderWorkspace(token ?? '')
+  const hasUnsavedChanges =
+    workspace.personal.hasChanges || workspace.details.hasChanges || workspace.identity.hasChanges
+  const blocker = useBlocker(hasUnsavedChanges)
+
+  useEffect(() => {
+    if (blocker.state !== 'blocked') {
+      return
+    }
+
+    const leave = window.confirm(
+      'You have unsaved partner profile changes. Leave this page without saving?',
+    )
+    if (leave) {
+      blocker.proceed()
+    } else {
+      blocker.reset()
+    }
+  }, [blocker])
 
   if (!token) {
     return null

@@ -66,20 +66,7 @@ public sealed class AdminDirectoryService : IAdminDirectoryService
         var bookings = request.Bookings
             .OrderByDescending(booking => booking.CreatedAtUtc)
             .ThenByDescending(booking => booking.Id)
-            .Select(booking => new AdminBookingResponse(
-                booking.Id,
-                request.Id,
-                booking.Service.Name,
-                booking.Service.Category.Name,
-                summary.CustomerId,
-                summary.CustomerName,
-                booking.ProviderProfileId,
-                booking.ProviderProfile.BusinessName,
-                summary.Address,
-                booking.SlotStart,
-                booking.Price,
-                booking.Status.ToString(),
-                BookingMapper.DescribePaymentStatus(booking)))
+            .Select(booking => ToResponse(booking, customerNames))
             .ToArray();
 
         return new AdminServiceRequestDetailResponse(

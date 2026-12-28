@@ -7,8 +7,6 @@ import {
   regenerateStartCode,
   type Booking,
 } from '../api/bookingApi'
-import { ConfirmDialog } from '../components/ConfirmDialog'
-import { RateJobDialog } from '../components/RateJobDialog'
 import type { RowAction } from '../components/RowActionsMenu'
 import { toErrorMessage } from '../providers/useActionRunner'
 import { useAsyncData } from '../shared/useAsyncData'
@@ -151,38 +149,22 @@ export function useCustomerBookings(token: string | null, watchId?: number) {
     ]
   }
 
-  const dialogs = (
-    <>
-      {bookingPendingCancel ? (
-        <ConfirmDialog
-          title="Cancel this booking?"
-          message={`${bookingPendingCancel.providerBusinessName} will be told the job is off, and the request will be closed.`}
-          confirmLabel="Cancel booking"
-          cancelLabel="Keep booking"
-          isBusy={isSaving}
-          onConfirm={() => void handleCancelBooking()}
-          onCancel={() => setBookingPendingCancel(null)}
-        />
-      ) : null}
-
-      {bookingPendingRate ? (
-        <RateJobDialog
-          providerBusinessName={bookingPendingRate.providerBusinessName}
-          serviceName={bookingPendingRate.serviceName}
-          isBusy={isSaving}
-          error={ratingError}
-          getFallbackFocus={getStatusMessage}
-          onConfirm={(stars, comment) => void handleRateBooking(stars, comment)}
-          onCancel={() => {
-            if (!isSaving) {
-              setBookingPendingRate(null)
-              setRatingError('')
-            }
-          }}
-        />
-      ) : null}
-    </>
-  )
+  const dialogProps = {
+    bookingPendingCancel,
+    bookingPendingRate,
+    isSaving,
+    ratingError,
+    getStatusMessage,
+    onConfirmCancel: () => void handleCancelBooking(),
+    onCancelCancel: () => setBookingPendingCancel(null),
+    onConfirmRate: (stars: number, comment: string) => void handleRateBooking(stars, comment),
+    onCancelRate: () => {
+      if (!isSaving) {
+        setBookingPendingRate(null)
+        setRatingError('')
+      }
+    },
+  }
 
   return {
     bookings,
@@ -194,6 +176,6 @@ export function useCustomerBookings(token: string | null, watchId?: number) {
     isSaving,
     getActions,
     regenerateCode,
-    dialogs,
+    dialogProps,
   }
 }

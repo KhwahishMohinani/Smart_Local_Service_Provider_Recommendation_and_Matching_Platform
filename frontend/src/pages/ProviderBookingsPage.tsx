@@ -8,6 +8,7 @@ import { FilteredDataTable } from '../components/filters/FilteredDataTable'
 import type { RowFilter } from '../components/filters/tableFilters'
 import { SlotCell } from '../components/SlotCell'
 import { StatusPill } from '../components/StatusPill'
+import { ProviderBookingDialogs } from '../providers/ProviderBookingDialogs'
 import { useProviderBookings } from '../providers/useProviderBookings'
 import { formatAverageRatingLabel } from '../shared/formatAverageRating'
 import { formatInr } from '../shared/formatInr'
@@ -74,7 +75,7 @@ function statusHint(booking: Booking): string | null {
 
 export function ProviderBookingsPage() {
   const { token } = useAuth()
-  const { bookings, loadError, isLoading, error, statusMessage, getActions, dialogs } = useProviderBookings(token)
+  const { bookings, loadError, isLoading, error, statusMessage, getActions, dialogProps } = useProviderBookings(token)
   // Reloading the profile when a new rating arrives keeps the stored average in step with the jobs.
   const ratedCount = bookings?.filter((booking) => booking.customerRatingStars !== null).length ?? null
   const loadProfile = useMemo(
@@ -131,7 +132,7 @@ export function ProviderBookingsPage() {
         {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
       </section>
 
-      {dialogs}
+      <ProviderBookingDialogs {...dialogProps} />
     </div>
   )
 }

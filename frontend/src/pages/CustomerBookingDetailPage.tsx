@@ -1,13 +1,16 @@
 import { useParams } from 'react-router-dom'
-import { isUnpaidCompleted, type Booking } from '../api/bookingApi'
+import type { Booking } from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
 import { BookingDetailPanels } from '../components/BookingDetailPanels'
 import { BookingRatingCell } from '../components/BookingRatingCell'
 import { DetailActions, DetailFallback, DetailItem, DetailMessages, DetailPage } from '../components/DetailPage'
-import { StatusPill } from '../components/StatusPill'
 import { formatLocalDateTime, formatUtcDateTime } from '../customers/formatServiceRequest'
+import { CustomerBookingDialogs } from '../customers/CustomerBookingDialogs'
 import { useCustomerBookings } from '../customers/useCustomerBookings'
-import { formatRupees } from '../shared/formatInr'
+import {
+  BookingPaymentSection,
+  customerPaymentHints,
+} from '../components/BookingPaymentSection'
 
 const BACK = { to: '/bookings', label: 'My bookings' }
 
@@ -15,7 +18,7 @@ export function CustomerBookingDetailPage() {
   const { token } = useAuth()
   const { bookingId } = useParams()
   const parsedId = Number(bookingId)
-  const { bookings, loadError, isLoading, error, statusMessage, statusMessageRef, isSaving, getActions, regenerateCode, dialogs } =
+  const { bookings, loadError, isLoading, error, statusMessage, statusMessageRef, isSaving, getActions, regenerateCode, dialogProps } =
     useCustomerBookings(token, parsedId)
   const booking = bookings?.find((item) => item.id === parsedId)
 
@@ -71,7 +74,7 @@ export function CustomerBookingDetailPage() {
               <DetailItem label="Started">{formatUtcDateTime(booking.startedAtUtc)}</DetailItem>
             ) : null}
             <DetailItem label="Payment">
-              <Payment booking={booking} />
+              <BookingPaymentSection booking={booking} {...customerPaymentHints(booking)} />
             </DetailItem>
             <DetailItem label="Rating">
               <BookingRatingCell
@@ -85,7 +88,7 @@ export function CustomerBookingDetailPage() {
         }
       />
 
-      {dialogs}
+      <CustomerBookingDialogs {...dialogProps} />
     </DetailPage>
   )
 }
@@ -100,29 +103,6 @@ function ratingHint(booking: Booking): string {
   }
 
   return 'You can rate this job after payment is confirmed.'
-}
-
-function Payment({ booking }: { booking: Booking }) {
-  if (booking.status !== 'Completed' || !booking.paymentStatus) {
-    return (
-      <p className="field-hint">
-        {booking.status === 'Cancelled' ? '—' : 'Pay the provider offline after the job is completed.'}
-      </p>
-    )
-  }
-
-  return (
-    <div>
-      <StatusPill status={booking.paymentStatus} />
-      <p className="field-hint">
-        {isUnpaidCompleted(booking.status, booking.paymentStatus)
-          ? `Pay ${formatRupees(booking.price)} to the provider offline.`
-          : booking.paidAtUtc
-            ? `Payment confirmed on ${formatUtcDateTime(booking.paidAtUtc)}.`
-            : 'The provider confirmed payment.'}
-      </p>
-    </div>
-  )
 }
 
 function StartCode({ booking }: { booking: Booking }) {
