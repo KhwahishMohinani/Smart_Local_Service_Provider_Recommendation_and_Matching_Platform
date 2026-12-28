@@ -698,9 +698,24 @@ h1 {
   color: var(--error);
 }
 
-.switch-auth a {
+.switch-auth a,
+.forgot-password-link a {
   color: var(--accent-dark);
   font-weight: 700;
+}
+
+.forgot-password-link {
+  margin: -8px 0 0;
+  text-align: right;
+  font-size: 0.9rem;
+}
+
+.form-success {
+  margin: 20px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #e6f2e8;
+  color: #1f5c2e;
 }
 
 .secondary-button,

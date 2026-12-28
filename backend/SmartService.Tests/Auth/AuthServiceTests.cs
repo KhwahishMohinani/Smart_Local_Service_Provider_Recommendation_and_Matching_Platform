@@ -159,7 +159,7 @@ public sealed class AuthServiceTests
         string role,
         bool isActive = true)
     {
-        return new AuthenticatedUser(id, fullName, email, role, isActive);
+        return new AuthenticatedUser(id, fullName, email, role, isActive, "test-security-stamp");
     }
 
     private sealed class FakeJwtTokenGenerator : IJwtTokenGenerator
@@ -219,7 +219,7 @@ public sealed class AuthServiceTests
             string role,
             CancellationToken cancellationToken)
         {
-            var user = new AuthenticatedUser(Guid.NewGuid().ToString(), fullName, email, role, true);
+            var user = new AuthenticatedUser(Guid.NewGuid().ToString(), fullName, email, role, true, "test-security-stamp");
             AddUser(user, password);
             return Task.FromResult(new IdentityOperationResult(true, []));
         }

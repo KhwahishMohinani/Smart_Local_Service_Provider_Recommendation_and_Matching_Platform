@@ -1,3 +1,5 @@
+import { sendJson } from './http'
+
 export type UserRole = 'Customer' | 'Provider' | 'Admin'
 
 export interface AuthResponse {
@@ -27,6 +29,12 @@ export interface RegisterRequest {
   mobileNumber: string
   password: string
   role: Exclude<UserRole, 'Admin'>
+}
+
+export interface ResetPasswordRequest {
+  userId: string
+  token: string
+  newPassword: string
 }
 
 interface ApiErrorPayload {
@@ -71,6 +79,14 @@ export function login(request: LoginRequest): Promise<AuthResponse> {
 
 export function register(request: RegisterRequest): Promise<AuthResponse> {
   return postAuth('/api/auth/register', request)
+}
+
+export function requestPasswordReset(email: string): Promise<void> {
+  return sendJson<void>('/api/auth/forgot-password', { method: 'POST', body: { email } })
+}
+
+export function resetPassword(request: ResetPasswordRequest): Promise<void> {
+  return sendJson<void>('/api/auth/reset-password', { method: 'POST', body: request })
 }
 
 export async function getCurrentUser(token: string): Promise<CurrentUserResponse> {

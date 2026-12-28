@@ -1,19 +1,25 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate, type Location } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { resolveReturnPath } from '../auth/returnPath'
+import { AuthPanel } from '../components/AuthPanel'
 import { PasswordField } from '../components/PasswordField'
 import { RequiredLabel } from '../components/RequiredLabel'
 
 export function LoginPage() {
   const { isAuthenticated, login } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const loginState = location.state as { from?: Location; passwordReset?: boolean } | null
+  const wasPasswordReset = Boolean(loginState?.passwordReset)
+  const returnPath = resolveReturnPath(loginState?.from)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to={returnPath} replace />
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -23,7 +29,7 @@ export function LoginPage() {
 
     try {
       await login({ email, password })
-      navigate('/dashboard')
+      navigate(returnPath, { replace: true })
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : 'Login failed.')
     } finally {
@@ -32,45 +38,54 @@ export function LoginPage() {
   }
 
   return (
-    <main className="auth-shell">
-      <section className="auth-panel">
-        <p className="eyebrow">Smart Local Service</p>
-        <h1>Sign in to continue</h1>
-        <p className="lede">Find, book, and manage trusted local professionals from one place.</p>
+    <AuthPanel
+      title="Sign in to continue"
+      description="Find, book, and manage trusted local professionals from one place."
+    >
+      {wasPasswordReset ? (
+        <p className="form-success" role="status">
+          Your password was reset. Sign in with your new password.
+        </p>
+      ) : null}
 
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <label>
-            <RequiredLabel>Email</RequiredLabel>
-            <input
-              type="email"
-              name="email"
-              autoComplete="username"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-            />
-          </label>
-
-          <PasswordField
-            label="Password"
-            name="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={setPassword}
+      <form className="auth-form" onSubmit={handleSubmit}>
+        <label>
+          <RequiredLabel>Email</RequiredLabel>
+          <input
+            type="email"
+            name="email"
+            autoComplete="username"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
             required
           />
+        </label>
 
-          {error ? <p className="form-error" role="alert">{error}</p> : null}
+        <PasswordField
+          label="Password"
+          name="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={setPassword}
+          required
+        />
 
-          <button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Signing in...' : 'Sign in'}
-          </button>
-        </form>
-
-        <p className="switch-auth">
-          Need an account? <Link to="/register">Create one</Link>
+        <p className="forgot-password-link">
+          <Link to="/forgot-password" state={{ email }}>
+            Forgot password?
+          </Link>
         </p>
-      </section>
-    </main>
+
+        {error ? <p className="form-error" role="alert">{error}</p> : null}
+
+        <button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Signing in...' : 'Sign in'}
+        </button>
+      </form>
+
+      <p className="switch-auth">
+        Need an account? <Link to="/register">Create one</Link>
+      </p>
+    </AuthPanel>
   )
 }

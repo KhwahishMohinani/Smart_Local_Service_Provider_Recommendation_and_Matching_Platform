@@ -5,4 +5,5 @@ public sealed record AuthenticatedUser(
     string FullName,
     string Email,
     string Role,
-    bool IsActive);
+    bool IsActive,
+    string SecurityStamp);

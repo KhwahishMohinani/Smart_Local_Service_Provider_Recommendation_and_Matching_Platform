@@ -3,9 +3,12 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SmartService.Application.Common.Time;
+using SmartService.Application.Notifications;
 using SmartService.Application.Providers;
+using SmartService.Infrastructure.Email;
 using SmartService.Infrastructure.Persistence;
 using SmartService.Tests.Common;
+using SmartService.Tests.Notifications;
 using SmartService.Tests.Providers;
 
 namespace SmartService.Tests.Auth;
@@ -19,6 +22,14 @@ public sealed class SmartServiceApiFactory : WebApplicationFactory<Program>, IAs
     /// Drives matching deadlines and request validation only. JWT lifetimes keep using real time.
     /// </summary>
     public ManualTimeProvider Clock { get; } = new();
+
+    public FakeEmailSender Emails { get; } = new();
+
+    public async Task DispatchEmailsAsync()
+    {
+        using var scope = Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IEmailDispatcher>().DispatchDueAsync(CancellationToken.None);
+    }
 
     public static TimeZoneInfo PlatformTimeZone { get; } =
         TimeZoneInfo.FindSystemTimeZoneById(PlatformClock.DefaultTimeZoneId);
@@ -50,8 +61,18 @@ public sealed class SmartServiceApiFactory : WebApplicationFactory<Program>, IAs
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:DefaultConnection", ConnectionString);
         builder.UseSetting("Jwt:SigningKey", TestSigningKey);
+        builder.UseSetting("Smtp:Enabled", "true");
+        builder.UseSetting("Smtp:Username", "sender@example.com");
+        builder.UseSetting("Smtp:Password", "test-only");
+        builder.UseSetting("RateLimiting:PasswordResetPerMinute", "1000");
         builder.ConfigureServices(services =>
         {
+            services.PostConfigure<EmailOptions>(options =>
+            {
+                options.BlockedDomains = [];
+                options.AllowedRecipients = [];
+            });
+            ReplaceSingleton<IEmailSender>(services, Emails);
             ReplaceSingleton<IGeocodingService>(services, new FakeGeocodingService());
             ReplaceSingleton<IPlatformClock>(services, new PlatformClock(Clock, PlatformTimeZone));
         });

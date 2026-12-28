@@ -48,6 +48,8 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<BookingRating> BookingRatings => Set<BookingRating>();
 
+    public DbSet<EmailNotification> EmailNotifications => Set<EmailNotification>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -59,6 +61,7 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         ConfigureServiceRequests(builder);
         ConfigureMatching(builder);
         ConfigureBookings(builder);
+        ConfigureEmailNotifications(builder);
         ConfigureUtcTimestamps(builder);
     }
 
@@ -565,6 +568,36 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .WithMany()
                 .HasForeignKey(rating => rating.ProviderProfileId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+
+    private static void ConfigureEmailNotifications(ModelBuilder builder)
+    {
+        builder.Entity<EmailNotification>(entity =>
+        {
+            entity.Property(notification => notification.Type)
+                .HasConversion<string>()
+                .HasMaxLength(40);
+
+            entity.Property(notification => notification.Status)
+                .HasConversion<string>()
+                .HasMaxLength(16);
+
+            entity.Property(notification => notification.RecipientUserId)
+                .HasMaxLength(450)
+                .IsRequired();
+
+            entity.Property(notification => notification.LastError)
+                .HasMaxLength(EmailNotification.LastErrorMaxLength);
+
+            entity.HasIndex(notification => new { notification.Status, notification.NextAttemptAtUtc });
+
+            entity.HasIndex(notification => new
+            {
+                notification.RecipientUserId,
+                notification.Type,
+                notification.ReferenceId
+            });
         });
     }
 }

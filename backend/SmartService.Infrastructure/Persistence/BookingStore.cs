@@ -171,9 +171,9 @@ public sealed class BookingStore : IBookingStore
         return true;
     }
 
-    public async Task IssueStartOtpIfMissingAsync(int bookingId, string otp, CancellationToken cancellationToken)
+    public async Task<bool> IssueStartOtpIfMissingAsync(int bookingId, string otp, CancellationToken cancellationToken)
     {
-        await _dbContext.Bookings
+        var updatedRows = await _dbContext.Bookings
             .Where(booking => booking.Id == bookingId
                 && booking.Status == BookingStatus.Accepted
                 && booking.StartOtp == null)
@@ -184,6 +184,7 @@ public sealed class BookingStore : IBookingStore
                 cancellationToken);
 
         await SyncTrackedStartStateAsync(bookingId, cancellationToken);
+        return updatedRows == 1;
     }
 
     public async Task<bool> TryReplaceStartOtpAsync(int bookingId, string otp, CancellationToken cancellationToken)
