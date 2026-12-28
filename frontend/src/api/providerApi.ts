@@ -33,6 +33,7 @@ export interface ProviderProfile {
   isAvailable: boolean
   isActive: boolean
   rateCardAcceptedAtUtc: string | null
+  commissionPercent: number
   identityDocumentType: string | null
   identityDocumentNumber: string | null
   identityDocumentFileName: string | null

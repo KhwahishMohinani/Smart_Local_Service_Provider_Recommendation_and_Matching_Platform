@@ -16,6 +16,7 @@ public sealed record BookingResponse(
     DateTime SlotStart,
     DateTime SlotEnd,
     decimal Price,
+    decimal? PartnerTakeHome,
     string Status,
     int ProviderProfileId,
     string ProviderBusinessName,

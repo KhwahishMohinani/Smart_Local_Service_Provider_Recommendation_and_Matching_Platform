@@ -297,7 +297,7 @@ public sealed class ProviderProfileService : IProviderProfileService
         return response;
     }
 
-    public async Task<bool> ReviewFullNameChangeAsync(
+    public async Task<bool> StageOrApplyFullNameChangeAsync(
         string userId,
         string currentFullName,
         string nextFullName,
@@ -776,6 +776,11 @@ public sealed class ProviderProfileService : IProviderProfileService
 
     private static void EnsureProfileCanBeSubmitted(ProviderProfile profile)
     {
+        if (profile.VerificationStatus == VerificationStatus.PendingVerification && profile.Revision is null)
+        {
+            throw new RequestValidationException("This profile is already pending verification.");
+        }
+
         if (profile.VerificationStatus == VerificationStatus.Verified)
         {
             if (profile.Revision is not { } revision || !ProviderRevisionRules.RequiresReview(profile, revision))

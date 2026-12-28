@@ -16,6 +16,7 @@ public sealed record ProviderProfileResponse(
     bool IsAvailable,
     bool IsActive,
     DateTime? RateCardAcceptedAtUtc,
+    decimal CommissionPercent,
     string? IdentityDocumentType,
     string? IdentityDocumentNumber,
     string? IdentityDocumentFileName,

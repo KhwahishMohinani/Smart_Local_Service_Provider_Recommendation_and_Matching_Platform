@@ -9,6 +9,7 @@ import { SlotCell } from '../components/SlotCell'
 import { StatusPill } from '../components/StatusPill'
 import { BOOKINGS_ORIGIN } from '../customers/requestFormOrigin'
 import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
+import { CustomerBookingDialogs } from '../customers/CustomerBookingDialogs'
 import { useCustomerBookings } from '../customers/useCustomerBookings'
 import { useUnpaidJob } from '../customers/useHasUnpaidCompletedBooking'
 import { formatInr } from '../shared/formatInr'
@@ -78,7 +79,7 @@ function statusHint(booking: Booking): string | null {
 
 export function CustomerBookingsPage() {
   const { token } = useAuth()
-  const { bookings, loadError, isLoading, error, statusMessage, statusMessageRef, getActions, dialogs } =
+  const { bookings, loadError, isLoading, error, statusMessage, statusMessageRef, getActions, dialogProps } =
     useCustomerBookings(token)
   const { hasUnpaidJob: sharedHasUnpaidJob } = useUnpaidJob()
   const hasUnpaidJob = bookings ? hasUnpaidCompletedBooking(bookings) : sharedHasUnpaidJob
@@ -136,7 +137,7 @@ export function CustomerBookingsPage() {
         ) : null}
       </section>
 
-      {dialogs}
+      <CustomerBookingDialogs {...dialogProps} />
     </div>
   )
 }

@@ -4,6 +4,7 @@ export interface AccountProfile {
   fullName: string
   email: string
   mobileNumber: string | null
+  pendingNameReview?: boolean
 }
 
 export function getAccountProfile(token: string): Promise<AccountProfile> {

@@ -7,10 +7,7 @@ import {
   updateProviderBookingStatus,
   type Booking,
 } from '../api/bookingApi'
-import { ConfirmDialog } from '../components/ConfirmDialog'
 import type { RowAction } from '../components/RowActionsMenu'
-import { StartJobDialog } from '../components/StartJobDialog'
-import { formatInr } from '../shared/formatInr'
 import { useAsyncData } from '../shared/useAsyncData'
 import { toErrorMessage } from './useActionRunner'
 
@@ -178,66 +175,48 @@ export function useProviderBookings(token: string | null, watchId?: number) {
     return []
   }
 
-  const dialogs = (
-    <>
-      {bookingPendingStart ? (
-        <StartJobDialog
-          customerName={bookingPendingStart.customerName}
-          isBusy={isSaving}
-          error={startError}
-          onConfirm={(otp) => void handleStartJob(otp)}
-          onCancel={() => {
-            if (!isSaving) {
-              setBookingPendingStart(null)
-              setStartError('')
-            }
-          }}
-        />
-      ) : null}
+  const dialogProps = {
+    bookingPendingStart,
+    bookingPendingPaid,
+    bookingPendingComplete,
+    bookingPendingCancel,
+    isSaving,
+    startError,
+    onConfirmStart: (otp: string) => void handleStartJob(otp),
+    onCancelStart: () => {
+      if (!isSaving) {
+        setBookingPendingStart(null)
+        setStartError('')
+      }
+    },
+    onConfirmPaid: () => void handleMarkPaid(),
+    onCancelPaid: () => setBookingPendingPaid(null),
+    onConfirmComplete: () => {
+      if (bookingPendingComplete) {
+        void changeStatus(
+          bookingPendingComplete,
+          'Completed',
+          'Job marked completed. Payment stays unpaid until you confirm it.',
+        )
+      }
+    },
+    onCancelComplete: () => setBookingPendingComplete(null),
+    onConfirmCancel: () => {
+      if (bookingPendingCancel) {
+        void changeStatus(bookingPendingCancel, 'Cancelled', 'Job cancelled.')
+      }
+    },
+    onCancelCancelJob: () => setBookingPendingCancel(null),
+  }
 
-      {bookingPendingPaid ? (
-        <ConfirmDialog
-          title="Mark this job paid?"
-          message={`Confirm you received ₹${formatInr(bookingPendingPaid.price)} from ${bookingPendingPaid.customerName}.`}
-          confirmLabel="Mark paid"
-          cancelLabel="Not yet"
-          isBusy={isSaving}
-          onConfirm={() => void handleMarkPaid()}
-          onCancel={() => setBookingPendingPaid(null)}
-        />
-      ) : null}
-
-      {bookingPendingComplete ? (
-        <ConfirmDialog
-          title="Mark this job completed?"
-          message={`This records the work as finished. Payment stays unpaid until you confirm ${bookingPendingComplete.customerName} has paid, and new requests stay blocked for that customer until then.`}
-          confirmLabel="Mark completed"
-          cancelLabel="Keep working"
-          isBusy={isSaving}
-          onConfirm={() =>
-            void changeStatus(
-              bookingPendingComplete,
-              'Completed',
-              'Job marked completed. Payment stays unpaid until you confirm it.',
-            )
-          }
-          onCancel={() => setBookingPendingComplete(null)}
-        />
-      ) : null}
-
-      {bookingPendingCancel ? (
-        <ConfirmDialog
-          title="Cancel this job?"
-          message={`${bookingPendingCancel.customerName}'s request will be offered to the next available provider.`}
-          confirmLabel="Cancel job"
-          cancelLabel="Keep job"
-          isBusy={isSaving}
-          onConfirm={() => void changeStatus(bookingPendingCancel, 'Cancelled', 'Job cancelled.')}
-          onCancel={() => setBookingPendingCancel(null)}
-        />
-      ) : null}
-    </>
-  )
-
-  return { bookings, loadError, isLoading, error, statusMessage, isSaving, getActions, dialogs }
+  return {
+    bookings,
+    loadError,
+    isLoading,
+    error,
+    statusMessage,
+    isSaving,
+    getActions,
+    dialogProps,
+  }
 }

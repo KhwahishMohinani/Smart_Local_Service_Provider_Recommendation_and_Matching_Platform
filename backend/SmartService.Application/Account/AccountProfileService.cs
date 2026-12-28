@@ -30,13 +30,13 @@ public sealed class AccountProfileService : IAccountProfileService
         EnsureIdentified(userId);
         var fullName = FullNameRules.Normalize(request.FullName);
         var current = await _store.FindAsync(userId, cancellationToken) ?? throw UnidentifiedUser();
-        if (await _providerProfileService.ReviewFullNameChangeAsync(
+        if (await _providerProfileService.StageOrApplyFullNameChangeAsync(
                 userId,
                 current.FullName,
                 fullName,
                 cancellationToken))
         {
-            return current;
+            return current with { PendingNameReview = true };
         }
 
         return await _store.UpdateFullNameAsync(userId, fullName, cancellationToken) ?? throw UnidentifiedUser();

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using SmartService.Application.Bookings.Dtos;
+using SmartService.Application.Catalogue;
 using SmartService.Tests.Auth;
 using static SmartService.Tests.Bookings.BookingApiClient;
 
@@ -129,6 +130,18 @@ public sealed class BookingLifecycleApiTests : IClassFixture<SmartServiceApiFact
         Assert.DoesNotContain(otherCustomerBookings, candidate => candidate.Id == booking.Id);
         Assert.DoesNotContain(quickCoolBookings, candidate => candidate.Id == booking.Id);
         Assert.Contains(coolAirBookings, candidate => candidate.Id == booking.Id);
+    }
+
+    [Fact]
+    public async Task PartnerTakeHome_IsShownToTheProvider_AndHiddenFromTheCustomer()
+    {
+        var booking = await BookAsync(dayOffset: 10);
+
+        var providerView = (await _api.GetProviderBookingsAsync(CoolAir)).Single(candidate => candidate.Id == booking.Id);
+        var customerView = (await _api.GetCustomerBookingsAsync(Customer)).Single(candidate => candidate.Id == booking.Id);
+
+        Assert.Equal(RateCardCalculator.Calculate(booking.Price).PartnerTakeHome, providerView.PartnerTakeHome);
+        Assert.Null(customerView.PartnerTakeHome);
     }
 
     [Fact]

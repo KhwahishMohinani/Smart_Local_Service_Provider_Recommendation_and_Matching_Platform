@@ -29,7 +29,6 @@ public sealed record PageRequest(int Page, int PageSize)
 public sealed record PageResult<T>(IReadOnlyList<T> Items, int TotalCount);
 
 public sealed record AdminListFilter<TStatus>(
-    string? Search,
     TStatus? Status,
     string? CustomerId,
     PageRequest Page)

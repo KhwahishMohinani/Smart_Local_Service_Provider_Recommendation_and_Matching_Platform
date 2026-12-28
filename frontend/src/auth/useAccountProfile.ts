@@ -58,7 +58,11 @@ export function useAccountProfile(pendingName: string | null = null) {
       setProfile(saved)
       setDraftName(null)
       updateFullName(saved.fullName)
-      setStatusMessage('Your name has been updated.')
+      setStatusMessage(
+        saved.pendingNameReview
+          ? 'Name change saved for review. Submit your pending profile changes when ready.'
+          : 'Your name has been updated.',
+      )
       return true
     } catch (submitError) {
       setSaveError(toErrorMessage(submitError, 'Your profile could not be saved.'))

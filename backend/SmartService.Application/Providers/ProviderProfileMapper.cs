@@ -39,6 +39,7 @@ internal static class ProviderProfileMapper
             profile.IsAvailable,
             profile.IsActive,
             profile.RateCardAcceptedAtUtc,
+            RateCardCalculator.CommissionPercent,
             profile.IdentityDocumentType?.ToString(),
             profile.IdentityDocumentNumber,
             profile.IdentityDocumentFileName,

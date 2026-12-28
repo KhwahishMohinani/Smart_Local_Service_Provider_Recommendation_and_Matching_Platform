@@ -66,25 +66,12 @@ public sealed class AdminDirectoryService : IAdminDirectoryService
         var bookings = request.Bookings
             .OrderByDescending(booking => booking.CreatedAtUtc)
             .ThenByDescending(booking => booking.Id)
-            .Select(booking => new AdminBookingResponse(
-                booking.Id,
-                request.Id,
-                booking.Service.Name,
-                booking.Service.Category.Name,
-                summary.CustomerId,
-                summary.CustomerName,
-                booking.ProviderProfileId,
-                booking.ProviderProfile.BusinessName,
-                summary.Address,
-                booking.SlotStart,
-                booking.Price,
-                booking.Status.ToString(),
-                BookingMapper.DescribePaymentStatus(booking)))
+            .Select(booking => ToResponse(booking, customerNames))
             .ToArray();
 
         return new AdminServiceRequestDetailResponse(
             summary,
-            ServiceRequestMapper.FindMatchedBooking(request)?.Id,
+            MatchedBookingRules.Find(request)?.Id,
             bookings);
     }
 
@@ -164,7 +151,6 @@ public sealed class AdminDirectoryService : IAdminDirectoryService
         where TStatus : struct, Enum
     {
         return new AdminListFilter<TStatus>(
-            ParseSearch(query.Search),
             ParseOptionalStatus<TStatus>(query.Status, invalidStatusMessage),
             Normalize(query.CustomerId),
             PageRequest.Create(query.Page, query.PageSize));
@@ -203,7 +189,7 @@ public sealed class AdminDirectoryService : IAdminDirectoryService
         ServiceRequest request,
         IReadOnlyDictionary<string, string> customerNames)
     {
-        var matchedBooking = ServiceRequestMapper.FindMatchedBooking(request);
+        var matchedBooking = MatchedBookingRules.Find(request);
         return new AdminServiceRequestResponse(
             request.Id,
             request.Service.Name,
@@ -214,7 +200,7 @@ public sealed class AdminDirectoryService : IAdminDirectoryService
             request.Address,
             request.PreferredDate,
             request.PreferredTime,
-            request.Service.CustomerPrice,
+            matchedBooking?.Price ?? request.Service.CustomerPrice,
             request.Status.ToString(),
             matchedBooking?.ProviderProfileId,
             matchedBooking?.ProviderProfile.BusinessName,

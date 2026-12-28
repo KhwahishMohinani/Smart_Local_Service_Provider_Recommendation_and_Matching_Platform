@@ -1,4 +1,5 @@
 import type { ProviderProfile } from '../api/providerApi'
+import { parseUtcDate } from '../utils/formatUtcDate'
 
 export const SERVICE_RADIUS_MAX_KM = 50
 export const REJECTION_REASON_MAX_LENGTH = 500
@@ -76,8 +77,7 @@ export function getReviewWarning(profile: ProviderProfile | null): string | null
 }
 
 export function formatReviewDate(value: string): string {
-  const hasZone = /(Z|[+-]\d{2}:\d{2})$/.test(value)
-  return new Date(hasZone ? value : `${value}Z`).toLocaleString('en-IN', {
+  return parseUtcDate(value).toLocaleString('en-IN', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

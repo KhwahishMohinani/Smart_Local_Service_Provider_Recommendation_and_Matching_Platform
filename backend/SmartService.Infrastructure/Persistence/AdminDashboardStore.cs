@@ -4,8 +4,6 @@ using SmartService.Application.Dashboard;
 using SmartService.Application.Dashboard.Dtos;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
-using SmartService.Domain.Identity;
-using SmartService.Infrastructure.Identity;
 
 namespace SmartService.Infrastructure.Persistence;
 
@@ -20,7 +18,7 @@ public sealed class AdminDashboardStore : IAdminDashboardStore
 
     public Task<int> CountCustomersAsync(CancellationToken cancellationToken)
     {
-        return QueryCustomers().CountAsync(cancellationToken);
+        return _dbContext.QueryCustomers().CountAsync(cancellationToken);
     }
 
     public Task<int> CountCustomersCreatedBetweenAsync(
@@ -28,7 +26,7 @@ public sealed class AdminDashboardStore : IAdminDashboardStore
         DateTime untilUtc,
         CancellationToken cancellationToken)
     {
-        return QueryCustomers()
+        return _dbContext.QueryCustomers()
             .CountAsync(user => user.CreatedAtUtc >= fromUtc && user.CreatedAtUtc < untilUtc, cancellationToken);
     }
 
@@ -95,15 +93,6 @@ public sealed class AdminDashboardStore : IAdminDashboardStore
                 booking.Price,
                 booking.Status))
             .ToListAsync(cancellationToken);
-    }
-
-    private IQueryable<ApplicationUser> QueryCustomers()
-    {
-        return from user in _dbContext.Users.AsNoTracking()
-               join userRole in _dbContext.UserRoles on user.Id equals userRole.UserId
-               join role in _dbContext.Roles on userRole.RoleId equals role.Id
-               where role.Name == UserRoleNames.Customer
-               select user;
     }
 
     private IQueryable<Booking> QueryNonCancelledBookings()

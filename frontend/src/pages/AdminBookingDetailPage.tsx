@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ADMIN_BOOKINGS_ORIGIN, useAdminDetailOrigin } from '../admin/adminDetailOrigin'
-import { getAdminBooking, isUnpaidCompleted, markAdminBookingPaid, type Booking } from '../api/bookingApi'
+import { getAdminBooking, isUnpaidCompleted, markAdminBookingPaid } from '../api/bookingApi'
 import { useAuth } from '../auth/useAuth'
 import { BookingDetailPanels } from '../components/BookingDetailPanels'
 import { BookingRatingCell } from '../components/BookingRatingCell'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { DetailActions, DetailFallback, DetailItem, DetailMessages, DetailPage } from '../components/DetailPage'
-import { StatusPill } from '../components/StatusPill'
+import { adminPaymentHints, BookingPaymentSection } from '../components/BookingPaymentSection'
 import { formatUtcDateTime } from '../customers/formatServiceRequest'
 import { toErrorMessage } from '../providers/useActionRunner'
 import { formatRupees } from '../shared/formatInr'
@@ -107,7 +107,7 @@ export function AdminBookingDetailPage() {
               <DetailItem label="Started">{formatUtcDateTime(booking.startedAtUtc)}</DetailItem>
             ) : null}
             <DetailItem label="Payment">
-              <Payment booking={booking} />
+              <BookingPaymentSection booking={booking} {...adminPaymentHints(booking)} />
             </DetailItem>
             <DetailItem label="Rating">
               <BookingRatingCell
@@ -138,21 +138,3 @@ export function AdminBookingDetailPage() {
   )
 }
 
-function Payment({ booking }: { booking: Booking }) {
-  if (booking.status !== 'Completed' || !booking.paymentStatus) {
-    return <p className="field-hint">—</p>
-  }
-
-  return (
-    <div>
-      <StatusPill status={booking.paymentStatus} />
-      <p className="field-hint">
-        {isUnpaidCompleted(booking.status, booking.paymentStatus)
-          ? `${formatRupees(booking.price)} is still waiting to be confirmed.`
-          : booking.paidAtUtc
-            ? `Payment confirmed on ${formatUtcDateTime(booking.paidAtUtc)}.`
-            : 'Payment confirmed.'}
-      </p>
-    </div>
-  )
-}

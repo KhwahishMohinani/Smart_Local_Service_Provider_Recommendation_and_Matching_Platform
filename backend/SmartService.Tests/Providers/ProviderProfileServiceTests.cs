@@ -90,6 +90,7 @@ public sealed class ProviderProfileServiceTests
         Assert.Contains(response.Services, service => service.ServiceName == "AC Installation" && service.CustomerPrice == 1499m);
         Assert.Equal(5, Assert.Single(response.Categories).ExperienceYears);
         Assert.Null(response.RateCardAcceptedAtUtc);
+        Assert.Equal(RateCardCalculator.CommissionPercent, response.CommissionPercent);
     }
 
     [Fact]
@@ -171,6 +172,23 @@ public sealed class ProviderProfileServiceTests
 
         Assert.Equal("PendingVerification", response.VerificationStatus);
         Assert.NotNull(response.RateCardAcceptedAtUtc);
+    }
+
+    [Fact]
+    public async Task SubmitOwnProfileForVerificationAsync_Throws_WhenAlreadyPending()
+    {
+        await CreateProfileWithIdentityAsync();
+        await _service.AddOwnServicesAsync(
+            "provider-1",
+            new AddProviderServicesRequest([1], 4),
+            CancellationToken.None);
+        await _service.AcceptOwnRateCardAsync("provider-1", CancellationToken.None);
+        await _service.SubmitOwnProfileForVerificationAsync("provider-1", CancellationToken.None);
+
+        var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
+            _service.SubmitOwnProfileForVerificationAsync("provider-1", CancellationToken.None));
+
+        Assert.Equal("This profile is already pending verification.", exception.Message);
     }
 
     [Fact]
@@ -346,11 +364,11 @@ public sealed class ProviderProfileServiceTests
     }
 
     [Fact]
-    public async Task ReviewFullNameChangeAsync_HoldsNameUntilApproval()
+    public async Task StageOrApplyFullNameChangeAsync_HoldsNameUntilApproval()
     {
         await CreateVerifiedProviderAsync();
 
-        var held = await _service.ReviewFullNameChangeAsync("provider-1", "Old Name", "New Name", CancellationToken.None);
+        var held = await _service.StageOrApplyFullNameChangeAsync("provider-1", "Old Name", "New Name", CancellationToken.None);
         var submitted = await _service.SubmitOwnProfileForVerificationAsync("provider-1", CancellationToken.None);
         Assert.True(held);
         Assert.Equal("New Name", submitted.Revision?.FullName);
@@ -362,11 +380,11 @@ public sealed class ProviderProfileServiceTests
     }
 
     [Fact]
-    public async Task ReviewFullNameChangeAsync_WithdrawsPendingSubmission()
+    public async Task StageOrApplyFullNameChangeAsync_WithdrawsPendingSubmission()
     {
         await CreatePendingProviderAsync();
 
-        var held = await _service.ReviewFullNameChangeAsync("provider-1", "Old Name", "New Name", CancellationToken.None);
+        var held = await _service.StageOrApplyFullNameChangeAsync("provider-1", "Old Name", "New Name", CancellationToken.None);
 
         Assert.False(held);
         var profile = await _service.GetOwnProfileAsync("provider-1", CancellationToken.None);

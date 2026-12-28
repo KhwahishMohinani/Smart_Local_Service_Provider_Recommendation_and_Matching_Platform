@@ -49,7 +49,7 @@ public interface IProviderProfileService
     /// Records a provider name change for review. Returns true when the name was held back
     /// in a revision and must not be applied to the account yet.
     /// </summary>
-    Task<bool> ReviewFullNameChangeAsync(
+    Task<bool> StageOrApplyFullNameChangeAsync(
         string userId,
         string currentFullName,
         string nextFullName,

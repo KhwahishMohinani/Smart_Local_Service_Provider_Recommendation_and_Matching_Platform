@@ -80,6 +80,22 @@ export function useServiceSelection(
     setExperienceYears(experienceForCategory(profile, Number(categoryId)))
   }
 
+  async function confirmServiceChange(): Promise<boolean> {
+    if (!liveProfile) {
+      return true
+    }
+
+    const needsReview =
+      liveProfile.verificationStatus === 'PendingVerification' ||
+      hasPendingRevision(liveProfile) ||
+      liveProfile.verificationStatus === 'Verified'
+    if (!needsReview) {
+      return true
+    }
+
+    return review.confirmReview(liveProfile)
+  }
+
   async function addServices() {
     const years = Number(experienceYears)
     const categoryId = Number(selectedCategoryId)
@@ -107,14 +123,22 @@ export function useServiceSelection(
     })
   }
 
-  function removeService(offeredServiceId: number) {
+  async function removeService(offeredServiceId: number) {
+    if (!(await confirmServiceChange())) {
+      return false
+    }
+
     return runAction(async () => {
       setProfile(await removeOwnProviderService(token, offeredServiceId))
       return 'Service removed.'
     })
   }
 
-  function removePendingService(serviceId: number) {
+  async function removePendingService(serviceId: number) {
+    if (!(await confirmServiceChange())) {
+      return false
+    }
+
     return runAction(async () => {
       setProfile(await removeOwnPendingService(token, serviceId))
       return 'Service removed.'
@@ -124,7 +148,11 @@ export function useServiceSelection(
   async function updateExperience(categoryId: number, years: number) {
     const approved = liveProfile?.categories.find((category) => category.categoryId === categoryId)
     const revertsToApproved = liveProfile?.verificationStatus === 'Verified' && approved?.experienceYears === years
-    if (!revertsToApproved && !(await review.confirmReview(liveProfile))) {
+    const needsReview =
+      hasPendingRevision(liveProfile) ||
+      liveProfile?.verificationStatus !== 'Verified' ||
+      !revertsToApproved
+    if (needsReview && !(await review.confirmReview(liveProfile))) {
       return false
     }
 
