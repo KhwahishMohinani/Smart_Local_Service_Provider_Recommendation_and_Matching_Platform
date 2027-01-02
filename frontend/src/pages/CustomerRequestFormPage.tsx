@@ -1,7 +1,9 @@
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { formatPostalAddress } from '../address/postalAddress'
 import { useAuth } from '../auth/useAuth'
 import { getRequestFormOrigin } from '../customers/requestFormOrigin'
 import { UNPAID_JOB_MESSAGE } from '../customers/unpaidJob'
+import { AddressFields } from '../components/AddressFields'
 import { RequiredLabel } from '../components/RequiredLabel'
 import { ServicePicker } from '../components/ServicePicker'
 import {
@@ -37,8 +39,13 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
     isSaving,
     isUnavailable,
     hasUnpaidJob,
+    savedAddress,
+    profileAddress,
+    hasProfileAddress,
+    useProfileAddress,
     updateField,
     selectCategory,
+    toggleProfileAddress,
     submit,
   } = useRequestForm(token, requestId)
   const origin = getRequestFormOrigin(location.state, isEdit)
@@ -112,16 +119,31 @@ function CustomerRequestForm({ requestId }: CustomerRequestFormProps) {
               />
             </label>
 
-            <label>
-              <RequiredLabel>Service address</RequiredLabel>
-              <input
-                value={requestForm.address}
-                onChange={(event) => updateField('address', event.target.value)}
-                placeholder="Area, city"
-                required
-              />
-              <span className="field-hint">We use this address to find nearby providers later.</span>
-            </label>
+            {hasProfileAddress ? (
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={useProfileAddress}
+                  onChange={(event) => toggleProfileAddress(event.target.checked)}
+                />
+                <span>
+                  Use my profile address
+                  <span className="field-hint">{formatPostalAddress(profileAddress)}</span>
+                </span>
+              </label>
+            ) : (
+              <p className="field-hint">
+                Save an address on <Link to="/account">My profile</Link> to reuse it on later requests.
+              </p>
+            )}
+
+            <AddressFields
+              value={useProfileAddress && hasProfileAddress ? profileAddress : requestForm.address}
+              previousAddress={savedAddress}
+              hint="We use this address to find nearby providers. Area, road, and PIN code help us find the right locality."
+              disabled={useProfileAddress && hasProfileAddress}
+              onChange={(address) => updateField('address', address)}
+            />
 
             <div className="form-grid">
               <label>

@@ -7,7 +7,7 @@ export interface CustomerBookingDialogState {
   bookingPendingRate: Booking | null
   isSaving: boolean
   ratingError: string
-  getStatusMessage: () => HTMLParagraphElement | null
+  getStatusMessage: () => HTMLElement | null
   onConfirmCancel: () => void
   onCancelCancel: () => void
   onConfirmRate: (stars: number, comment: string) => void

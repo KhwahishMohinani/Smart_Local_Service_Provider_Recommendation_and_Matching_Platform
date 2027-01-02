@@ -1,7 +1,9 @@
 using SmartService.Application.Account;
+using SmartService.Application.Addresses;
 using SmartService.Application.Catalogue;
 using SmartService.Application.Common.Exceptions;
 using SmartService.Application.Providers.Dtos;
+using SmartService.Domain.Addresses;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
 
@@ -45,23 +47,24 @@ public sealed class ProviderProfileService : IProviderProfileService
         CancellationToken cancellationToken)
     {
         ValidateProfile(request);
+        var postalAddress = PostalAddressRules.Normalize(request.Address);
 
         var profile = await _providerProfileStore.FindByUserIdAsync(userId, cancellationToken);
-        var coordinates = await ResolveCoordinatesAsync(profile, request.Address, cancellationToken);
+        var coordinates = await ResolveCoordinatesAsync(profile, postalAddress, cancellationToken);
         if (profile is null)
         {
             profile = new ProviderProfile { UserId = userId };
-            ApplyProfileChanges(profile, request, coordinates);
+            ApplyProfileChanges(profile, request, postalAddress, coordinates);
             await _providerProfileStore.AddAsync(profile, cancellationToken);
         }
         else if (IsVerified(profile))
         {
-            ApplyVerifiedProfileChanges(profile, request, coordinates);
+            ApplyVerifiedProfileChanges(profile, request, postalAddress, coordinates);
         }
         else
         {
-            var reviewedDetailsChanged = HasReviewedDetailsChanged(profile, request);
-            ApplyProfileChanges(profile, request, coordinates);
+            var reviewedDetailsChanged = HasReviewedDetailsChanged(profile, request, postalAddress);
+            ApplyProfileChanges(profile, request, postalAddress, coordinates);
             if (reviewedDetailsChanged)
             {
                 WithdrawPendingSubmission(profile);
@@ -414,42 +417,93 @@ public sealed class ProviderProfileService : IProviderProfileService
         return ProviderProfileMapper.ToResponse(savedProfile);
     }
 
-    private async Task<GeoCoordinate> ResolveCoordinatesAsync(
+    private async Task<GeocodeMatch> ResolveCoordinatesAsync(
         ProviderProfile? existingProfile,
-        string address,
+        PostalAddressValues postalAddress,
         CancellationToken cancellationToken)
     {
-        var trimmedAddress = address.Trim();
-        if (existingProfile is not null && ProviderRevisionRules.IsSameText(existingProfile.Address, trimmedAddress))
+        var displayAddress = postalAddress.DisplayAddress;
+        if (existingProfile is not null
+            && GeocodeMatchRules.CanReuseCoordinates(
+                existingProfile.Address,
+                displayAddress,
+                existingProfile.GeocodePrecision))
         {
-            return new GeoCoordinate(existingProfile.Latitude, existingProfile.Longitude);
+            return ToStoredMatch(
+                existingProfile.Latitude,
+                existingProfile.Longitude,
+                existingProfile.GeocodePrecision,
+                existingProfile);
         }
 
         if (existingProfile?.Revision is { } revision
-            && ProviderRevisionRules.IsSameText(revision.Address, trimmedAddress))
+            && GeocodeMatchRules.CanReuseCoordinates(
+                revision.Address,
+                displayAddress,
+                revision.GeocodePrecision))
         {
-            return new GeoCoordinate(revision.Latitude, revision.Longitude);
+            return ToStoredMatch(
+                revision.Latitude,
+                revision.Longitude,
+                revision.GeocodePrecision,
+                revision);
         }
 
-        return await _geocodingService.GeocodeAsync(trimmedAddress, cancellationToken);
+        return await PostalAddressGeocoder.GeocodeAsync(_geocodingService, postalAddress, cancellationToken);
     }
 
-    private static bool HasReviewedDetailsChanged(ProviderProfile profile, UpdateProviderProfileRequest request)
+    private static GeocodeMatch ToStoredMatch(
+        decimal latitude,
+        decimal longitude,
+        string precision,
+        IPostalAddress address)
+    {
+        return new GeocodeMatch(
+            latitude,
+            longitude,
+            "place",
+            precision,
+            30,
+            address.City,
+            address.State,
+            address.PinCode,
+            address.Area,
+            address.Address);
+    }
+
+    private static bool HasReviewedDetailsChanged(
+        ProviderProfile profile,
+        UpdateProviderProfileRequest request,
+        PostalAddressValues postalAddress)
     {
         return !ProviderRevisionRules.IsSameText(profile.BusinessName, request.BusinessName)
-            || !ProviderRevisionRules.IsSameText(profile.Address, request.Address);
+            || !ProviderRevisionRules.IsSameText(profile.Address, postalAddress.DisplayAddress);
     }
 
     private static void ApplyProfileChanges(
         ProviderProfile profile,
         UpdateProviderProfileRequest request,
-        GeoCoordinate coordinates)
+        PostalAddressValues postalAddress,
+        GeocodeMatch coordinates)
     {
         profile.BusinessName = request.BusinessName.Trim();
-        profile.Address = request.Address.Trim();
+        PostalAddressRules.Apply(profile, postalAddress);
+        ApplyCoordinates(profile, coordinates);
+        ApplyUnreviewedChanges(profile, request);
+    }
+
+    private static void ApplyCoordinates(ProviderProfile profile, GeocodeMatch coordinates)
+    {
         profile.Latitude = coordinates.Latitude;
         profile.Longitude = coordinates.Longitude;
-        ApplyUnreviewedChanges(profile, request);
+        profile.GeocodePrecision = GeocodeMatchRules.NormalizePrecision(coordinates.Precision);
+    }
+
+    private static void ApplyCoordinates(ProviderProfileRevision revision, GeocodeMatch coordinates)
+    {
+        revision.Latitude = coordinates.Latitude;
+        revision.Longitude = coordinates.Longitude;
+        revision.GeocodePrecision = GeocodeMatchRules.NormalizePrecision(coordinates.Precision);
     }
 
     private static void ApplyUnreviewedChanges(ProviderProfile profile, UpdateProviderProfileRequest request)
@@ -462,12 +516,12 @@ public sealed class ProviderProfileService : IProviderProfileService
     private void ApplyVerifiedProfileChanges(
         ProviderProfile profile,
         UpdateProviderProfileRequest request,
-        GeoCoordinate coordinates)
+        PostalAddressValues postalAddress,
+        GeocodeMatch coordinates)
     {
         ApplyUnreviewedChanges(profile, request);
 
         var businessName = request.BusinessName.Trim();
-        var address = request.Address.Trim();
         var shownBusinessName = profile.Revision?.BusinessName ?? profile.BusinessName;
         var shownAddress = profile.Revision?.Address ?? profile.Address;
 
@@ -476,24 +530,24 @@ public sealed class ProviderProfileService : IProviderProfileService
             profile.BusinessName = businessName;
         }
 
-        if (ProviderRevisionRules.IsSameText(profile.Address, address))
+        if (ProviderRevisionRules.IsSameText(profile.Address, postalAddress.DisplayAddress))
         {
-            profile.Address = address;
+            PostalAddressRules.Apply(profile, postalAddress);
+            ApplyCoordinates(profile, coordinates);
         }
 
-        if (profile.Revision is null && !HasReviewedDetailsChanged(profile, request))
+        if (profile.Revision is null && !HasReviewedDetailsChanged(profile, request, postalAddress))
         {
             return;
         }
 
         var revision = ProviderRevisionRules.GetOrCreateRevision(profile);
         revision.BusinessName = businessName;
-        revision.Address = address;
-        revision.Latitude = coordinates.Latitude;
-        revision.Longitude = coordinates.Longitude;
+        PostalAddressRules.Apply(revision, postalAddress);
+        ApplyCoordinates(revision, coordinates);
 
         if (!ProviderRevisionRules.IsSameText(shownBusinessName, businessName)
-            || !ProviderRevisionRules.IsSameText(shownAddress, address))
+            || !ProviderRevisionRules.IsSameText(shownAddress, postalAddress.DisplayAddress))
         {
             _revisionEditor.Settle(profile);
         }
@@ -551,7 +605,7 @@ public sealed class ProviderProfileService : IProviderProfileService
     {
         EnsureRequiredText(request.BusinessName, ProviderProfile.BusinessNameMaxLength, "Business name");
         EnsureRequiredText(request.Description, ProviderProfile.DescriptionMaxLength, "Description");
-        EnsureRequiredText(request.Address, ProviderProfile.AddressMaxLength, "Address");
+        PostalAddressRules.Normalize(request.Address);
 
         if (request.ServiceRadiusKm <= 0)
         {

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { startProviderBooking, type Booking } from '../../api/bookingApi'
 import { StartJobDialog } from '../../components/StartJobDialog'
 import { toErrorMessage } from '../../providers/useActionRunner'
+import { useToast } from '../../toast/useToast'
 import { BookingDetails } from '../BookingDetails'
 import { DashboardEmpty, DashboardPanel } from '../DashboardPanel'
 
@@ -13,14 +14,13 @@ interface NextJobPanelProps {
 }
 
 export function NextJobPanel({ token, job, onJobStarted }: NextJobPanelProps) {
+  const { showSuccess } = useToast()
   const [jobToStart, setJobToStart] = useState<Booking | null>(null)
   const [isStarting, setIsStarting] = useState(false)
   const [startError, setStartError] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
 
   function openStartDialog(selectedJob: Booking) {
     setStartError('')
-    setStatusMessage('')
     setJobToStart(selectedJob)
   }
 
@@ -33,7 +33,7 @@ export function NextJobPanel({ token, job, onJobStarted }: NextJobPanelProps) {
     setIsStarting(true)
     try {
       onJobStarted(await startProviderBooking(token, jobToStart.id, otp))
-      setStatusMessage('Job started.')
+      showSuccess('Job started.')
       setJobToStart(null)
     } catch (error) {
       setStartError(toErrorMessage(error, 'The job could not be started.'))
@@ -51,11 +51,6 @@ export function NextJobPanel({ token, job, onJobStarted }: NextJobPanelProps) {
       ) : (
         <DashboardEmpty>You have no upcoming jobs.</DashboardEmpty>
       )}
-      {statusMessage ? (
-        <p className="status-message" role="status">
-          {statusMessage}
-        </p>
-      ) : null}
       {jobToStart ? (
         <StartJobDialog
           customerName={jobToStart.customerName}
@@ -79,6 +74,12 @@ function NextJobAction({ job, onStart }: { job: Booking; onStart: () => void }) 
       <Link className="secondary-link" to={`/jobs/${job.id}`}>
         Manage this job
       </Link>
+    )
+  }
+
+  if (job.isStartOtpLocked) {
+    return (
+      <p className="field-hint">Too many incorrect start codes. This job can no longer be started.</p>
     )
   }
 

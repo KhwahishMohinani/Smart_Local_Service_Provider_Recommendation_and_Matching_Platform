@@ -1,6 +1,6 @@
 import { Plus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   deleteCatalogueService,
   getAdminCatalogueCategories,
@@ -12,6 +12,8 @@ import { formatInr } from '../shared/formatInr'
 import { DataTable, type DataTableColumn } from './DataTable'
 import { FilteredDataTable } from './filters/FilteredDataTable'
 import type { RowFilter } from './filters/tableFilters'
+import { useLocationSuccessToast } from '../toast/useLocationSuccessToast'
+import { useToast } from '../toast/useToast'
 
 export type CatalogueSection = 'services' | 'categories'
 
@@ -25,19 +27,13 @@ interface AdminCatalogueData {
   services: CatalogueService[]
 }
 
-interface CatalogueLocationState {
-  statusMessage?: string
-}
-
 export function AdminCataloguePanel({ token, section }: AdminCataloguePanelProps) {
   const navigate = useNavigate()
-  const location = useLocation()
+  const { showSuccess, showError } = useToast()
+  useLocationSuccessToast()
   const [categories, setCategories] = useState<ServiceCategory[]>([])
   const [services, setServices] = useState<CatalogueService[]>([])
   const [error, setError] = useState('')
-  const [statusMessage, setStatusMessage] = useState(
-    (location.state as CatalogueLocationState | null)?.statusMessage ?? '',
-  )
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
 
@@ -98,16 +94,14 @@ export function AdminCataloguePanel({ token, section }: AdminCataloguePanelProps
       return
     }
 
-    setError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
       await deleteCatalogueService(token, service.id)
       applyCatalogue(await fetchAdminCatalogue(token))
-      setStatusMessage('Service deleted.')
+      showSuccess('Service deleted.')
     } catch (actionError) {
-      setError(actionError instanceof Error ? actionError.message : 'The request could not be completed.')
+      showError(actionError instanceof Error ? actionError.message : 'The request could not be completed.')
     } finally {
       setIsSaving(false)
     }
@@ -237,7 +231,6 @@ export function AdminCataloguePanel({ token, section }: AdminCataloguePanelProps
       )}
 
       {error ? <p className="form-error" role="alert">{error}</p> : null}
-      {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
     </>
   )
 }

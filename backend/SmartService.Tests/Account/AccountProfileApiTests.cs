@@ -3,8 +3,10 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using SmartService.Application.Account.Dtos;
+using SmartService.Application.Addresses.Dtos;
 using SmartService.Application.Auth.Dtos;
 using SmartService.Domain.Identity;
+using SmartService.Tests.Addresses;
 using SmartService.Tests.Auth;
 
 namespace SmartService.Tests.Account;
@@ -69,7 +71,14 @@ public sealed class AccountProfileApiTests : IClassFixture<SmartServiceApiFactor
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var updated = await response.Content.ReadFromJsonAsync<AccountProfileResponse>(JsonOptions);
-        var expected = new AccountProfileResponse("New Name", email, "9876543210");
+        var expected = role == UserRoleNames.Customer
+            ? new AccountProfileResponse(
+                "New Name",
+                email,
+                "9876543210",
+                PostalAddress: EmptyPostalAddress(),
+                Address: string.Empty)
+            : new AccountProfileResponse("New Name", email, "9876543210");
         Assert.Equal(expected, updated);
         Assert.Equal(expected, await GetProfileAsync(auth.Token));
 
@@ -103,6 +112,105 @@ public sealed class AccountProfileApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(auth.FullName, (await GetProfileAsync(auth.Token)).FullName);
     }
+
+    [Fact]
+    public async Task Customer_CanSaveAndClearAProfileAddress()
+    {
+        var email = $"profile-address-{Guid.NewGuid():N}@example.com";
+        var auth = await AuthenticateAsync(
+            "/api/auth/register",
+            new RegisterRequest("Address Customer", email, "9876543210", Password, UserRoleNames.Customer));
+
+        var saveResponse = await SendAsync(HttpMethod.Put, ProfilePath, auth.Token, new
+        {
+            fullName = "Address Customer",
+            address = TestAddresses.Sardarpura
+        });
+
+        Assert.Equal(HttpStatusCode.OK, saveResponse.StatusCode);
+        var saved = await saveResponse.Content.ReadFromJsonAsync<AccountProfileResponse>(JsonOptions);
+        Assert.Equal(TestAddresses.SardarpuraDisplay, saved?.Address);
+        Assert.Equal("Sardarpura", saved?.PostalAddress?.Area);
+        Assert.Equal(TestAddresses.SardarpuraDisplay, (await GetProfileAsync(auth.Token)).Address);
+
+        var clearResponse = await SendAsync(HttpMethod.Put, ProfilePath, auth.Token, new
+        {
+            fullName = "Address Customer",
+            address = new PostalAddressRequest("India", "", "", "", "", "", "", "")
+        });
+
+        Assert.Equal(HttpStatusCode.OK, clearResponse.StatusCode);
+        var cleared = await GetProfileAsync(auth.Token);
+        Assert.Equal(string.Empty, cleared.Address);
+        Assert.Equal(EmptyPostalAddress(), cleared.PostalAddress);
+    }
+
+    [Fact]
+    public async Task Customer_NameOnlyUpdate_LeavesTheSavedAddressUnchanged()
+    {
+        var email = $"profile-keep-address-{Guid.NewGuid():N}@example.com";
+        var auth = await AuthenticateAsync(
+            "/api/auth/register",
+            new RegisterRequest("Keep Address", email, "9876543210", Password, UserRoleNames.Customer));
+
+        await SendAsync(HttpMethod.Put, ProfilePath, auth.Token, new
+        {
+            fullName = "Keep Address",
+            address = TestAddresses.Ratanada
+        });
+
+        var response = await SendAsync(
+            HttpMethod.Put,
+            ProfilePath,
+            auth.Token,
+            new UpdateAccountProfileRequest("Renamed Customer"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var profile = await GetProfileAsync(auth.Token);
+        Assert.Equal("Renamed Customer", profile.FullName);
+        Assert.Equal(TestAddresses.RatanadaDisplay, profile.Address);
+    }
+
+    [Fact]
+    public async Task Customer_UpdateProfile_ReturnsBadRequest_WhenPinCodeIsInvalid()
+    {
+        var email = $"profile-bad-pin-{Guid.NewGuid():N}@example.com";
+        var auth = await AuthenticateAsync(
+            "/api/auth/register",
+            new RegisterRequest("Bad Pin", email, "9876543210", Password, UserRoleNames.Customer));
+
+        var response = await SendAsync(HttpMethod.Put, ProfilePath, auth.Token, new
+        {
+            fullName = "Bad Pin",
+            address = TestAddresses.Create("Ratanada", "12 Test House", "012345")
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("PIN code", await response.Content.ReadAsStringAsync());
+        Assert.Equal(string.Empty, (await GetProfileAsync(auth.Token)).Address);
+    }
+
+    [Fact]
+    public async Task Provider_CannotSaveAProfileAddress()
+    {
+        var email = $"profile-provider-address-{Guid.NewGuid():N}@example.com";
+        var auth = await AuthenticateAsync(
+            "/api/auth/register",
+            new RegisterRequest("Provider Address", email, "9876543210", Password, UserRoleNames.Provider));
+
+        var response = await SendAsync(HttpMethod.Put, ProfilePath, auth.Token, new
+        {
+            fullName = "Provider Address",
+            address = TestAddresses.Sardarpura
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Only customers can save a profile address.", await response.Content.ReadAsStringAsync());
+        Assert.Null((await GetProfileAsync(auth.Token)).PostalAddress);
+    }
+
+    private static PostalAddressResponse EmptyPostalAddress() =>
+        new("India", string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty);
 
     private async Task<AuthResponse> AuthenticateAsync<T>(string path, T body)
     {

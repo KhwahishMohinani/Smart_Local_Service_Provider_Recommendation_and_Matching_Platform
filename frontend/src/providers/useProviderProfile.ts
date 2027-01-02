@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { EMPTY_POSTAL_ADDRESS, postalAddressesEqual, toPostalAddress } from '../address/postalAddress'
 import { ApiError } from '../api/http'
 import {
   acceptOwnRateCard,
@@ -15,7 +16,7 @@ import { toErrorMessage, type ActionRunner } from './useActionRunner'
 const EMPTY_PROFILE: UpdateProviderProfileRequest = {
   businessName: '',
   description: '',
-  address: '',
+  address: EMPTY_POSTAL_ADDRESS,
   serviceRadiusKm: 10,
   isAvailable: true,
 }
@@ -64,7 +65,7 @@ export function useProviderProfile(token: string, actions: ActionRunner) {
   const hasChanges =
     form.businessName.trim() !== savedForm.businessName ||
     form.description.trim() !== savedForm.description ||
-    form.address.trim() !== savedForm.address ||
+    !postalAddressesEqual(form.address, savedForm.address) ||
     form.serviceRadiusKm !== savedForm.serviceRadiusKm ||
     form.isAvailable !== savedForm.isAvailable
 
@@ -139,7 +140,7 @@ function toFormState(liveProfile: ProviderProfile): UpdateProviderProfileRequest
   return {
     businessName: profile.businessName,
     description: profile.description,
-    address: profile.address,
+    address: toPostalAddress(profile.postalAddress),
     serviceRadiusKm: profile.serviceRadiusKm,
     isAvailable: profile.isAvailable,
   }

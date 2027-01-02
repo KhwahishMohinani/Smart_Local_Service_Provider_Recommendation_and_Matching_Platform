@@ -1,5 +1,5 @@
 import { ArrowLeft } from 'lucide-react'
-import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { RowAction } from './RowActionsMenu'
 import { StatusPill } from './StatusPill'
@@ -94,29 +94,12 @@ export function DetailActions({ actions, isBusy = false }: { actions: RowAction[
   )
 }
 
-export function DetailMessages({
-  error,
-  statusMessage,
-  statusRef,
-}: {
-  error?: string
-  statusMessage?: string
-  statusRef?: Ref<HTMLParagraphElement>
-}) {
-  return (
-    <>
-      {error ? (
-        <p className="dashboard-alert form-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {statusMessage ? (
-        <p ref={statusRef} tabIndex={-1} className="dashboard-alert status-message" role="status">
-          {statusMessage}
-        </p>
-      ) : null}
-    </>
-  )
+export function DetailMessages({ error }: { error?: string }) {
+  return error ? (
+    <p className="dashboard-alert form-error" role="alert">
+      {error}
+    </p>
+  ) : null
 }
 
 export function DetailItem({ label, children }: { label: string; children: ReactNode }) {

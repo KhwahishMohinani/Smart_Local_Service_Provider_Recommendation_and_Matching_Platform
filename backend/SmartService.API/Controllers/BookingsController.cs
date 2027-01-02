@@ -41,18 +41,6 @@ public sealed class BookingsController : ControllerBase
         return Ok(booking);
     }
 
-    [HttpPost("{bookingId:int}/start-code")]
-    public async Task<ActionResult<BookingResponse>> RegenerateStartCode(
-        int bookingId,
-        CancellationToken cancellationToken)
-    {
-        var booking = await _bookingService.RegenerateCustomerStartOtpAsync(
-            User.GetUserId(),
-            bookingId,
-            cancellationToken);
-        return Ok(booking);
-    }
-
     [HttpPost("{bookingId:int}/rating")]
     public async Task<ActionResult<BookingResponse>> RateOwnBooking(
         int bookingId,

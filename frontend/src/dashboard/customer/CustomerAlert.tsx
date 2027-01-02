@@ -1,9 +1,10 @@
-import { useCallback, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { rateOwnBooking, type Booking } from '../../api/bookingApi'
 import { RateJobDialog } from '../../components/RateJobDialog'
 import { UNPAID_JOB_MESSAGE } from '../../customers/unpaidJob'
 import { toErrorMessage } from '../../providers/useActionRunner'
+import { useToast } from '../../toast/useToast'
 
 interface CustomerAlertProps {
   token: string
@@ -13,12 +14,10 @@ interface CustomerAlertProps {
 }
 
 export function CustomerAlert({ token, hasUnpaidJob, bookingToRate, onRated }: CustomerAlertProps) {
+  const { showSuccess, getLatestToast } = useToast()
   const [bookingBeingRated, setBookingBeingRated] = useState<Booking | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [ratingError, setRatingError] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
-  const statusMessageRef = useRef<HTMLParagraphElement>(null)
-  const getStatusMessage = useCallback(() => statusMessageRef.current, [])
 
   async function saveRating(stars: number, comment: string) {
     if (!bookingBeingRated) {
@@ -29,7 +28,7 @@ export function CustomerAlert({ token, hasUnpaidJob, bookingToRate, onRated }: C
     setIsSaving(true)
     try {
       onRated(await rateOwnBooking(token, bookingBeingRated.id, stars, comment))
-      setStatusMessage('Thanks for rating this job.')
+      showSuccess('Thanks for rating this job.')
       setBookingBeingRated(null)
     } catch (error) {
       setRatingError(toErrorMessage(error, 'The rating could not be saved.'))
@@ -55,7 +54,6 @@ export function CustomerAlert({ token, hasUnpaidJob, bookingToRate, onRated }: C
               type="button"
               onClick={() => {
                 setRatingError('')
-                setStatusMessage('')
                 setBookingBeingRated(bookingToRate)
               }}
             >
@@ -64,18 +62,13 @@ export function CustomerAlert({ token, hasUnpaidJob, bookingToRate, onRated }: C
           </div>
         </div>
       ) : null}
-      {statusMessage ? (
-        <p ref={statusMessageRef} tabIndex={-1} className="status-message">
-          {statusMessage}
-        </p>
-      ) : null}
       {bookingBeingRated ? (
         <RateJobDialog
           providerBusinessName={bookingBeingRated.providerBusinessName}
           serviceName={bookingBeingRated.serviceName}
           isBusy={isSaving}
           error={ratingError}
-          getFallbackFocus={getStatusMessage}
+          getFallbackFocus={getLatestToast}
           onConfirm={(stars, comment) => void saveRating(stars, comment)}
           onCancel={() => {
             if (!isSaving) {

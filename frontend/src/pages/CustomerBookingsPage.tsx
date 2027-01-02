@@ -71,7 +71,7 @@ function statusHint(booking: Booking): string | null {
   }
 
   if (booking.startOtp) {
-    return booking.isStartOtpLocked ? 'New start code needed' : 'Start code ready'
+    return booking.isStartOtpLocked ? 'Start code locked' : 'Start code ready'
   }
 
   return booking.hasStartWindowClosed ? 'Start window closed' : null
@@ -79,8 +79,7 @@ function statusHint(booking: Booking): string | null {
 
 export function CustomerBookingsPage() {
   const { token } = useAuth()
-  const { bookings, loadError, isLoading, error, statusMessage, statusMessageRef, getActions, dialogProps } =
-    useCustomerBookings(token)
+  const { bookings, loadError, isLoading, getActions, dialogProps } = useCustomerBookings(token)
   const { hasUnpaidJob: sharedHasUnpaidJob } = useUnpaidJob()
   const hasUnpaidJob = bookings ? hasUnpaidCompletedBooking(bookings) : sharedHasUnpaidJob
 
@@ -129,12 +128,6 @@ export function CustomerBookingsPage() {
           />
         ) : null}
         {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
-        {statusMessage ? (
-          <p ref={statusMessageRef} tabIndex={-1} className="status-message">
-            {statusMessage}
-          </p>
-        ) : null}
       </section>
 
       <CustomerBookingDialogs {...dialogProps} />

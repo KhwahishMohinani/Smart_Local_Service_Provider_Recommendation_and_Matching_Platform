@@ -260,6 +260,16 @@ a {
   color: var(--accent-dark);
 }
 
+.profile-section-link-disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.profile-section-link-disabled:hover {
+  background: transparent;
+}
+
 .profile-section-status {
   display: grid;
   place-items: center;
@@ -841,6 +851,91 @@ h1 {
   padding: 10px 12px;
 }
 
+.identity-file-field {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.identity-file-card,
+.identity-file-drop {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.identity-file-drop {
+  grid-template-columns: auto minmax(0, 1fr);
+  border-style: dashed;
+  background: #fffdf8;
+  cursor: pointer;
+}
+
+.identity-file-drop:hover,
+.identity-file-drop:focus-within {
+  border-color: var(--accent);
+  background: #fff;
+}
+
+.identity-file-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #f7efe4;
+  color: var(--accent-dark);
+}
+
+.identity-file-meta,
+.identity-file-drop-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.identity-file-meta strong,
+.identity-file-drop-copy strong {
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.identity-file-meta span {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.identity-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.identity-file-actions .secondary-button,
+.identity-file-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.identity-file-remove {
+  color: var(--error);
+}
+
+.identity-file-drop .field-hint {
+  margin-top: 0;
+}
+
 .profile-section .checkbox-row input {
   width: 18px;
   height: 18px;
@@ -1036,6 +1131,18 @@ h1 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   align-items: start;
+}
+
+.address-fields {
+  display: grid;
+  gap: 16px;
+}
+
+.stack-form input:disabled,
+.stack-form select:disabled {
+  background: #f3eee4;
+  color: var(--muted);
+  cursor: not-allowed;
 }
 
 .inline-form {
@@ -1322,11 +1429,6 @@ h1 {
   gap: 8px;
 }
 
-.detail-inline-action {
-  margin-top: 10px;
-  font-size: 0.9rem;
-}
-
 .related-bookings {
   display: grid;
   gap: 12px;
@@ -1449,6 +1551,71 @@ h1 {
   margin: 0;
   color: var(--accent-dark);
   font-weight: 600;
+}
+
+.toast-stack {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 40;
+  display: grid;
+  gap: 10px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.toast p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.toast-success {
+  border-left-color: var(--accent);
+}
+
+.toast-success p {
+  color: var(--accent-dark);
+}
+
+.toast-error {
+  border-left-color: var(--error);
+}
+
+.toast-error p {
+  color: var(--error);
+}
+
+.toast-dismiss {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.toast-dismiss:hover,
+.toast-dismiss:focus-visible {
+  background: #efe4d4;
+  color: var(--ink);
 }
 
 .start-code {
@@ -2232,6 +2399,23 @@ a.status-pill {
   .inline-form,
   .day-row {
     grid-template-columns: 1fr;
+  }
+
+  .identity-file-card {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .identity-file-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+
+  .toast-stack {
+    top: auto;
+    right: 16px;
+    bottom: 16px;
+    left: 16px;
+    width: auto;
   }
 
   .day-row {

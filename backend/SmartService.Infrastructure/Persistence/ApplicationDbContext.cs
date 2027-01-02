@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using SmartService.Domain.Addresses;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Identity;
 using SmartService.Infrastructure.Identity;
@@ -95,6 +96,8 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
             entity.Property(user => user.IsActive)
                 .HasDefaultValue(true);
+
+            ConfigurePostalAddress(entity);
         });
     }
 
@@ -152,15 +155,17 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .HasMaxLength(ProviderProfile.DescriptionMaxLength)
                 .IsRequired();
 
-            entity.Property(profile => profile.Address)
-                .HasMaxLength(ProviderProfile.AddressMaxLength)
-                .IsRequired();
+            ConfigurePostalAddress(entity);
 
             entity.Property(profile => profile.Latitude)
                 .HasPrecision(9, 6);
 
             entity.Property(profile => profile.Longitude)
                 .HasPrecision(9, 6);
+
+            entity.Property(profile => profile.GeocodePrecision)
+                .HasMaxLength(32)
+                .IsRequired();
 
             entity.Property(profile => profile.ServiceRadiusKm)
                 .HasPrecision(8, 2);
@@ -249,15 +254,17 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .HasMaxLength(ProviderProfile.BusinessNameMaxLength)
                 .IsRequired();
 
-            entity.Property(revision => revision.Address)
-                .HasMaxLength(ProviderProfile.AddressMaxLength)
-                .IsRequired();
+            ConfigurePostalAddress(entity);
 
             entity.Property(revision => revision.Latitude)
                 .HasPrecision(9, 6);
 
             entity.Property(revision => revision.Longitude)
                 .HasPrecision(9, 6);
+
+            entity.Property(revision => revision.GeocodePrecision)
+                .HasMaxLength(32)
+                .IsRequired();
 
             entity.Property(revision => revision.IdentityDocumentType)
                 .HasConversion<string>()
@@ -352,15 +359,17 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .HasMaxLength(1000)
                 .IsRequired();
 
-            entity.Property(serviceRequest => serviceRequest.Address)
-                .HasMaxLength(250)
-                .IsRequired();
+            ConfigurePostalAddress(entity);
 
             entity.Property(serviceRequest => serviceRequest.Latitude)
                 .HasPrecision(9, 6);
 
             entity.Property(serviceRequest => serviceRequest.Longitude)
                 .HasPrecision(9, 6);
+
+            entity.Property(serviceRequest => serviceRequest.GeocodePrecision)
+                .HasMaxLength(32)
+                .IsRequired();
 
             entity.Property(serviceRequest => serviceRequest.Status)
                 .HasConversion<string>()
@@ -569,6 +578,46 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .HasForeignKey(rating => rating.ProviderProfileId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
+    }
+
+    private static void ConfigurePostalAddress<TEntity>(Microsoft.EntityFrameworkCore.Metadata.Builders.EntityTypeBuilder<TEntity> entity)
+        where TEntity : class, IPostalAddress
+    {
+        entity.Property(address => address.Country)
+            .HasMaxLength(PostalAddress.CountryMaxLength)
+            .IsRequired();
+
+        entity.Property(address => address.State)
+            .HasMaxLength(PostalAddress.StateMaxLength)
+            .IsRequired();
+
+        entity.Property(address => address.City)
+            .HasMaxLength(PostalAddress.CityMaxLength)
+            .IsRequired();
+
+        entity.Property(address => address.PinCode)
+            .HasMaxLength(PostalAddress.PinCodeLength)
+            .IsRequired();
+
+        entity.Property(address => address.Area)
+            .HasMaxLength(PostalAddress.AreaMaxLength)
+            .IsRequired();
+
+        entity.Property(address => address.Road)
+            .HasMaxLength(PostalAddress.RoadMaxLength)
+            .IsRequired();
+
+        entity.Property(address => address.Building)
+            .HasMaxLength(PostalAddress.BuildingMaxLength)
+            .IsRequired();
+
+        entity.Property(address => address.Landmark)
+            .HasMaxLength(PostalAddress.LandmarkMaxLength)
+            .IsRequired();
+
+        entity.Property(address => address.Address)
+            .HasMaxLength(PostalAddress.AddressMaxLength)
+            .IsRequired();
     }
 
     private static void ConfigureEmailNotifications(ModelBuilder builder)

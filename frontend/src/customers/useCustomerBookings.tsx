@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   cancelOwnBooking,
   getOwnBookings,
   isUnpaidCompleted,
   rateOwnBooking,
-  regenerateStartCode,
   type Booking,
 } from '../api/bookingApi'
 import type { RowAction } from '../components/RowActionsMenu'
 import { toErrorMessage } from '../providers/useActionRunner'
 import { useAsyncData } from '../shared/useAsyncData'
+import { useToast } from '../toast/useToast'
 import { useUnpaidJob } from './useHasUnpaidCompletedBooking'
 
 const BOOKING_REFRESH_MS = 15_000
@@ -27,6 +27,7 @@ function needsRefresh(booking: Booking): boolean {
  * Pass `watchId` to refresh only while that booking is still changing.
  */
 export function useCustomerBookings(token: string | null, watchId?: number) {
+  const { showSuccess, showError, getLatestToast } = useToast()
   const loadBookings = useMemo(() => (token ? () => getOwnBookings(token) : null), [token])
   const {
     data: bookings,
@@ -41,11 +42,7 @@ export function useCustomerBookings(token: string | null, watchId?: number) {
   )
   const [bookingPendingCancel, setBookingPendingCancel] = useState<Booking | null>(null)
   const [bookingPendingRate, setBookingPendingRate] = useState<Booking | null>(null)
-  const [error, setError] = useState('')
   const [ratingError, setRatingError] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
-  const statusMessageRef = useRef<HTMLParagraphElement>(null)
-  const getStatusMessage = useCallback(() => statusMessageRef.current, [])
   const [isSaving, setIsSaving] = useState(false)
   const { syncFromBookings } = useUnpaidJob()
 
@@ -64,15 +61,13 @@ export function useCustomerBookings(token: string | null, watchId?: number) {
       return
     }
 
-    setError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
       replaceBooking(await cancelOwnBooking(token, bookingPendingCancel.id))
-      setStatusMessage('Booking cancelled.')
+      showSuccess('Booking cancelled.')
     } catch (cancelError) {
-      setError(toErrorMessage(cancelError, 'The booking could not be cancelled.'))
+      showError(toErrorMessage(cancelError, 'The booking could not be cancelled.'))
     }
 
     await reload()
@@ -86,39 +81,17 @@ export function useCustomerBookings(token: string | null, watchId?: number) {
     }
 
     setRatingError('')
-    setError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
       replaceBooking(await rateOwnBooking(token, bookingPendingRate.id, stars, comment))
-      setStatusMessage('Thanks for rating this job.')
+      showSuccess('Thanks for rating this job.')
       setBookingPendingRate(null)
     } catch (rateError) {
       setRatingError(toErrorMessage(rateError, 'The rating could not be saved.'))
     } finally {
       setIsSaving(false)
     }
-  }
-
-  async function regenerateCode(booking: Booking) {
-    if (!token) {
-      return
-    }
-
-    setError('')
-    setStatusMessage('')
-    setIsSaving(true)
-
-    try {
-      replaceBooking(await regenerateStartCode(token, booking.id))
-      setStatusMessage('A new start code is ready. Share it only when the provider is at your door.')
-    } catch (regenerateError) {
-      setError(toErrorMessage(regenerateError, 'A new start code could not be generated.'))
-    }
-
-    await reload()
-    setIsSaving(false)
   }
 
   function getActions(booking: Booking): RowAction[] {
@@ -154,7 +127,7 @@ export function useCustomerBookings(token: string | null, watchId?: number) {
     bookingPendingRate,
     isSaving,
     ratingError,
-    getStatusMessage,
+    getStatusMessage: getLatestToast,
     onConfirmCancel: () => void handleCancelBooking(),
     onCancelCancel: () => setBookingPendingCancel(null),
     onConfirmRate: (stars: number, comment: string) => void handleRateBooking(stars, comment),
@@ -170,12 +143,8 @@ export function useCustomerBookings(token: string | null, watchId?: number) {
     bookings,
     loadError,
     isLoading,
-    error,
-    statusMessage,
-    statusMessageRef,
     isSaving,
     getActions,
-    regenerateCode,
     dialogProps,
   }
 }

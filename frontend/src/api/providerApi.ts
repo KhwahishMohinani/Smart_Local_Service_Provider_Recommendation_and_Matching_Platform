@@ -1,3 +1,4 @@
+import type { PostalAddress } from '../address/postalAddress'
 import type { AccountProfile } from './accountApi'
 import { downloadFile, sendFormData, sendJson } from './http'
 
@@ -25,6 +26,7 @@ export interface ProviderProfile {
   businessName: string
   description: string
   address: string
+  postalAddress: PostalAddress
   latitude: number
   longitude: number
   serviceRadiusKm: number
@@ -54,6 +56,7 @@ export interface ProviderRevision {
   fullName: string | null
   businessName: string
   address: string
+  postalAddress: PostalAddress
   latitude: number
   longitude: number
   rateCardAcceptedAtUtc: string | null
@@ -77,7 +80,7 @@ export interface ProviderVerificationEvent {
 export interface UpdateProviderProfileRequest {
   businessName: string
   description: string
-  address: string
+  address: PostalAddress
   serviceRadiusKm: number
   isAvailable: boolean
 }

@@ -1,3 +1,4 @@
+using SmartService.Application.Addresses;
 using SmartService.Application.Bookings;
 using SmartService.Application.ServiceRequests.Dtos;
 using SmartService.Domain.Entities;
@@ -17,6 +18,7 @@ internal static class ServiceRequestMapper
             serviceRequest.Service.CustomerPrice,
             serviceRequest.Description,
             serviceRequest.Address,
+            PostalAddressRules.ToResponse(serviceRequest),
             serviceRequest.PreferredDate,
             serviceRequest.PreferredTime,
             serviceRequest.Status.ToString(),

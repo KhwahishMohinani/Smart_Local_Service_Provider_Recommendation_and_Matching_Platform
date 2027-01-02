@@ -71,6 +71,19 @@ public sealed class MatchingStore : IMatchingStore
         _dbContext.MarkRequestChanged(serviceRequest);
     }
 
+    public async Task<IReadOnlyList<ProviderProfile>> ListTrackedCandidatesAsync(
+        int serviceId,
+        CancellationToken cancellationToken)
+    {
+        return await _dbContext.ProviderProfiles
+            .Where(profile =>
+                profile.VerificationStatus == VerificationStatus.Verified
+                && profile.IsActive
+                && profile.IsAvailable
+                && profile.OfferedServices.Any(offered => offered.ServiceId == serviceId && offered.IsActive))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<MatchCandidate>> ListPendingCandidatesAsync(
         int requestId,
         int matchingRound,

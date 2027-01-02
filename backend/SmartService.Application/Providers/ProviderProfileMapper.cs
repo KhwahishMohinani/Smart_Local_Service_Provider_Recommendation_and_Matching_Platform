@@ -1,4 +1,5 @@
 using SmartService.Application.Account.Dtos;
+using SmartService.Application.Addresses;
 using SmartService.Application.Catalogue;
 using SmartService.Application.Providers.Dtos;
 using SmartService.Domain.Entities;
@@ -31,6 +32,7 @@ internal static class ProviderProfileMapper
             profile.BusinessName,
             profile.Description,
             profile.Address,
+            PostalAddressRules.ToResponse(profile),
             profile.Latitude,
             profile.Longitude,
             profile.ServiceRadiusKm,
@@ -111,6 +113,7 @@ internal static class ProviderProfileMapper
             revision.FullName,
             revision.BusinessName,
             revision.Address,
+            PostalAddressRules.ToResponse(revision),
             revision.Latitude,
             revision.Longitude,
             revision.RateCardAcceptedAtUtc,

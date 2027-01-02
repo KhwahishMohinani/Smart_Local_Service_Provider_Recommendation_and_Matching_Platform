@@ -1,3 +1,4 @@
+using SmartService.Application.Addresses;
 using SmartService.Application.Recommendations.Dtos;
 using SmartService.Domain.Entities;
 
@@ -27,6 +28,7 @@ public sealed class RecommendationService : IRecommendationService
 
         return candidates
             .Where(provider => OffersServiceActively(provider, serviceRequest.ServiceId))
+            .Where(provider => GeocodeMatchRules.IsPreciseEnough(provider.GeocodePrecision))
             .Select(provider => (Provider: provider, Signals: BuildSignals(provider, serviceRequest)))
             .Where(candidate => IsWithinServiceRadius(candidate.Signals))
             .Select(candidate => new RankedProvider(

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using SmartService.Application.Addresses;
 using SmartService.Application.Availability;
 using SmartService.Application.Bookings;
 using SmartService.Application.Bookings.Dtos;
@@ -17,6 +18,7 @@ public sealed class MatchingService : IMatchingService
     private readonly IMatchingStore _matchingStore;
     private readonly IBookingStore _bookingStore;
     private readonly IRecommendationService _recommendationService;
+    private readonly AddressCoordinateRefresh _addressCoordinateRefresh;
     private readonly IProviderAvailabilityChecker _availabilityChecker;
     private readonly IEmailNotificationService _notifications;
     private readonly IPlatformClock _clock;
@@ -26,6 +28,7 @@ public sealed class MatchingService : IMatchingService
         IMatchingStore matchingStore,
         IBookingStore bookingStore,
         IRecommendationService recommendationService,
+        AddressCoordinateRefresh addressCoordinateRefresh,
         IProviderAvailabilityChecker availabilityChecker,
         IEmailNotificationService notifications,
         IPlatformClock clock,
@@ -34,6 +37,7 @@ public sealed class MatchingService : IMatchingService
         _matchingStore = matchingStore;
         _bookingStore = bookingStore;
         _recommendationService = recommendationService;
+        _addressCoordinateRefresh = addressCoordinateRefresh;
         _availabilityChecker = availabilityChecker;
         _notifications = notifications;
         _clock = clock;
@@ -48,6 +52,7 @@ public sealed class MatchingService : IMatchingService
         serviceRequest.MatchingDeadlineUtc = MatchingTimeRules.MatchingDeadlineUtc(slotStartUtc);
         serviceRequest.Status = ServiceRequestStatus.Matching;
 
+        await _addressCoordinateRefresh.RefreshForMatchingAsync(serviceRequest, cancellationToken);
         var ranked = await _recommendationService.RankAsync(serviceRequest, cancellationToken);
         var candidates = ranked
             .Select((provider, index) => new MatchCandidate

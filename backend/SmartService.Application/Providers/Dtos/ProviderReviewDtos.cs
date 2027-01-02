@@ -1,3 +1,5 @@
+using SmartService.Application.Addresses.Dtos;
+
 namespace SmartService.Application.Providers.Dtos;
 
 public sealed record ProviderRevisionResponse(
@@ -6,6 +8,7 @@ public sealed record ProviderRevisionResponse(
     string? FullName,
     string BusinessName,
     string Address,
+    PostalAddressResponse PostalAddress,
     decimal Latitude,
     decimal Longitude,
     DateTime? RateCardAcceptedAtUtc,

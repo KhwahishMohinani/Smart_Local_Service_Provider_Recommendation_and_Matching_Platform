@@ -1,3 +1,4 @@
+import type { PostalAddress } from '../address/postalAddress'
 import { sendJson } from './http'
 
 export type ServiceRequestStatus = 'Matching' | 'NoProviderFound' | 'Booked' | 'Cancelled' | 'Expired'
@@ -23,6 +24,7 @@ export interface ServiceRequest {
   customerPrice: number
   description: string
   address: string
+  postalAddress: PostalAddress
   preferredDate: string
   preferredTime: string
   status: ServiceRequestStatus
@@ -33,7 +35,7 @@ export interface ServiceRequest {
 export interface SaveServiceRequest {
   serviceId: number
   description: string
-  address: string
+  address: PostalAddress
   preferredDate: string
   preferredTime: string
 }

@@ -8,7 +8,7 @@ import { DashboardEmpty, DashboardError, DashboardPanel } from '../DashboardPane
 const VISIBLE_OFFERS = 3
 
 export function IncomingRequestsPanel({ offers }: { offers: ProviderOffers }) {
-  const { liveOffers, loadError, error, statusMessage, isLoading, busyOfferId, respond } = offers
+  const { liveOffers, loadError, isLoading, busyOfferId, respond } = offers
 
   return (
     <DashboardPanel title="Incoming requests" link={{ to: '/offers', label: 'View all' }}>
@@ -40,12 +40,7 @@ export function IncomingRequestsPanel({ offers }: { offers: ProviderOffers }) {
           ))}
         </ul>
       ) : null}
-      <DashboardError message={loadError || error} />
-      {statusMessage ? (
-        <p className="status-message" role="status">
-          {statusMessage}
-        </p>
-      ) : null}
+      <DashboardError message={loadError} />
     </DashboardPanel>
   )
 }

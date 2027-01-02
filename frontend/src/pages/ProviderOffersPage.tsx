@@ -7,7 +7,7 @@ import { formatInr } from '../shared/formatInr'
 
 export function ProviderOffersPage() {
   const { token } = useAuth()
-  const { liveOffers, loadError, error, statusMessage, isLoading, busyOfferId, respond } = useProviderOffers(token)
+  const { liveOffers, loadError, isLoading, busyOfferId, respond } = useProviderOffers(token)
 
   if (!token) {
     return null
@@ -69,8 +69,6 @@ export function ProviderOffersPage() {
           </ul>
         )}
         {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
-        {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
       </section>
     </div>
   )

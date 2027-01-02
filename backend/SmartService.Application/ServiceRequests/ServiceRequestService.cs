@@ -1,3 +1,4 @@
+using SmartService.Application.Addresses;
 using SmartService.Application.Bookings;
 using SmartService.Application.Catalogue;
 using SmartService.Application.Common.Exceptions;
@@ -13,7 +14,6 @@ namespace SmartService.Application.ServiceRequests;
 public sealed class ServiceRequestService : IServiceRequestService
 {
     private const int MaxDescriptionLength = 1000;
-    private const int MaxAddressLength = 250;
 
     private readonly IServiceRequestStore _serviceRequestStore;
     private readonly ICatalogueStore _catalogueStore;
@@ -70,10 +70,11 @@ public sealed class ServiceRequestService : IServiceRequestService
     {
         ServiceRequestGuard.EnsureCustomerIsIdentified(customerUserId);
         ValidateSaveRequest(request);
+        var postalAddress = PostalAddressRules.Normalize(request.Address);
         await EnsureCustomerHasNoUnpaidCompletedBookingAsync(customerUserId, cancellationToken);
 
         var service = await GetAvailableServiceAsync(request.ServiceId, cancellationToken);
-        var coordinates = await _geocodingService.GeocodeAsync(request.Address.Trim(), cancellationToken);
+        var coordinates = await PostalAddressGeocoder.GeocodeAsync(_geocodingService, postalAddress, cancellationToken);
 
         var serviceRequest = new ServiceRequest
         {
@@ -83,7 +84,8 @@ public sealed class ServiceRequestService : IServiceRequestService
             Status = ServiceRequestStatus.Matching,
             CreatedAtUtc = _clock.UtcNow
         };
-        ApplyRequestChanges(serviceRequest, request, coordinates);
+        ApplyCoordinates(serviceRequest, coordinates);
+        ApplyRequestChanges(serviceRequest, request, postalAddress);
 
         await using (var transaction = await _serviceRequestStore.BeginTransactionAsync(cancellationToken))
         {
@@ -103,16 +105,18 @@ public sealed class ServiceRequestService : IServiceRequestService
         CancellationToken cancellationToken)
     {
         ValidateSaveRequest(request);
+        var postalAddress = PostalAddressRules.Normalize(request.Address);
 
         var serviceRequest = await _serviceRequestStore.GetRequiredOwnRequestAsync(customerUserId, requestId, cancellationToken);
         EnsureRequestIsChangeable(serviceRequest);
 
         var service = await GetAvailableServiceAsync(request.ServiceId, cancellationToken);
-        var coordinates = await ResolveCoordinatesAsync(serviceRequest, request.Address, cancellationToken);
+        var coordinates = await ResolveCoordinatesAsync(serviceRequest, postalAddress, cancellationToken);
+        ApplyCoordinates(serviceRequest, coordinates);
 
         serviceRequest.ServiceId = service.Id;
         serviceRequest.Service = service;
-        ApplyRequestChanges(serviceRequest, request, coordinates);
+        ApplyRequestChanges(serviceRequest, request, postalAddress);
 
         await using (var transaction = await _serviceRequestStore.BeginTransactionAsync(cancellationToken))
         {
@@ -184,29 +188,46 @@ public sealed class ServiceRequestService : IServiceRequestService
         return service;
     }
 
-    private async Task<GeoCoordinate> ResolveCoordinatesAsync(
+    private async Task<GeocodeMatch> ResolveCoordinatesAsync(
         ServiceRequest existingRequest,
-        string address,
+        PostalAddressValues postalAddress,
         CancellationToken cancellationToken)
     {
-        var trimmedAddress = address.Trim();
-        if (string.Equals(existingRequest.Address, trimmedAddress, StringComparison.OrdinalIgnoreCase))
+        if (GeocodeMatchRules.CanReuseCoordinates(
+                existingRequest.Address,
+                postalAddress.DisplayAddress,
+                existingRequest.GeocodePrecision))
         {
-            return new GeoCoordinate(existingRequest.Latitude, existingRequest.Longitude);
+            return new GeocodeMatch(
+                existingRequest.Latitude,
+                existingRequest.Longitude,
+                "place",
+                existingRequest.GeocodePrecision,
+                30,
+                existingRequest.City,
+                existingRequest.State,
+                existingRequest.PinCode,
+                existingRequest.Area,
+                existingRequest.Address);
         }
 
-        return await _geocodingService.GeocodeAsync(trimmedAddress, cancellationToken);
+        return await PostalAddressGeocoder.GeocodeAsync(_geocodingService, postalAddress, cancellationToken);
+    }
+
+    private static void ApplyCoordinates(ServiceRequest serviceRequest, GeocodeMatch match)
+    {
+        serviceRequest.Latitude = match.Latitude;
+        serviceRequest.Longitude = match.Longitude;
+        serviceRequest.GeocodePrecision = GeocodeMatchRules.NormalizePrecision(match.Precision);
     }
 
     private static void ApplyRequestChanges(
         ServiceRequest serviceRequest,
         SaveServiceRequestRequest request,
-        GeoCoordinate coordinates)
+        PostalAddressValues postalAddress)
     {
         serviceRequest.Description = request.Description.Trim();
-        serviceRequest.Address = request.Address.Trim();
-        serviceRequest.Latitude = coordinates.Latitude;
-        serviceRequest.Longitude = coordinates.Longitude;
+        PostalAddressRules.Apply(serviceRequest, postalAddress);
         serviceRequest.PreferredDate = request.PreferredDate;
         serviceRequest.PreferredTime = request.PreferredTime;
     }
@@ -228,15 +249,7 @@ public sealed class ServiceRequestService : IServiceRequestService
             throw new RequestValidationException("The problem description is too long.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.Address))
-        {
-            throw new RequestValidationException("Service address is required.");
-        }
-
-        if (request.Address.Trim().Length > MaxAddressLength)
-        {
-            throw new RequestValidationException("Service address is too long.");
-        }
+        PostalAddressRules.Normalize(request.Address);
 
         EnsurePreferredSlotIsUpcoming(request.PreferredDate, request.PreferredTime);
     }

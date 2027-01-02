@@ -10,6 +10,7 @@ import type { RowFilter } from '../components/filters/tableFilters'
 import { SlotCell } from '../components/SlotCell'
 import { StatusPill } from '../components/StatusPill'
 import { formatInr } from '../shared/formatInr'
+import { useToast } from '../toast/useToast'
 
 const UNPAID_JOB_FILTERS: RowFilter<Booking>[] = [
   bookingFilters.service,
@@ -21,10 +22,10 @@ const UNPAID_JOB_FILTERS: RowFilter<Booking>[] = [
 
 export function AdminUnpaidJobsPage() {
   const { token } = useAuth()
+  const { showSuccess, showError } = useToast()
   const [bookings, setBookings] = useState<Booking[]>([])
   const [bookingPendingPaid, setBookingPendingPaid] = useState<Booking | null>(null)
   const [error, setError] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
 
@@ -72,17 +73,15 @@ export function AdminUnpaidJobsPage() {
       return
     }
 
-    setError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
       await markAdminBookingPaid(token, bookingPendingPaid.id)
       setBookings(await getAdminUnpaidBookings(token))
-      setStatusMessage('Payment marked as received. The customer can send a new request.')
+      showSuccess('Payment marked as received. The customer can send a new request.')
       setBookingPendingPaid(null)
     } catch (paidError) {
-      setError(paidError instanceof Error ? paidError.message : 'Payment could not be recorded.')
+      showError(paidError instanceof Error ? paidError.message : 'Payment could not be recorded.')
       setBookingPendingPaid(null)
     } finally {
       setIsSaving(false)
@@ -145,7 +144,6 @@ export function AdminUnpaidJobsPage() {
           ]}
         />
         {error ? <p className="form-error" role="alert">{error}</p> : null}
-        {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
       </section>
 
       {bookingPendingPaid ? (

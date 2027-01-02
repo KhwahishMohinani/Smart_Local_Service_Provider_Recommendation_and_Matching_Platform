@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom'
 import type { Booking } from '../../api/bookingApi'
 import { formatLocalDateTime } from '../../customers/formatServiceRequest'
 import { BookingDetails } from '../BookingDetails'
@@ -36,7 +35,7 @@ function StartCode({ booking }: { booking: Booking }) {
         <p className="start-code">{booking.startOtp}</p>
         {booking.isStartOtpLocked ? (
           <p className="field-hint">
-            Too many incorrect attempts. <Link to={`/bookings/${booking.id}`}>Generate a new code</Link>
+            Too many incorrect attempts. Cancel this booking, or wait until the start window closes.
           </p>
         ) : (
           <p className="field-hint">Share only when the provider arrives.</p>

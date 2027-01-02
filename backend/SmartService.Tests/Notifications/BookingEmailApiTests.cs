@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SmartService.Application.Bookings.Dtos;
@@ -113,24 +112,6 @@ public sealed class BookingEmailApiTests : IClassFixture<SmartServiceApiFactory>
         var paid = Assert.Single(await DispatchAsync());
         Assert.Equal(Customer, paid.Recipient.Address);
         Assert.Equal($"Payment recorded: {Service}", paid.Subject);
-    }
-
-    [Fact]
-    public async Task RepeatedStartCodeChanges_SendOneDelayedEmail_WithTheLatestCode()
-    {
-        var booking = await BookAsync(dayOffset: 8);
-        _api.PinClock(dayOffset: 8, hour: 11, minute: 45);
-        await _api.ProcessDueWorkAsync();
-        Assert.Single(await DispatchAsync());
-
-        await _api.RegenerateStartCodeAsync(Customer, booking.Id);
-        var latest = await (await _api.RegenerateStartCodeAsync(Customer, booking.Id))
-            .Content.ReadFromJsonAsync<BookingResponse>(JsonOptions);
-        Assert.Empty(await DispatchAsync());
-
-        _api.AdvanceClock(EmailNotificationService.RepeatCooldown);
-        var email = Assert.Single(await DispatchAsync());
-        Assert.Contains($"Start code: {latest!.StartOtp}", email.TextBody);
     }
 
     [Fact]

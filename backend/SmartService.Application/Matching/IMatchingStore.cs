@@ -35,6 +35,10 @@ public interface IMatchingStore
         int matchingRound,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<ProviderProfile>> ListTrackedCandidatesAsync(
+        int serviceId,
+        CancellationToken cancellationToken);
+
     Task AddCandidatesAsync(IEnumerable<MatchCandidate> candidates, CancellationToken cancellationToken);
 
     Task<ProviderProfile?> FindProviderByUserIdAsync(string userId, CancellationToken cancellationToken);

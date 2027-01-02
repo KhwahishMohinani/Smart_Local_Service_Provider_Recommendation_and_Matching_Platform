@@ -10,6 +10,7 @@ import type { DataTableColumn } from './DataTable'
 import { FilteredDataTable } from './filters/FilteredDataTable'
 import { statusOptions, type RowFilter } from './filters/tableFilters'
 import { StatusPill } from './StatusPill'
+import { useToast } from '../toast/useToast'
 
 const PROVIDER_FILTERS: RowFilter<AdminProviderSummary>[] = [
   { key: 'name', label: 'Name', type: 'text', getValue: (provider) => provider.businessName },
@@ -28,9 +29,9 @@ interface AdminProvidersPanelProps {
 }
 
 export function AdminProvidersPanel({ token }: AdminProvidersPanelProps) {
+  const { showSuccess, showError } = useToast()
   const [providers, setProviders] = useState<AdminProviderSummary[]>([])
   const [error, setError] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [providerToSuspend, setProviderToSuspend] = useState<AdminProviderSummary | null>(null)
@@ -68,8 +69,6 @@ export function AdminProvidersPanel({ token }: AdminProvidersPanelProps) {
       return
     }
 
-    setError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
@@ -90,10 +89,10 @@ export function AdminProvidersPanel({ token }: AdminProvidersPanelProps) {
             : item,
         ),
       )
-      setStatusMessage(`${providerToSuspend.businessName} is suspended.`)
+      showSuccess(`${providerToSuspend.businessName} is suspended.`)
       setProviderToSuspend(null)
     } catch (suspendError) {
-      setError(suspendError instanceof Error ? suspendError.message : 'The service provider could not be suspended.')
+      showError(suspendError instanceof Error ? suspendError.message : 'The service provider could not be suspended.')
       if (suspendError instanceof ApiError && suspendError.status === 409) {
         setProviderToSuspend(null)
         setProviders(await listAdminProviders(token).catch(() => providers))
@@ -163,7 +162,6 @@ export function AdminProvidersPanel({ token }: AdminProvidersPanelProps) {
       </section>
 
       {error ? <p className="form-error" role="alert">{error}</p> : null}
-      {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
       {providerToSuspend ? (
         <ConfirmDialog
           title={`Suspend ${providerToSuspend.businessName}?`}

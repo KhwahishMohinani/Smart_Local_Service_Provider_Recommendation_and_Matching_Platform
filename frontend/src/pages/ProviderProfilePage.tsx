@@ -9,15 +9,18 @@ import { ProviderReviewBanner } from '../components/ProviderReviewBanner'
 import { ProviderServicesPanel } from '../components/ProviderServicesPanel'
 import type { ProviderProfileOutletContext } from '../layout/ProviderProfileLayout'
 import { StatusPill } from '../components/StatusPill'
+import { formatPostalAddress, isCompletePostalAddress } from '../address/postalAddress'
 import { hasDraftRevision, isSameText, SERVICE_RADIUS_MAX_KM } from '../providers/providerReview'
 import { toErrorMessage } from '../providers/useActionRunner'
 import { validateFullName } from './useRegisterForm'
 import {
   PERSONAL_DETAILS_SECTION,
   PROFILE_SECTIONS,
+  getFirstIncompleteProfileSectionPath,
   getProviderSetupSteps,
   hasCompleteIdentityProof,
   isProfileNavSectionComplete,
+  isProfileNavSectionUnlocked,
   isProfileSectionId,
 } from '../providers/providerSetup'
 
@@ -73,18 +76,32 @@ export function ProviderProfilePage() {
   const nextTab = currentIndex < PROFILE_TABS.length - 1 ? PROFILE_TABS[currentIndex + 1] : null
   const isSaving = actions.isSaving || personal.isSaving
   const hasBusinessDetails = Boolean(form.businessName.trim()) && Boolean(form.description.trim())
-  const hasLocationDetails = Boolean(form.address.trim()) && form.serviceRadiusKm >= 1
+  const hasLocationDetails = isCompletePostalAddress(form.address) && form.serviceRadiusKm >= 1
   const hasIdentityDetails =
     Boolean(identity.documentType) &&
     Boolean(identity.documentNumber.trim()) &&
-    Boolean(identity.file || profile?.identityDocumentFileName)
+    identity.hasFile
   const hasServices = (profile?.services.length ?? 0) > 0
+  const personalComplete = Boolean(personal.profile?.fullName.trim() && personal.profile.email)
+  const navProgress = { hasBusinessDetails, hasLocationDetails, hasIdentityDetails }
   const canFinish = canFinishProfile(profile)
   const canSubmitVerification =
     hasCompleteIdentityProof(profile) && hasServices && Boolean(profile?.rateCardAcceptedAtUtc) && !canFinish
   const currentError =
     pageError?.section === section && pageError.servicesKey === servicesKey ? pageError.message : ''
   const formId = getSectionFormId(section, Boolean(personal.profile), Boolean(profile))
+
+  if (
+    section &&
+    !isProfileNavSectionUnlocked(section, profile, steps, navProgress, personalComplete)
+  ) {
+    return (
+      <Navigate
+        to={getFirstIncompleteProfileSectionPath(profile, steps, navProgress, personalComplete)}
+        replace
+      />
+    )
+  }
 
   function showError(message: string, targetSection: string = section ?? '') {
     setPageError({ section: targetSection, message, servicesKey })
@@ -135,7 +152,10 @@ export function ProviderProfilePage() {
     }
 
     if (!hasLocationDetails) {
-      showError('Add your address and a service radius of at least 1 km before continuing.', 'location')
+      showError(
+        'Add country, state, city, PIN code, area, building, and a service radius of at least 1 km before continuing.',
+        'location',
+      )
       return null
     }
 
@@ -144,7 +164,11 @@ export function ProviderProfilePage() {
       return null
     }
 
-    if (liveProfile && profile && needsDetailsReview(liveProfile, profile, form.businessName, form.address)) {
+    if (
+      liveProfile &&
+      profile &&
+      needsDetailsReview(liveProfile, profile, form.businessName, formatPostalAddress(form.address))
+    ) {
       if (!(await review.confirmReview(liveProfile))) {
         return null
       }
@@ -164,7 +188,7 @@ export function ProviderProfilePage() {
       return null
     }
 
-    if (!identity.file && !profile.identityDocumentFileName) {
+    if (!identity.hasFile) {
       showError('Upload a scan or photo of the identity document before continuing.', 'identity')
       return null
     }
@@ -307,6 +331,13 @@ export function ProviderProfilePage() {
       return
     }
 
+    const targetSection = PROFILE_TABS[targetIndex]
+    if (
+      !isProfileNavSectionUnlocked(targetSection.id, profile, steps, navProgress, personalComplete)
+    ) {
+      return
+    }
+
     void (async () => {
       setPageError(null)
       if (await saveBeforeSwitching(targetIndex)) {
@@ -387,9 +418,41 @@ export function ProviderProfilePage() {
               item.id,
               profile,
               steps,
-              { hasBusinessDetails, hasLocationDetails, hasIdentityDetails },
-              Boolean(personal.profile?.fullName.trim() && personal.profile.email),
+              navProgress,
+              personalComplete,
             )
+            const isUnlocked = isProfileNavSectionUnlocked(
+              item.id,
+              profile,
+              steps,
+              navProgress,
+              personalComplete,
+            )
+            const status = (
+              <span
+                className={
+                  isComplete
+                    ? 'profile-section-status profile-section-status-complete'
+                    : 'profile-section-status'
+                }
+                aria-label={isComplete ? 'Complete' : 'Incomplete'}
+              >
+                {isComplete ? '✓' : ''}
+              </span>
+            )
+
+            if (!isUnlocked) {
+              return (
+                <span
+                  key={item.id}
+                  className="profile-section-link profile-section-link-disabled"
+                  aria-disabled="true"
+                >
+                  <span>{item.label}</span>
+                  {status}
+                </span>
+              )
+            }
 
             return (
               <NavLink
@@ -401,16 +464,7 @@ export function ProviderProfilePage() {
                 }
               >
                 <span>{item.label}</span>
-                <span
-                  className={
-                    isComplete
-                      ? 'profile-section-status profile-section-status-complete'
-                      : 'profile-section-status'
-                  }
-                  aria-label={isComplete ? 'Complete' : 'Incomplete'}
-                >
-                  {isComplete ? '✓' : ''}
-                </span>
+                {status}
               </NavLink>
             )
           })}
@@ -427,6 +481,7 @@ export function ProviderProfilePage() {
           ) : section === 'business' || section === 'location' ? (
             <ProviderProfileForm
               form={form}
+              previousAddress={profile?.address}
               section={section}
               onChange={(nextForm) => {
                 setPageError(null)
@@ -438,7 +493,6 @@ export function ProviderProfilePage() {
             profile ? (
               <ProviderIdentityForm
                 identity={identity}
-                savedFileName={profile.identityDocumentFileName}
                 isSaving={isSaving}
                 onSubmit={goToNextSection}
               />
@@ -489,7 +543,6 @@ export function ProviderProfilePage() {
 
       {currentError ? <p className="form-error" role="alert">{currentError}</p> : null}
       {actions.error ? <p className="form-error" role="alert">{actions.error}</p> : null}
-      {actions.statusMessage ? <p className="status-message">{actions.statusMessage}</p> : null}
       {review.warning ? (
         <ConfirmDialog
           title="Save this change for review?"

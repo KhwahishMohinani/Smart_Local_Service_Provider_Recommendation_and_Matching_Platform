@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  EMPTY_POSTAL_ADDRESS,
+  isCompletePostalAddress,
+  toPostalAddress,
+  type PostalAddress,
+} from '../address/postalAddress'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { getAccountProfile } from '../api/accountApi'
 import {
   getCatalogueCategories,
   getCatalogueServices,
@@ -27,7 +34,7 @@ export interface RequestFormState {
   categoryId: string
   serviceId: string
   description: string
-  address: string
+  address: PostalAddress
   preferredDate: string
   preferredTime: string
 }
@@ -36,7 +43,7 @@ const emptyRequestForm: RequestFormState = {
   categoryId: '',
   serviceId: '',
   description: '',
-  address: '',
+  address: EMPTY_POSTAL_ADDRESS,
   preferredDate: '',
   preferredTime: '',
 }
@@ -73,8 +80,12 @@ export function useRequestForm(token: string | null, requestId: string | undefin
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [isUnavailable, setIsUnavailable] = useState(false)
+  const [savedAddress, setSavedAddress] = useState('')
+  const [profileAddress, setProfileAddress] = useState<PostalAddress>(EMPTY_POSTAL_ADDRESS)
+  const [useProfileAddress, setUseProfileAddress] = useState(false)
   const hasUnpaidCompletedJob = useHasUnpaidCompletedBooking()
   const hasUnpaidJob = !isEdit && hasUnpaidCompletedJob
+  const hasProfileAddress = isCompletePostalAddress(profileAddress)
 
   const categoryServices = useMemo(
     () => servicesInCategory(catalogueServices, requestForm.categoryId),
@@ -97,11 +108,12 @@ export function useRequestForm(token: string | null, requestId: string | undefin
       }
 
       try {
-        const [loadedCategories, loadedServices, existingRequest, sourceRequest] = await Promise.all([
+        const [loadedCategories, loadedServices, existingRequest, sourceRequest, accountProfile] = await Promise.all([
           getCatalogueCategories(authToken),
           getCatalogueServices(authToken),
           isEdit ? getOwnServiceRequest(authToken, parsedRequestId) : Promise.resolve(null),
           isCopy ? getOwnServiceRequest(authToken, copyFromId).catch(() => null) : Promise.resolve(null),
+          getAccountProfile(authToken).catch(() => null),
         ])
 
         if (!isMounted) {
@@ -111,6 +123,10 @@ export function useRequestForm(token: string | null, requestId: string | undefin
         setCategories(loadedCategories)
         setCatalogueServices(loadedServices)
 
+        const loadedProfileAddress = toPostalAddress(accountProfile?.postalAddress)
+        const canUseProfileAddress = isCompletePostalAddress(loadedProfileAddress)
+        setProfileAddress(loadedProfileAddress)
+
         if (existingRequest) {
           if (!isChangeableRequest(existingRequest.status)) {
             setIsUnavailable(true)
@@ -118,11 +134,13 @@ export function useRequestForm(token: string | null, requestId: string | undefin
             return
           }
 
+          setSavedAddress(existingRequest.address)
+          setUseProfileAddress(false)
           setRequestForm({
             categoryId: String(existingRequest.categoryId),
             serviceId: String(existingRequest.serviceId),
             description: existingRequest.description,
-            address: existingRequest.address,
+            address: toPostalAddress(existingRequest.postalAddress),
             preferredDate: existingRequest.preferredDate,
             preferredTime: toHourOption(toTimeInputValue(existingRequest.preferredTime)),
           })
@@ -130,11 +148,13 @@ export function useRequestForm(token: string | null, requestId: string | undefin
         }
 
         if (sourceRequest) {
+          setSavedAddress(sourceRequest.address)
+          setUseProfileAddress(false)
           setRequestForm({
             categoryId: String(sourceRequest.categoryId),
             serviceId: String(sourceRequest.serviceId),
             description: sourceRequest.description,
-            address: sourceRequest.address,
+            address: toPostalAddress(sourceRequest.postalAddress),
             preferredDate: tomorrowDateValue(),
             preferredTime: '',
           })
@@ -146,10 +166,12 @@ export function useRequestForm(token: string | null, requestId: string | undefin
         }
 
         const categoryId = initialCategoryId(loadedCategories, requestedCategoryId)
+        setUseProfileAddress(canUseProfileAddress)
         setRequestForm({
           ...emptyRequestForm,
           categoryId,
           serviceId: firstServiceIdInCategory(loadedServices, categoryId),
+          address: canUseProfileAddress ? loadedProfileAddress : EMPTY_POSTAL_ADDRESS,
           preferredDate: tomorrowDateValue(),
         })
       } catch (loadError) {
@@ -170,7 +192,7 @@ export function useRequestForm(token: string | null, requestId: string | undefin
     }
   }, [copyFromId, isCopy, isEdit, parsedRequestId, requestedCategoryId, token])
 
-  function updateField(field: keyof RequestFormState, value: string) {
+  function updateField<K extends keyof RequestFormState>(field: K, value: RequestFormState[K]) {
     setRequestForm((current) => ({ ...current, [field]: value }))
   }
 
@@ -179,6 +201,14 @@ export function useRequestForm(token: string | null, requestId: string | undefin
       ...current,
       categoryId,
       serviceId: firstServiceIdInCategory(catalogueServices, categoryId),
+    }))
+  }
+
+  function toggleProfileAddress(checked: boolean) {
+    setUseProfileAddress(checked)
+    setRequestForm((current) => ({
+      ...current,
+      address: checked && hasProfileAddress ? profileAddress : current.address,
     }))
   }
 
@@ -197,7 +227,10 @@ export function useRequestForm(token: string | null, requestId: string | undefin
     setIsSaving(true)
 
     try {
-      const request = toSaveRequest(requestForm)
+      const request = toSaveRequest({
+        ...requestForm,
+        address: useProfileAddress && hasProfileAddress ? profileAddress : requestForm.address,
+      })
       if (isEdit) {
         await updateServiceRequest(token, parsedRequestId, request)
         navigate(`/requests/${parsedRequestId}`, { state: { statusMessage: 'Request updated.', wasRematched: true } })
@@ -222,8 +255,13 @@ export function useRequestForm(token: string | null, requestId: string | undefin
     isSaving,
     isUnavailable,
     hasUnpaidJob,
+    savedAddress,
+    profileAddress,
+    hasProfileAddress,
+    useProfileAddress,
     updateField,
     selectCategory,
+    toggleProfileAddress,
     submit,
   }
 }

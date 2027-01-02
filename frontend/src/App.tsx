@@ -13,6 +13,7 @@ import { ProtectedRoute } from './auth/ProtectedRoute'
 import { ProviderRoute } from './auth/ProviderRoute'
 import { UnpaidJobProvider } from './customers/UnpaidJobProvider'
 import { AppLayout } from './layout/AppLayout'
+import { ToastProvider } from './toast/ToastProvider'
 import { ProviderProfileIndexRedirect, ProviderProfileLayout } from './layout/ProviderProfileLayout'
 import { AdminAddCategoryPage } from './pages/AdminAddCategoryPage'
 import { AdminBookingDetailPage } from './pages/AdminBookingDetailPage'
@@ -122,7 +123,9 @@ const router = createBrowserRouter(
 export default function App() {
   return (
     <AuthProvider>
-      <RouterProvider router={router} />
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
     </AuthProvider>
   )
 }

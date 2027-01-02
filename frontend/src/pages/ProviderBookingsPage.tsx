@@ -66,6 +66,10 @@ function statusHint(booking: Booking): string | null {
     return null
   }
 
+  if (booking.isStartOtpLocked) {
+    return 'Start code locked'
+  }
+
   if (booking.isStartWindowOpen) {
     return 'Ready to start'
   }
@@ -75,7 +79,7 @@ function statusHint(booking: Booking): string | null {
 
 export function ProviderBookingsPage() {
   const { token } = useAuth()
-  const { bookings, loadError, isLoading, error, statusMessage, getActions, dialogProps } = useProviderBookings(token)
+  const { bookings, loadError, isLoading, getActions, dialogProps } = useProviderBookings(token)
   // Reloading the profile when a new rating arrives keeps the stored average in step with the jobs.
   const ratedCount = bookings?.filter((booking) => booking.customerRatingStars !== null).length ?? null
   const loadProfile = useMemo(
@@ -128,8 +132,6 @@ export function ProviderBookingsPage() {
           />
         ) : null}
         {loadError ? <p className="form-error" role="alert">{loadError}</p> : null}
-        {error ? <p className="form-error" role="alert">{error}</p> : null}
-        {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
       </section>
 
       <ProviderBookingDialogs {...dialogProps} />

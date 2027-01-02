@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SmartService.Application.Providers;
+using SmartService.Domain.Addresses;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
 using SmartService.Infrastructure.Identity;
@@ -44,9 +45,9 @@ public static class ProviderSeeder
             UserId = demoProvider.Id,
             BusinessName = "CoolAir Services",
             Description = "Verified AC repair and installation for nearby homes.",
-            Address = "Sardarpura, Jodhpur",
             Latitude = 26.2389m,
             Longitude = 73.0243m,
+            GeocodePrecision = "suburb",
             ServiceRadiusKm = 15,
             VerificationStatus = VerificationStatus.Verified,
             AverageRating = 0,
@@ -73,6 +74,7 @@ public static class ProviderSeeder
                 .ToList(),
             WorkingHours = CreateDemoWorkingHours()
         };
+        ApplyDemoAddress(profile);
 
         dbContext.ProviderProfiles.Add(profile);
         await dbContext.SaveChangesAsync();
@@ -141,12 +143,37 @@ public static class ProviderSeeder
             hasChanges = true;
         }
 
+        if (!PostalAddress.HasStructuredFields(profile))
+        {
+            ApplyDemoAddress(profile);
+            hasChanges = true;
+        }
+
+        if (string.IsNullOrWhiteSpace(profile.GeocodePrecision))
+        {
+            profile.GeocodePrecision = "suburb";
+            hasChanges = true;
+        }
+
         if (hasChanges)
         {
             await dbContext.SaveChangesAsync();
         }
 
         await EnsureDemoIdentityDocumentAsync(services, dbContext, profile);
+    }
+
+    private static void ApplyDemoAddress(ProviderProfile profile)
+    {
+        profile.Country = PostalAddress.DefaultCountry;
+        profile.State = "Rajasthan";
+        profile.City = "Jodhpur";
+        profile.PinCode = "342003";
+        profile.Area = "Sardarpura";
+        profile.Road = string.Empty;
+        profile.Building = "CoolAir Services";
+        profile.Landmark = string.Empty;
+        profile.Address = PostalAddress.Format(profile);
     }
 
     private static List<ProviderWorkingHours> CreateDemoWorkingHours()

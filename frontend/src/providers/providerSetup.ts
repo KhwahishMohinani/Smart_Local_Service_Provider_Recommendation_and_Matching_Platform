@@ -59,6 +59,11 @@ export interface ProfileNavProgress {
   hasIdentityDetails: boolean
 }
 
+const PROFILE_NAV_ORDER = [
+  PERSONAL_DETAILS_SECTION.id,
+  ...PROFILE_SECTIONS.map((section) => section.id),
+] as const
+
 export function isProfileNavSectionComplete(
   sectionId: string,
   profile: ProviderProfile | null,
@@ -83,11 +88,42 @@ export function isProfileNavSectionComplete(
   }
 }
 
+export function isProfileNavSectionUnlocked(
+  sectionId: string,
+  profile: ProviderProfile | null,
+  setupSteps: ProviderSetupStep[],
+  progress: ProfileNavProgress,
+  personalComplete: boolean,
+): boolean {
+  const targetIndex = PROFILE_NAV_ORDER.indexOf(sectionId as (typeof PROFILE_NAV_ORDER)[number])
+  if (targetIndex <= 0) {
+    return true
+  }
+
+  return PROFILE_NAV_ORDER.slice(0, targetIndex).every((previousId) =>
+    isProfileNavSectionComplete(previousId, profile, setupSteps, progress, personalComplete),
+  )
+}
+
+export function getFirstIncompleteProfileSectionPath(
+  profile: ProviderProfile | null,
+  setupSteps: ProviderSetupStep[],
+  progress: ProfileNavProgress,
+  personalComplete: boolean,
+): string {
+  const firstIncomplete = PROFILE_NAV_ORDER.find(
+    (sectionId) =>
+      !isProfileNavSectionComplete(sectionId, profile, setupSteps, progress, personalComplete),
+  )
+
+  return `/profile/${firstIncomplete ?? PROFILE_NAV_ORDER[PROFILE_NAV_ORDER.length - 1]}`
+}
+
 export function getProviderSetupSteps(profile: ProviderProfile | null): ProviderSetupStep[] {
   const hasProfile = profile !== null
   const hasIdentity = hasCompleteIdentityProof(profile)
   const hasServices = (profile?.services.length ?? 0) > 0
-  const hasLocation = Boolean(profile?.address.trim())
+  const hasLocation = Boolean(profile?.postalAddress?.state.trim() && profile.postalAddress.city.trim() && profile.postalAddress.building.trim())
   const hasAcceptedRateCard = Boolean(profile?.rateCardAcceptedAtUtc)
   const verificationStatus = profile?.verificationStatus ?? 'No profile yet'
   const isSubmittedForReview =

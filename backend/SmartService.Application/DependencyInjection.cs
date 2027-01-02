@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SmartService.Application.Account;
+using SmartService.Application.Addresses;
 using SmartService.Application.AdminDirectory;
 using SmartService.Application.Auth;
 using SmartService.Application.Availability;
@@ -40,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<IRecommendationService, RecommendationService>();
         services.AddScoped<IProviderAvailabilityService, ProviderAvailabilityService>();
         services.AddScoped<IProviderAvailabilityChecker, ProviderAvailabilityChecker>();
+        services.AddScoped<AddressCoordinateRefresh>();
         services.AddScoped<IMatchingService, MatchingService>();
         services.AddScoped<IBookingService, BookingService>();
         services.AddScoped<IBookingRatingService, BookingRatingService>();

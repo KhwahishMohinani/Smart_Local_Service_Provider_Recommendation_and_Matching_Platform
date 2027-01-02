@@ -12,9 +12,11 @@ import { formatUtcDateTime } from '../customers/formatServiceRequest'
 import { toErrorMessage } from '../providers/useActionRunner'
 import { formatRupees } from '../shared/formatInr'
 import { useAsyncData } from '../shared/useAsyncData'
+import { useToast } from '../toast/useToast'
 
 export function AdminBookingDetailPage() {
   const { token } = useAuth()
+  const { showSuccess, showError } = useToast()
   const { bookingId } = useParams()
   const back = useAdminDetailOrigin(ADMIN_BOOKINGS_ORIGIN)
   const parsedId = Number(bookingId)
@@ -29,8 +31,6 @@ export function AdminBookingDetailPage() {
   )
   const [isConfirmingPaid, setIsConfirmingPaid] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
-  const [error, setError] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
 
   if (!token) {
     return null
@@ -49,15 +49,13 @@ export function AdminBookingDetailPage() {
       return
     }
 
-    setError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
       setBooking(await markAdminBookingPaid(token, booking.id))
-      setStatusMessage('Payment marked as received. The customer can send a new request.')
+      showSuccess('Payment marked as received. The customer can send a new request.')
     } catch (paidError) {
-      setError(toErrorMessage(paidError, 'Payment could not be recorded.'))
+      showError(toErrorMessage(paidError, 'Payment could not be recorded.'))
       await reload()
     }
 
@@ -83,7 +81,7 @@ export function AdminBookingDetailPage() {
         ) : null
       }
     >
-      <DetailMessages error={error || loadError} statusMessage={statusMessage} />
+      <DetailMessages error={loadError} />
 
       <BookingDetailPanels
         booking={booking}

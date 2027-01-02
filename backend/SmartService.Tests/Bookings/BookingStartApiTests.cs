@@ -97,7 +97,7 @@ public sealed class BookingStartApiTests : IClassFixture<SmartServiceApiFactory>
         Assert.True(messages.Count(message => message == "The start code is incorrect.") < BookingStartRules.MaxFailedAttempts);
         Assert.All(messages, message => Assert.Contains(
             message,
-            new[] { "The start code is incorrect.", "Too many incorrect start codes. Ask the customer to generate a new code." }));
+            new[] { "The start code is incorrect.", "Too many incorrect start codes. This job can no longer be started." }));
         Assert.Equal(BookingStartRules.MaxFailedAttempts, (await _api.GetStoredBookingAsync(booking.Id)).StartOtpFailedAttempts);
         Assert.Equal(HttpStatusCode.BadRequest, correctAfterLock.StatusCode);
     }
@@ -170,7 +170,7 @@ public sealed class BookingStartApiTests : IClassFixture<SmartServiceApiFactory>
     }
 
     [Fact]
-    public async Task Customer_CanReplaceTheStartCode_AfterTooManyWrongAttempts()
+    public async Task ALockedStartCode_CannotStartTheJob_EvenWithTheCorrectCode()
     {
         var booking = await BookAsync(dayOffset: 24);
         _api.PinClock(dayOffset: 24, hour: 11, minute: 50);
@@ -184,15 +184,18 @@ public sealed class BookingStartApiTests : IClassFixture<SmartServiceApiFactory>
         }
 
         var locked = (await _api.GetCustomerBookingsAsync(Customer)).Single(candidate => candidate.Id == booking.Id);
-        var regenerated = await _api.RegenerateStartCodeAsync(Customer, booking.Id);
-        var replacement = await regenerated.Content.ReadFromJsonAsync<BookingResponse>(JsonOptions);
-        var started = await _api.StartBookingAsync(CoolAir, booking.Id, replacement!.StartOtp!);
+        var started = await _api.StartBookingAsync(CoolAir, booking.Id, original!);
+        var stillLocked = (await _api.GetCustomerBookingsAsync(Customer)).Single(candidate => candidate.Id == booking.Id);
 
         Assert.Equal(HttpStatusCode.BadRequest, lastFailure!.StatusCode);
+        Assert.Equal("Too many incorrect start codes. This job can no longer be started.", await ReadMessageAsync(lastFailure));
         Assert.True(locked.IsStartOtpLocked);
-        Assert.Equal(HttpStatusCode.OK, regenerated.StatusCode);
-        Assert.NotEqual(original, replacement.StartOtp);
-        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        Assert.Equal(original, locked.StartOtp);
+        Assert.Equal(HttpStatusCode.BadRequest, started.StatusCode);
+        Assert.Equal("Too many incorrect start codes. This job can no longer be started.", await ReadMessageAsync(started));
+        Assert.Equal("Accepted", stillLocked.Status);
+        Assert.True(stillLocked.IsStartOtpLocked);
+        Assert.Equal(original, stillLocked.StartOtp);
     }
 
     [Fact]
