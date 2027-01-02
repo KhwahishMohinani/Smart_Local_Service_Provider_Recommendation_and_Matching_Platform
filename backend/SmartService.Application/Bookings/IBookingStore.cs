@@ -64,11 +64,6 @@ public interface IBookingStore
     Task<bool> IssueStartOtpIfMissingAsync(int bookingId, string otp, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Replaces the start code and resets failed attempts while the booking is still accepted.
-    /// </summary>
-    Task<bool> TryReplaceStartOtpAsync(int bookingId, string otp, CancellationToken cancellationToken);
-
-    /// <summary>
     /// Atomically counts one start-code attempt against <paramref name="expectedOtp"/>.
     /// Returns false when the attempts are used up or the code or status has changed.
     /// The tracked booking is refreshed either way.

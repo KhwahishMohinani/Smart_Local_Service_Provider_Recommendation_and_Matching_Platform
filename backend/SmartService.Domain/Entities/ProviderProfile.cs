@@ -1,12 +1,13 @@
+using SmartService.Domain.Addresses;
 using SmartService.Domain.Enums;
 
 namespace SmartService.Domain.Entities;
 
-public sealed class ProviderProfile
+public sealed class ProviderProfile : IPostalAddress
 {
     public const int BusinessNameMaxLength = 150;
     public const int DescriptionMaxLength = 1000;
-    public const int AddressMaxLength = 250;
+    public const int AddressMaxLength = PostalAddress.AddressMaxLength;
     public const int IdentityDocumentFileNameMaxLength = 200;
     public const decimal ServiceRadiusMaxKm = 50m;
 
@@ -18,11 +19,29 @@ public sealed class ProviderProfile
 
     public string Description { get; set; } = string.Empty;
 
+    public string Country { get; set; } = PostalAddress.DefaultCountry;
+
+    public string State { get; set; } = string.Empty;
+
+    public string City { get; set; } = string.Empty;
+
+    public string PinCode { get; set; } = string.Empty;
+
+    public string Area { get; set; } = string.Empty;
+
+    public string Road { get; set; } = string.Empty;
+
+    public string Building { get; set; } = string.Empty;
+
+    public string Landmark { get; set; } = string.Empty;
+
     public string Address { get; set; } = string.Empty;
 
     public decimal Latitude { get; set; }
 
     public decimal Longitude { get; set; }
+
+    public string GeocodePrecision { get; set; } = string.Empty;
 
     public decimal ServiceRadiusKm { get; set; }
 

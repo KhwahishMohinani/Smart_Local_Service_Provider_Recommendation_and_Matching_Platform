@@ -18,7 +18,7 @@ export function ProviderBookingDetailPage() {
   const { token } = useAuth()
   const { bookingId } = useParams()
   const parsedId = Number(bookingId)
-  const { bookings, loadError, isLoading, error, statusMessage, isSaving, getActions, dialogProps } =
+  const { bookings, loadError, isLoading, isSaving, getActions, dialogProps } =
     useProviderBookings(token, parsedId)
   const booking = bookings?.find((item) => item.id === parsedId)
 
@@ -46,7 +46,7 @@ export function ProviderBookingDetailPage() {
       description={booking.description}
       actions={actions.length > 0 ? <DetailActions actions={actions} isBusy={isSaving} /> : null}
     >
-      <DetailMessages error={error || loadError} statusMessage={statusMessage} />
+      <DetailMessages error={loadError} />
 
       <BookingDetailPanels
         booking={booking}
@@ -91,6 +91,10 @@ function arrivalHint(booking: Booking): string | null {
 
   if (booking.status !== 'Accepted') {
     return null
+  }
+
+  if (booking.isStartOtpLocked) {
+    return 'Too many incorrect start codes. This job can no longer be started.'
   }
 
   if (booking.isStartWindowOpen) {

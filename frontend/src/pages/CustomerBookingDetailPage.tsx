@@ -18,7 +18,7 @@ export function CustomerBookingDetailPage() {
   const { token } = useAuth()
   const { bookingId } = useParams()
   const parsedId = Number(bookingId)
-  const { bookings, loadError, isLoading, error, statusMessage, statusMessageRef, isSaving, getActions, regenerateCode, dialogProps } =
+  const { bookings, loadError, isLoading, isSaving, getActions, dialogProps } =
     useCustomerBookings(token, parsedId)
   const booking = bookings?.find((item) => item.id === parsedId)
 
@@ -45,7 +45,7 @@ export function CustomerBookingDetailPage() {
       description={booking.description}
       actions={actions.length > 0 ? <DetailActions actions={actions} isBusy={isSaving} /> : null}
     >
-      <DetailMessages error={error || loadError} statusMessage={statusMessage} statusRef={statusMessageRef} />
+      <DetailMessages error={loadError} />
 
       <BookingDetailPanels
         booking={booking}
@@ -58,16 +58,6 @@ export function CustomerBookingDetailPage() {
             {booking.status === 'Accepted' || (booking.status === 'Cancelled' && booking.hasStartWindowClosed) ? (
               <DetailItem label="Start code">
                 <StartCode booking={booking} />
-                {booking.status === 'Accepted' && booking.isStartWindowOpen ? (
-                  <button
-                    type="button"
-                    className="secondary-button detail-inline-action"
-                    disabled={isSaving}
-                    onClick={() => void regenerateCode(booking)}
-                  >
-                    Generate new code
-                  </button>
-                ) : null}
               </DetailItem>
             ) : null}
             {booking.startedAtUtc ? (
@@ -116,7 +106,7 @@ function StartCode({ booking }: { booking: Booking }) {
         <p className="start-code">{booking.startOtp}</p>
         <p className="field-hint">
           {booking.isStartOtpLocked
-            ? 'Too many incorrect attempts. Generate a new code.'
+            ? 'Too many incorrect attempts. Cancel this booking, or wait until the start window closes.'
             : 'Share only when the provider arrives.'}
         </p>
       </div>

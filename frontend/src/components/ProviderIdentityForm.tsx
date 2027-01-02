@@ -1,18 +1,17 @@
 import { useRef, type FormEvent } from 'react'
+import { Eye, FileText, Trash2, Upload } from 'lucide-react'
 import { IDENTITY_DOCUMENT_TYPES } from '../providers/providerSetup'
 import type { IdentityProof } from '../providers/useIdentityProof'
 import { RequiredLabel } from './RequiredLabel'
 
 interface ProviderIdentityFormProps {
   identity: IdentityProof
-  savedFileName: string | null
   isSaving: boolean
   onSubmit: () => Promise<void>
 }
 
-export function ProviderIdentityForm({ identity, savedFileName, isSaving, onSubmit }: ProviderIdentityFormProps) {
-  const { documentType, documentNumber } = identity
-  const selectedFileName = identity.file?.name ?? ''
+export function ProviderIdentityForm({ identity, isSaving, onSubmit }: ProviderIdentityFormProps) {
+  const { documentType, documentNumber, currentFileName } = identity
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -20,11 +19,10 @@ export function ProviderIdentityForm({ identity, savedFileName, isSaving, onSubm
     await onSubmit()
   }
 
-  function removeSelectedFile() {
-    identity.setFile(null)
+  function removeCurrentFile() {
+    identity.removeFile()
     if (fileInputRef.current) {
       fileInputRef.current.value = ''
-      fileInputRef.current.focus()
     }
   }
 
@@ -33,7 +31,7 @@ export function ProviderIdentityForm({ identity, savedFileName, isSaving, onSubm
       <section className="profile-section">
         <h2>Identity proof</h2>
         <p className="field-hint">
-          Admin reviews this document before your listing is approved. Upload a clear scan or photo.
+          Admin reviews this document before your listing is approved. Upload one clear scan or photo.
         </p>
         <label>
           <RequiredLabel>Document type</RequiredLabel>
@@ -59,51 +57,94 @@ export function ProviderIdentityForm({ identity, savedFileName, isSaving, onSubm
             required
           />
         </label>
-        <label>
+        <div className="identity-file-field">
           <RequiredLabel>Document file</RequiredLabel>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
-            onChange={(event) => identity.setFile(event.target.files?.[0] ?? null)}
-            required={(!savedFileName || identity.needsNewFile) && !identity.file}
-          />
-          <span className="field-hint">
-            {identity.needsNewFile
-              ? 'Upload a scan or photo of the new document type. JPG, PNG, or PDF, up to 5 MB.'
-              : 'JPG, PNG, or PDF, up to 5 MB.'}
-          </span>
-        </label>
-        {selectedFileName ? (
-          <p className="field-hint">
-            Selected file: {selectedFileName}{' '}
-            <button
-              type="button"
-              className="text-button"
-              aria-label={`Remove selected file ${selectedFileName}`}
-              onClick={removeSelectedFile}
-              disabled={isSaving}
-            >
-              Remove
-            </button>
-          </p>
-        ) : null}
-        {savedFileName ? (
-          <p className="field-hint">
-            Saved document: {savedFileName}{' '}
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => void identity.viewSavedDocument()}
-              disabled={isSaving}
-            >
-              View
-            </button>
-          </p>
-        ) : null}
+          {currentFileName ? (
+            <>
+              <div className="identity-file-card">
+                <span className="identity-file-icon" aria-hidden="true">
+                  <FileText size={20} />
+                </span>
+                <div className="identity-file-meta">
+                  <strong>{currentFileName}</strong>
+                  <span>{fileKindLabel(currentFileName)}</span>
+                </div>
+                <div className="identity-file-actions">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => void identity.viewCurrentDocument()}
+                    disabled={isSaving}
+                  >
+                    <Eye size={16} aria-hidden="true" />
+                    View
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button identity-file-remove"
+                    aria-label={`Remove ${currentFileName}`}
+                    onClick={removeCurrentFile}
+                    disabled={isSaving}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                    Remove
+                  </button>
+                </div>
+              </div>
+              <span className="field-hint">Remove this file to upload a different one.</span>
+            </>
+          ) : (
+            <label className="identity-file-drop">
+              <input
+                ref={fileInputRef}
+                className="visually-hidden"
+                type="file"
+                accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                onChange={(event) => identity.setFile(event.target.files?.[0] ?? null)}
+                required
+              />
+              <span className="identity-file-icon" aria-hidden="true">
+                <Upload size={20} />
+              </span>
+              <span className="identity-file-drop-copy">
+                <strong>Choose file</strong>
+                <span className="field-hint">{documentFileHint(identity)}</span>
+              </span>
+            </label>
+          )}
+        </div>
       </section>
     </form>
   )
+}
+
+function documentFileHint(identity: IdentityProof): string {
+  if (identity.needsNewFile) {
+    return 'Upload a scan or photo of the new document type. JPG, PNG, or PDF, up to 5 MB.'
+  }
+
+  if (identity.savedFileRemoved) {
+    return 'Upload a replacement scan or photo. JPG, PNG, or PDF, up to 5 MB.'
+  }
+
+  return 'JPG, PNG, or PDF, up to 5 MB. Only one file can be uploaded.'
+}
+
+function fileKindLabel(fileName: string): string {
+  const extension = fileName.split('.').pop()?.toLowerCase()
+  if (extension === 'pdf') {
+    return 'PDF document'
+  }
+
+  if (extension === 'png') {
+    return 'PNG image'
+  }
+
+  if (extension === 'jpg' || extension === 'jpeg') {
+    return 'JPEG image'
+  }
+
+  return 'Identity document'
 }
 
 function documentNumberPlaceholder(documentType: string): string {

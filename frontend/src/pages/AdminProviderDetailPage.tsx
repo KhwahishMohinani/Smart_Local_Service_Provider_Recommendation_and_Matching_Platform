@@ -23,14 +23,15 @@ import { formatAverageRating } from '../shared/formatAverageRating'
 import { formatInr } from '../shared/formatInr'
 import { openBlobInNewTab } from '../shared/openBlobInNewTab'
 import { MAX_STARS } from '../shared/ratingRules'
+import { useToast } from '../toast/useToast'
 
 export function AdminProviderDetailPage() {
   const { token } = useAuth()
+  const { showSuccess, showError } = useToast()
   const { providerId } = useParams()
   const parsedProviderId = Number(providerId)
   const [profile, setProfile] = useState<ProviderProfile | null>(null)
   const [error, setError] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [isRejecting, setIsRejecting] = useState(false)
@@ -75,12 +76,11 @@ export function AdminProviderDetailPage() {
       return
     }
 
-    setError('')
     try {
       const document = await download(token, profile.id)
       openBlobInNewTab(document.blob)
     } catch (viewError) {
-      setError(viewError instanceof Error ? viewError.message : 'Unable to open the identity document.')
+      showError(viewError instanceof Error ? viewError.message : 'Unable to open the identity document.')
     }
   }
 
@@ -90,9 +90,7 @@ export function AdminProviderDetailPage() {
     }
 
     const isRevision = hasPendingRevision(profile)
-    setError('')
     setRejectError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
@@ -104,17 +102,17 @@ export function AdminProviderDetailPage() {
       setProfile(updatedProfile)
       setIsRejecting(false)
       const outcome = status === 'Verified' ? 'approved' : 'rejected'
-      setStatusMessage(isRevision ? `Profile changes ${outcome}.` : `Service provider marked as ${outcome}.`)
+      showSuccess(isRevision ? `Profile changes ${outcome}.` : `Service provider marked as ${outcome}.`)
     } catch (actionError) {
       const message = actionError instanceof Error ? actionError.message : 'The request could not be completed.'
       if (actionError instanceof ApiError && actionError.status === 409) {
         setIsRejecting(false)
         setProfile(await getAdminProvider(token, profile.id).catch(() => profile))
-        setError(message)
+        showError(message)
       } else if (status === 'Rejected') {
         setRejectError(message)
       } else {
-        setError(message)
+        showError(message)
       }
     } finally {
       setIsSaving(false)
@@ -216,11 +214,6 @@ export function AdminProviderDetailPage() {
       {error ? (
         <p className="dashboard-alert form-error" role="alert">
           {error}
-        </p>
-      ) : null}
-      {statusMessage ? (
-        <p className="dashboard-alert status-message" role="status">
-          {statusMessage}
         </p>
       ) : null}
 

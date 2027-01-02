@@ -65,10 +65,6 @@ export function cancelOwnBooking(token: string, bookingId: number): Promise<Book
   return sendJson(`/api/bookings/${bookingId}/cancel`, { method: 'POST', token })
 }
 
-export function regenerateStartCode(token: string, bookingId: number): Promise<Booking> {
-  return sendJson(`/api/bookings/${bookingId}/start-code`, { method: 'POST', token })
-}
-
 export function rateOwnBooking(
   token: string,
   bookingId: number,

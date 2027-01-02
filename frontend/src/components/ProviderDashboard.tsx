@@ -30,16 +30,13 @@ export function ProviderDashboard() {
   }
 
   const reviewBanner = (
-    <>
-      <ProviderReviewBanner
-        profile={profile}
-        isSaving={actions.isSaving}
-        onSubmit={() => void submitVerification()}
-        onDiscard={discardRevision}
-        showProfileLink
-      />
-      {actions.statusMessage ? <p className="status-message" role="status">{actions.statusMessage}</p> : null}
-    </>
+    <ProviderReviewBanner
+      profile={profile}
+      isSaving={actions.isSaving}
+      onSubmit={() => void submitVerification()}
+      onDiscard={discardRevision}
+      showProfileLink
+    />
   )
 
   if (profile?.verificationStatus === 'Verified') {

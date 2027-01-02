@@ -1,24 +1,28 @@
 import type { FormEvent, ReactNode } from 'react'
 import { useAccountProfile, type AccountProfileState } from '../auth/useAccountProfile'
 import { FULL_NAME_MAX_LENGTH } from '../pages/useRegisterForm'
+import { AddressFields } from './AddressFields'
 import { TextField } from './TextField'
 
-export function AccountProfileForm() {
-  const account = useAccountProfile()
+interface AccountProfileFormProps {
+  includeAddress?: boolean
+}
+
+export function AccountProfileForm({ includeAddress = false }: AccountProfileFormProps) {
+  const account = useAccountProfile(null, includeAddress)
 
   return (
     <AccountProfileFields
       account={account}
+      includeAddress={includeAddress}
       onSubmit={async () => {
         if (account.hasChanges) {
           await account.save()
         }
       }}
     >
-      {account.statusMessage ? <p className="status-message" role="status">{account.statusMessage}</p> : null}
-
       <div className="profile-editor-actions">
-        {account.profile && account.fullName !== account.profile.fullName ? (
+        {account.hasChanges ? (
           <button type="button" className="secondary-button" disabled={account.isSaving} onClick={account.resetName}>
             Reset
           </button>
@@ -35,6 +39,7 @@ interface AccountProfileFieldsProps {
   account: AccountProfileState
   id?: string
   showHeading?: boolean
+  includeAddress?: boolean
   onSubmit: () => Promise<void>
   children?: ReactNode
 }
@@ -43,6 +48,7 @@ export function AccountProfileFields({
   account,
   id,
   showHeading = false,
+  includeAddress = false,
   onSubmit,
   children,
 }: AccountProfileFieldsProps) {
@@ -108,7 +114,19 @@ export function AccountProfileFields({
         </p>
       </section>
 
-      {account.saveError ? <p className="form-error" role="alert">{account.saveError}</p> : null}
+      {includeAddress ? (
+        <section className="profile-section">
+          <h2>Saved address</h2>
+          <AddressFields
+            value={account.address}
+            hint="Save the address you use most often. You can reuse it when you request a service. Leave these fields empty if you do not want a saved address."
+            requiredFields={false}
+            onChange={account.changeAddress}
+          />
+          {account.addressError ? <p className="form-error" role="alert">{account.addressError}</p> : null}
+        </section>
+      ) : null}
+
       {children}
     </form>
   )

@@ -34,11 +34,6 @@ public interface IBookingService
         int bookingId,
         CancellationToken cancellationToken);
 
-    Task<BookingResponse> RegenerateCustomerStartOtpAsync(
-        string customerUserId,
-        int bookingId,
-        CancellationToken cancellationToken);
-
     Task<IReadOnlyList<BookingResponse>> GetUnpaidCompletedBookingsAsync(CancellationToken cancellationToken);
 
     Task<BookingResponse> GetAdminBookingAsync(int bookingId, CancellationToken cancellationToken);

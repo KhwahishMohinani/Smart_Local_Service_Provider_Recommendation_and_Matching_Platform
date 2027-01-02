@@ -7,6 +7,7 @@ using SmartService.Application.Auth.Dtos;
 using SmartService.Application.Catalogue.Dtos;
 using SmartService.Application.Providers.Dtos;
 using SmartService.Domain.Identity;
+using SmartService.Tests.Addresses;
 using SmartService.Tests.Auth;
 
 namespace SmartService.Tests.Providers;
@@ -664,7 +665,7 @@ public sealed class ProviderApiTests : IClassFixture<SmartServiceApiFactory>
         return new UpdateProviderProfileRequest(
             "New Local Services",
             "Household repairs in the nearby area.",
-            "Ratanada, Jodhpur",
+            TestAddresses.Ratanada,
             12,
             true);
     }

@@ -17,6 +17,7 @@ using SmartService.Domain.Enums;
 using SmartService.Domain.Identity;
 using SmartService.Infrastructure.Identity;
 using SmartService.Infrastructure.Persistence;
+using SmartService.Tests.Addresses;
 using SmartService.Tests.Auth;
 
 namespace SmartService.Tests.Bookings;
@@ -83,7 +84,7 @@ public sealed class BookingApiClient
         return new SaveServiceRequestRequest(
             service.Id,
             "Need someone to take a look.",
-            "Ratanada, Jodhpur",
+            TestAddresses.Ratanada,
             PlatformDate(dayOffset),
             new TimeOnly(hour, 0));
     }
@@ -154,9 +155,6 @@ public sealed class BookingApiClient
             $"/api/providers/me/bookings/{bookingId}/start",
             providerEmail,
             new StartBookingRequest(otp));
-
-    public Task<HttpResponseMessage> RegenerateStartCodeAsync(string customerEmail, int bookingId) =>
-        SendAsync(HttpMethod.Post, $"/api/bookings/{bookingId}/start-code", customerEmail);
 
     public Task<HttpResponseMessage> CancelBookingAsync(string customerEmail, int bookingId) =>
         SendAsync(HttpMethod.Post, $"/api/bookings/{bookingId}/cancel", customerEmail);
@@ -263,6 +261,7 @@ public sealed class BookingApiClient
             Address = "Paota, Jodhpur",
             Latitude = 26.2569m,
             Longitude = 73.0243m,
+            GeocodePrecision = "suburb",
             ServiceRadiusKm = 15,
             VerificationStatus = VerificationStatus.Verified,
             IsAvailable = true,

@@ -10,7 +10,6 @@ interface TimeOffSectionProps {
   timeOff: TimeOff[]
   isSaving: boolean
   error: string
-  statusMessage: string
   onAdd: (form: TimeOffForm) => Promise<boolean>
   onRemove: (timeOffId: number) => Promise<boolean>
   onClearMessages: () => void
@@ -20,7 +19,6 @@ export function TimeOffSection({
   timeOff,
   isSaving,
   error,
-  statusMessage,
   onAdd,
   onRemove,
   onClearMessages,
@@ -90,8 +88,6 @@ export function TimeOffSection({
         ) : null}
       </section>
 
-      {error && !isDialogOpen ? <p className="form-error" role="alert">{error}</p> : null}
-      {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
     </>
   )
 }

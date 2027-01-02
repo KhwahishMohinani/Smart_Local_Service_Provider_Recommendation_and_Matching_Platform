@@ -6,6 +6,7 @@ using SmartService.Application.Auth.Dtos;
 using SmartService.Application.Catalogue.Dtos;
 using SmartService.Application.ServiceRequests.Dtos;
 using SmartService.Domain.Identity;
+using SmartService.Tests.Addresses;
 
 namespace SmartService.Tests.ServiceRequests;
 
@@ -34,7 +35,7 @@ public sealed class ServiceRequestApiClient
         return new SaveServiceRequestRequest(
             serviceId,
             description,
-            "Ratanada, Jodhpur",
+            TestAddresses.Ratanada,
             DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
             new TimeOnly(10, 0));
     }

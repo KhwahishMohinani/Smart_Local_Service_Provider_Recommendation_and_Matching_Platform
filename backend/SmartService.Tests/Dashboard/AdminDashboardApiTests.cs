@@ -7,6 +7,7 @@ using SmartService.Application.Dashboard.Dtos;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
 using SmartService.Infrastructure.Persistence;
+using SmartService.Tests.Addresses;
 using SmartService.Tests.Auth;
 using SmartService.Tests.Bookings;
 using static SmartService.Tests.Bookings.BookingApiClient;
@@ -115,7 +116,13 @@ public sealed class AdminDashboardApiTests : IClassFixture<SmartServiceApiFactor
             UserId = userId,
             BusinessName = "Awaiting Review Repairs",
             Description = "Pending provider for dashboard tests.",
-            Address = "Sardarpura, Jodhpur",
+            Address = TestAddresses.SardarpuraDisplay,
+            Country = "India",
+            State = "Rajasthan",
+            City = "Jodhpur",
+            PinCode = "342001",
+            Area = "Sardarpura",
+            Building = "18 Demo House",
             Latitude = 26.27m,
             Longitude = 73.01m,
             ServiceRadiusKm = 10,

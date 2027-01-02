@@ -1,20 +1,20 @@
 import { useState } from 'react'
+import { useToast } from '../toast/useToast'
 
 export function useActionRunner() {
+  const { showSuccess, showError } = useToast()
   const [error, setError] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
   const [isSaving, setIsSaving] = useState(false)
 
   async function runAction(action: () => Promise<string>): Promise<boolean> {
     setError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
-      setStatusMessage(await action())
+      showSuccess(await action())
       return true
     } catch (actionError) {
-      setError(toErrorMessage(actionError, 'The request could not be completed.'))
+      showError(toErrorMessage(actionError, 'The request could not be completed.'))
       return false
     } finally {
       setIsSaving(false)
@@ -23,10 +23,9 @@ export function useActionRunner() {
 
   function clearMessages() {
     setError('')
-    setStatusMessage('')
   }
 
-  return { error, setError, statusMessage, isSaving, runAction, clearMessages }
+  return { error, setError, isSaving, runAction, clearMessages }
 }
 
 export type ActionRunner = ReturnType<typeof useActionRunner>

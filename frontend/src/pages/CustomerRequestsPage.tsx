@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { cancelServiceRequest, type ServiceRequest } from '../api/serviceRequestApi'
 import { useAuth } from '../auth/useAuth'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -17,6 +17,8 @@ import { useHasUnpaidCompletedBooking } from '../customers/useHasUnpaidCompleted
 import { useOwnServiceRequests } from '../customers/useOwnServiceRequests'
 import { formatStatus } from '../providers/formatStatus'
 import { formatInr } from '../shared/formatInr'
+import { useLocationSuccessToast } from '../toast/useLocationSuccessToast'
+import { useToast } from '../toast/useToast'
 
 const REQUEST_REFRESH_MS = 15_000
 
@@ -41,14 +43,11 @@ const REQUEST_FILTERS: RowFilter<ServiceRequest>[] = [
   },
 ]
 
-interface RequestsLocationState {
-  statusMessage?: string
-}
-
 export function CustomerRequestsPage() {
   const { token } = useAuth()
   const navigate = useNavigate()
-  const location = useLocation()
+  const { showSuccess, showError } = useToast()
+  useLocationSuccessToast()
   const {
     requests,
     error: loadError,
@@ -61,12 +60,8 @@ export function CustomerRequestsPage() {
   )
   const hasUnpaidJob = useHasUnpaidCompletedBooking()
   const [requestPendingCancel, setRequestPendingCancel] = useState<ServiceRequest | null>(null)
-  const [cancelError, setCancelError] = useState('')
-  const [statusMessage, setStatusMessage] = useState(
-    (location.state as RequestsLocationState | null)?.statusMessage ?? '',
-  )
   const [isSaving, setIsSaving] = useState(false)
-  const error = cancelError || loadError
+  const error = loadError
 
   if (!token) {
     return null
@@ -77,17 +72,15 @@ export function CustomerRequestsPage() {
       return
     }
 
-    setCancelError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
       await cancelServiceRequest(token, requestPendingCancel.id)
       await refresh()
-      setStatusMessage('Request cancelled.')
+      showSuccess('Request cancelled.')
       setRequestPendingCancel(null)
     } catch (caughtError) {
-      setCancelError(caughtError instanceof Error ? caughtError.message : 'The request could not be cancelled.')
+      showError(caughtError instanceof Error ? caughtError.message : 'The request could not be cancelled.')
     } finally {
       setIsSaving(false)
     }
@@ -204,7 +197,6 @@ export function CustomerRequestsPage() {
           ]}
         />
         {error ? <p className="form-error" role="alert">{error}</p> : null}
-        {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
       </section>
 
       {requestPendingCancel ? (

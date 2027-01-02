@@ -24,6 +24,20 @@ public sealed class RecommendationServiceTests
     }
 
     [Fact]
+    public async Task RankAsync_ExcludesProvidersWithCityLevelCoordinates()
+    {
+        _recommendationStore.Add(CreateProvider(1, "Nearby Fix"));
+        var coarse = CreateProvider(2, "City Pin Fix");
+        coarse.GeocodePrecision = "city";
+        _recommendationStore.Add(coarse);
+
+        var result = await _service.RankAsync(_request, CancellationToken.None);
+
+        var recommended = Assert.Single(result);
+        Assert.Equal("Nearby Fix", recommended.BusinessName);
+    }
+
+    [Fact]
     public async Task RankAsync_ExcludesProvidersOutsideTheirServiceRadius()
     {
         _recommendationStore.Add(CreateProvider(1, "Nearby Fix", latitude: 26.2489m, radiusKm: 15));
@@ -159,6 +173,7 @@ public sealed class RecommendationServiceTests
             Description = $"{businessName} description",
             Latitude = latitude,
             Longitude = longitude,
+            GeocodePrecision = "suburb",
             ServiceRadiusKm = radiusKm,
             AverageRating = rating,
             VerificationStatus = VerificationStatus.Verified,

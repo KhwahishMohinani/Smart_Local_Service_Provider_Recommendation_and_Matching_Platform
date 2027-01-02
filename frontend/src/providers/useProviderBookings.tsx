@@ -9,6 +9,7 @@ import {
 } from '../api/bookingApi'
 import type { RowAction } from '../components/RowActionsMenu'
 import { useAsyncData } from '../shared/useAsyncData'
+import { useToast } from '../toast/useToast'
 import { toErrorMessage } from './useActionRunner'
 
 const BOOKING_REFRESH_MS = 15_000
@@ -36,6 +37,7 @@ function isAwaitingRecentRating(booking: Booking, now: number): boolean {
  * Pass `watchId` to refresh only while that job is still changing.
  */
 export function useProviderBookings(token: string | null, watchId?: number) {
+  const { showSuccess, showError } = useToast()
   const loadBookings = useMemo(() => (token ? () => getProviderBookings(token) : null), [token])
   const {
     data: bookings,
@@ -56,8 +58,6 @@ export function useProviderBookings(token: string | null, watchId?: number) {
   const [bookingPendingPaid, setBookingPendingPaid] = useState<Booking | null>(null)
   const [bookingPendingStart, setBookingPendingStart] = useState<Booking | null>(null)
   const [startError, setStartError] = useState('')
-  const [error, setError] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
   const [isSaving, setIsSaving] = useState(false)
 
   function replaceBooking(updated: Booking) {
@@ -69,15 +69,13 @@ export function useProviderBookings(token: string | null, watchId?: number) {
       return
     }
 
-    setError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
       replaceBooking(await updateProviderBookingStatus(token, booking.id, status))
-      setStatusMessage(message)
+      showSuccess(message)
     } catch (updateError) {
-      setError(toErrorMessage(updateError, 'The job could not be updated.'))
+      showError(toErrorMessage(updateError, 'The job could not be updated.'))
     }
 
     await reload()
@@ -91,15 +89,13 @@ export function useProviderBookings(token: string | null, watchId?: number) {
       return
     }
 
-    setError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
       replaceBooking(await markProviderBookingPaid(token, bookingPendingPaid.id))
-      setStatusMessage('Payment marked as received.')
+      showSuccess('Payment marked as received.')
     } catch (paidError) {
-      setError(toErrorMessage(paidError, 'Payment could not be recorded.'))
+      showError(toErrorMessage(paidError, 'Payment could not be recorded.'))
     }
 
     await reload()
@@ -113,13 +109,11 @@ export function useProviderBookings(token: string | null, watchId?: number) {
     }
 
     setStartError('')
-    setError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
       replaceBooking(await startProviderBooking(token, bookingPendingStart.id, otp))
-      setStatusMessage('Job started.')
+      showSuccess('Job started.')
       setBookingPendingStart(null)
     } catch (startJobError) {
       setStartError(toErrorMessage(startJobError, 'The job could not be started.'))
@@ -132,7 +126,7 @@ export function useProviderBookings(token: string | null, watchId?: number) {
   function getActions(booking: Booking): RowAction[] {
     if (booking.status === 'Accepted') {
       const actions: RowAction[] = []
-      if (booking.isStartWindowOpen) {
+      if (booking.isStartWindowOpen && !booking.isStartOtpLocked) {
         actions.push({
           id: 'start',
           label: 'Start job',
@@ -213,8 +207,6 @@ export function useProviderBookings(token: string | null, watchId?: number) {
     bookings,
     loadError,
     isLoading,
-    error,
-    statusMessage,
     isSaving,
     getActions,
     dialogProps,

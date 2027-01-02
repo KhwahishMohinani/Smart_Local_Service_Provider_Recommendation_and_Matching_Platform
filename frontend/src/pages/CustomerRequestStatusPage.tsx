@@ -26,6 +26,8 @@ import {
 } from '../customers/useHasUnpaidCompletedBooking'
 import { DashboardPanel } from '../dashboard/DashboardPanel'
 import { toErrorMessage } from '../providers/useActionRunner'
+import { useLocationSuccessToast } from '../toast/useLocationSuccessToast'
+import { useToast } from '../toast/useToast'
 import { formatInr, formatRupees } from '../shared/formatInr'
 import { CONFIRMATION_CUTOFF_MINUTES, formatDuration, OFFER_WINDOW_MINUTES } from '../shared/matchingRules'
 import { useAsyncData } from '../shared/useAsyncData'
@@ -52,9 +54,9 @@ export function CustomerRequestStatusPage() {
   const { token } = useAuth()
   const { requestId } = useParams()
   const location = useLocation()
-  const locationState = location.state as { statusMessage?: string; wasRematched?: boolean } | null
-  const [statusMessage, setStatusMessage] = useState(locationState?.statusMessage ?? '')
-  const [cancelError, setCancelError] = useState('')
+  const { showSuccess, showError } = useToast()
+  useLocationSuccessToast()
+  const locationState = location.state as { wasRematched?: boolean } | null
   const [isConfirmingCancel, setIsConfirmingCancel] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const wasRematched = locationState?.wasRematched ?? false
@@ -93,15 +95,13 @@ export function CustomerRequestStatusPage() {
       return
     }
 
-    setCancelError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
       setRequest(await cancelServiceRequest(token, request.id))
-      setStatusMessage('Request cancelled.')
+      showSuccess('Request cancelled.')
     } catch (caughtError) {
-      setCancelError(toErrorMessage(caughtError, 'The request could not be cancelled.'))
+      showError(toErrorMessage(caughtError, 'The request could not be cancelled.'))
       await reload()
     }
 
@@ -127,7 +127,7 @@ export function CustomerRequestStatusPage() {
         />
       }
     >
-      <DetailMessages error={cancelError || error} statusMessage={statusMessage} />
+      <DetailMessages error={error} />
 
       <div className="provider-detail-columns">
         <DashboardPanel title="Overview">

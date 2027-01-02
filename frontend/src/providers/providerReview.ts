@@ -23,6 +23,7 @@ export function toEditableProfile(profile: ProviderProfile): ProviderProfile {
     ...profile,
     businessName: revision.businessName,
     address: revision.address,
+    postalAddress: revision.postalAddress,
     latitude: revision.latitude,
     longitude: revision.longitude,
     rateCardAcceptedAtUtc: revision.rateCardAcceptedAtUtc,

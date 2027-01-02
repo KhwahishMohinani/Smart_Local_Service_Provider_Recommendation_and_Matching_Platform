@@ -1,4 +1,5 @@
 using SmartService.Application.Account.Dtos;
+using SmartService.Application.Addresses.Dtos;
 
 namespace SmartService.Application.Providers.Dtos;
 
@@ -8,6 +9,7 @@ public sealed record ProviderProfileResponse(
     string BusinessName,
     string Description,
     string Address,
+    PostalAddressResponse PostalAddress,
     decimal Latitude,
     decimal Longitude,
     decimal ServiceRadiusKm,

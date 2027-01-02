@@ -1,8 +1,9 @@
+using SmartService.Domain.Addresses;
 using SmartService.Domain.Enums;
 
 namespace SmartService.Domain.Entities;
 
-public sealed class ServiceRequest
+public sealed class ServiceRequest : IPostalAddress
 {
     public int Id { get; set; }
 
@@ -12,11 +13,29 @@ public sealed class ServiceRequest
 
     public string Description { get; set; } = string.Empty;
 
+    public string Country { get; set; } = PostalAddress.DefaultCountry;
+
+    public string State { get; set; } = string.Empty;
+
+    public string City { get; set; } = string.Empty;
+
+    public string PinCode { get; set; } = string.Empty;
+
+    public string Area { get; set; } = string.Empty;
+
+    public string Road { get; set; } = string.Empty;
+
+    public string Building { get; set; } = string.Empty;
+
+    public string Landmark { get; set; } = string.Empty;
+
     public string Address { get; set; } = string.Empty;
 
     public decimal Latitude { get; set; }
 
     public decimal Longitude { get; set; }
+
+    public string GeocodePrecision { get; set; } = string.Empty;
 
     public DateOnly PreferredDate { get; set; }
 

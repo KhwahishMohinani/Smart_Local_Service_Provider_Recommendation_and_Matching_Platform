@@ -17,23 +17,52 @@ export function useIdentityProof(
   const profile = liveProfile ? toEditableProfile(liveProfile) : null
   const savedDocumentType = profile?.identityDocumentType ?? ''
   const savedDocumentNumber = profile?.identityDocumentNumber ?? ''
+  const savedDocumentFileName = profile?.identityDocumentFileName ?? ''
   const [documentType, setDocumentType] = useState(savedDocumentType)
   const [documentNumber, setDocumentNumber] = useState(savedDocumentNumber)
   const [file, setFile] = useState<File | null>(null)
-  const [syncedDocument, setSyncedDocument] = useState({ type: savedDocumentType, number: savedDocumentNumber })
+  const [savedFileRemoved, setSavedFileRemoved] = useState(false)
+  const [syncedDocument, setSyncedDocument] = useState({
+    type: savedDocumentType,
+    number: savedDocumentNumber,
+    fileName: savedDocumentFileName,
+  })
 
-  if (syncedDocument.type !== savedDocumentType || syncedDocument.number !== savedDocumentNumber) {
-    setSyncedDocument({ type: savedDocumentType, number: savedDocumentNumber })
+  if (
+    syncedDocument.type !== savedDocumentType ||
+    syncedDocument.number !== savedDocumentNumber ||
+    syncedDocument.fileName !== savedDocumentFileName
+  ) {
+    setSyncedDocument({
+      type: savedDocumentType,
+      number: savedDocumentNumber,
+      fileName: savedDocumentFileName,
+    })
     setDocumentType(savedDocumentType)
     setDocumentNumber(savedDocumentNumber)
+    setFile(null)
+    setSavedFileRemoved(false)
   }
 
-  const hasChanges =
-    documentType !== savedDocumentType || documentNumber.trim() !== savedDocumentNumber || file !== null
   const needsNewFile =
     Boolean(savedDocumentType) &&
     documentType !== savedDocumentType &&
     documentType !== liveProfile?.identityDocumentType
+  const keepsSavedFile = Boolean(savedDocumentFileName) && !savedFileRemoved && !needsNewFile
+  const hasFile = file !== null || keepsSavedFile
+  const currentFileName = file?.name ?? (keepsSavedFile ? savedDocumentFileName : null)
+  const hasChanges =
+    documentType !== savedDocumentType ||
+    documentNumber.trim() !== savedDocumentNumber ||
+    file !== null ||
+    (savedFileRemoved && Boolean(savedDocumentFileName))
+
+  function removeFile() {
+    setFile(null)
+    if (savedDocumentFileName) {
+      setSavedFileRemoved(true)
+    }
+  }
 
   async function save(): Promise<ProviderProfile | null> {
     let savedProfile: ProviderProfile | null = null
@@ -44,14 +73,24 @@ export function useIdentityProof(
       setDocumentType(editable.identityDocumentType ?? '')
       setDocumentNumber(editable.identityDocumentNumber ?? '')
       setFile(null)
+      setSavedFileRemoved(false)
       savedProfile = updatedProfile
       return 'Identity proof saved.'
     })
     return savedProfile
   }
 
-  async function viewSavedDocument() {
+  async function viewCurrentDocument() {
     actions.setError('')
+    if (file) {
+      openBlobInNewTab(file)
+      return
+    }
+
+    if (!keepsSavedFile) {
+      return
+    }
+
     try {
       const document = await downloadOwnIdentityDocument(token)
       openBlobInNewTab(document.blob)
@@ -67,10 +106,14 @@ export function useIdentityProof(
     setDocumentNumber,
     file,
     setFile,
+    hasFile,
+    currentFileName,
     hasChanges,
     needsNewFile,
+    savedFileRemoved,
+    removeFile,
     save,
-    viewSavedDocument,
+    viewCurrentDocument,
   }
 }
 

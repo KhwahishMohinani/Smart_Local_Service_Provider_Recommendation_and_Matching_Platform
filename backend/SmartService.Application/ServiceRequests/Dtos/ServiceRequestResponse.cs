@@ -1,3 +1,5 @@
+using SmartService.Application.Addresses.Dtos;
+
 namespace SmartService.Application.ServiceRequests.Dtos;
 
 public sealed record ServiceRequestResponse(
@@ -9,6 +11,7 @@ public sealed record ServiceRequestResponse(
     decimal CustomerPrice,
     string Description,
     string Address,
+    PostalAddressResponse PostalAddress,
     DateOnly PreferredDate,
     TimeOnly PreferredTime,
     string Status,

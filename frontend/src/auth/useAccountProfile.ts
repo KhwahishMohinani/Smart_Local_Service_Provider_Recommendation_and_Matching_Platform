@@ -1,41 +1,70 @@
 import { useCallback, useState } from 'react'
+import {
+  isBlankPostalAddress,
+  isCompletePostalAddress,
+  postalAddressesEqual,
+  toPostalAddress,
+  type PostalAddress,
+} from '../address/postalAddress'
 import { getAccountProfile, updateAccountProfile } from '../api/accountApi'
 import { validateFullName } from '../pages/useRegisterForm'
 import { toErrorMessage } from '../providers/useActionRunner'
 import { useAsyncData } from '../shared/useAsyncData'
+import { useToast } from '../toast/useToast'
 import { useAuth } from './useAuth'
 
-export function useAccountProfile(pendingName: string | null = null) {
+export function useAccountProfile(pendingName: string | null = null, includeAddress = false) {
   const { token, updateFullName } = useAuth()
+  const { showSuccess, showError } = useToast()
   const load = useCallback(() => getAccountProfile(token ?? ''), [token])
   const { data: profile, setData: setProfile, error: loadError, isLoading, reload } = useAsyncData(
     token ? load : null,
     'Your profile could not be loaded.',
   )
   const [draftName, setDraftName] = useState<string | null>(null)
+  const [draftAddress, setDraftAddress] = useState<PostalAddress | null>(null)
   const [nameError, setNameError] = useState('')
-  const [saveError, setSaveError] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
+  const [addressError, setAddressError] = useState('')
   const [isSaving, setIsSaving] = useState(false)
 
   const savedName = pendingName ?? profile?.fullName ?? ''
+  const savedAddress = toPostalAddress(profile?.postalAddress)
   const fullName = draftName ?? savedName
-  const hasChanges = profile !== null && fullName.trim() !== savedName
+  const address = draftAddress ?? savedAddress
+  const hasNameChange = profile !== null && fullName.trim() !== savedName
+  const hasAddressChange = includeAddress && profile !== null && !postalAddressesEqual(address, savedAddress)
+  const hasChanges = hasNameChange || hasAddressChange
 
   function changeName(value: string) {
     setDraftName(value)
     setNameError('')
-    setSaveError('')
-    setStatusMessage('')
+  }
+
+  function changeAddress(value: PostalAddress) {
+    setDraftAddress(value)
+    setAddressError('')
   }
 
   function resetName() {
     changeName(savedName)
     setDraftName(null)
+    setDraftAddress(null)
+    setAddressError('')
   }
 
   function validateName() {
     setNameError(validateFullName(fullName))
+  }
+
+  function validateAddress() {
+    if (!includeAddress || isBlankPostalAddress(address) || isCompletePostalAddress(address)) {
+      setAddressError('')
+      return ''
+    }
+
+    const error = 'Enter a complete address, or leave every address field empty.'
+    setAddressError(error)
+    return error
   }
 
   async function save(): Promise<boolean> {
@@ -49,23 +78,32 @@ export function useAccountProfile(pendingName: string | null = null) {
       return false
     }
 
-    setSaveError('')
-    setStatusMessage('')
+    if (validateAddress()) {
+      return false
+    }
+
     setIsSaving(true)
 
     try {
-      const saved = await updateAccountProfile(token, fullName.trim())
+      const saved = await updateAccountProfile(
+        token,
+        fullName.trim(),
+        includeAddress ? address : undefined,
+      )
       setProfile(saved)
       setDraftName(null)
+      setDraftAddress(null)
       updateFullName(saved.fullName)
-      setStatusMessage(
+      showSuccess(
         saved.pendingNameReview
           ? 'Name change saved for review. Submit your pending profile changes when ready.'
-          : 'Your name has been updated.',
+          : includeAddress
+            ? 'Your profile has been updated.'
+            : 'Your name has been updated.',
       )
       return true
     } catch (submitError) {
-      setSaveError(toErrorMessage(submitError, 'Your profile could not be saved.'))
+      showError(toErrorMessage(submitError, 'Your profile could not be saved.'))
       return false
     } finally {
       setIsSaving(false)
@@ -78,12 +116,13 @@ export function useAccountProfile(pendingName: string | null = null) {
     isLoading,
     reload,
     fullName,
+    address,
     hasChanges,
     nameError,
-    saveError,
-    statusMessage,
+    addressError,
     isSaving,
     changeName,
+    changeAddress,
     resetName,
     validateName,
     save,

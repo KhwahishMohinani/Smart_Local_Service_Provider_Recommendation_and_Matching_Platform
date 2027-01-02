@@ -1,3 +1,4 @@
+using SmartService.Domain.Addresses;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
 
@@ -132,9 +133,10 @@ internal sealed class ProviderRevisionEditor
     {
         var revision = profile.Revision!;
         profile.BusinessName = revision.BusinessName;
-        profile.Address = revision.Address;
+        PostalAddress.Copy(revision, profile);
         profile.Latitude = revision.Latitude;
         profile.Longitude = revision.Longitude;
+        profile.GeocodePrecision = revision.GeocodePrecision;
         profile.RateCardAcceptedAtUtc = revision.RateCardAcceptedAtUtc;
         profile.IdentityDocumentType = revision.IdentityDocumentType;
         profile.IdentityDocumentNumber = revision.IdentityDocumentNumber;

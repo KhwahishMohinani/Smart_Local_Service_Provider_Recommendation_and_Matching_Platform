@@ -11,7 +11,7 @@ namespace SmartService.Application.Bookings;
 public sealed class BookingService : IBookingService
 {
     private const string TooManyStartCodeAttempts =
-        "Too many incorrect start codes. Ask the customer to generate a new code.";
+        "Too many incorrect start codes. This job can no longer be started.";
 
     private readonly IBookingStore _bookingStore;
     private readonly IMatchingService _matchingService;
@@ -55,38 +55,6 @@ public sealed class BookingService : IBookingService
         }
 
         await ChangeStatusAsync(booking, BookingStatus.Cancelled, BookingActor.Customer, customerUserId, cancellationToken);
-        return await LoadCustomerBookingAsync(bookingId, cancellationToken);
-    }
-
-    public async Task<BookingResponse> RegenerateCustomerStartOtpAsync(
-        string customerUserId,
-        int bookingId,
-        CancellationToken cancellationToken)
-    {
-        EnsureUserIsIdentified(customerUserId);
-        var booking = await _bookingStore.FindByIdAsync(bookingId, cancellationToken);
-        if (booking is null || booking.CustomerUserId != customerUserId)
-        {
-            throw new ResourceNotFoundException("The booking was not found.");
-        }
-
-        EnsureStartWindowIsOpen(booking);
-        if (booking.Status != BookingStatus.Accepted)
-        {
-            throw new RequestValidationException("A start code can only be generated before the job starts.");
-        }
-
-        await using (var transaction = await _bookingStore.BeginTransactionAsync(cancellationToken))
-        {
-            if (!await _bookingStore.TryReplaceStartOtpAsync(booking.Id, BookingStartRules.GenerateOtp(), cancellationToken))
-            {
-                throw new RequestValidationException("This booking was just changed by someone else.");
-            }
-
-            await _notifications.StartCodeIssuedAsync(booking, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-        }
-
         return await LoadCustomerBookingAsync(bookingId, cancellationToken);
     }
 

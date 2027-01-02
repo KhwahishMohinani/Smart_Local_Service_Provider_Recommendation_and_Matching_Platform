@@ -2,10 +2,12 @@ import type { FormEvent } from 'react'
 import type { UpdateProviderProfileRequest } from '../api/providerApi'
 import { SERVICE_RADIUS_MAX_KM } from '../providers/providerReview'
 import type { ProfileSectionId } from '../providers/providerSetup'
+import { AddressFields } from './AddressFields'
 import { RequiredLabel } from './RequiredLabel'
 
 interface ProviderProfileFormProps {
   form: UpdateProviderProfileRequest
+  previousAddress?: string
   section: Extract<ProfileSectionId, 'business' | 'location'>
   onChange: (form: UpdateProviderProfileRequest) => void
   onSubmit: () => Promise<void>
@@ -13,6 +15,7 @@ interface ProviderProfileFormProps {
 
 export function ProviderProfileForm({
   form,
+  previousAddress,
   section,
   onChange,
   onSubmit,
@@ -52,16 +55,12 @@ export function ProviderProfileForm({
       ) : (
         <section className="profile-section">
           <h2>Location and availability</h2>
-          <label>
-            <RequiredLabel>Address</RequiredLabel>
-            <input
-              value={form.address}
-              onChange={(event) => onChange({ ...form, address: event.target.value })}
-              placeholder="Area, city"
-              required
-            />
-            <span className="field-hint">We use this address to place you on the map for nearby matching.</span>
-          </label>
+          <AddressFields
+            value={form.address}
+            previousAddress={previousAddress}
+            hint="We use this address to place you on the map for nearby matching. Area, road, and PIN code help us find the right locality."
+            onChange={(address) => onChange({ ...form, address })}
+          />
           <label>
             <RequiredLabel>Service radius (km)</RequiredLabel>
             <input

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using SmartService.Domain.Addresses;
 using SmartService.Domain.Identity;
 using SmartService.Infrastructure.Identity;
 
@@ -41,10 +42,23 @@ public static class IdentitySeeder
         var existingUser = await userManager.FindByEmailAsync(email);
         if (existingUser is not null)
         {
+            var hasChanges = false;
+
             // Demo users seeded before mobile numbers were added get one here.
             if (string.IsNullOrWhiteSpace(existingUser.PhoneNumber))
             {
                 existingUser.PhoneNumber = mobileNumber;
+                hasChanges = true;
+            }
+
+            if (role == UserRoleNames.Customer && string.IsNullOrWhiteSpace(existingUser.State))
+            {
+                ApplyDemoCustomerAddress(existingUser);
+                hasChanges = true;
+            }
+
+            if (hasChanges)
+            {
                 await userManager.UpdateAsync(existingUser);
             }
 
@@ -62,6 +76,11 @@ public static class IdentitySeeder
             CreatedAtUtc = DateTime.UtcNow
         };
 
+        if (role == UserRoleNames.Customer)
+        {
+            ApplyDemoCustomerAddress(user);
+        }
+
         var createResult = await userManager.CreateAsync(user, DemoPassword);
         if (!createResult.Succeeded)
         {
@@ -70,5 +89,18 @@ public static class IdentitySeeder
         }
 
         await userManager.AddToRoleAsync(user, role);
+    }
+
+    private static void ApplyDemoCustomerAddress(ApplicationUser user)
+    {
+        user.Country = PostalAddress.DefaultCountry;
+        user.State = "Rajasthan";
+        user.City = "Jodhpur";
+        user.PinCode = "342001";
+        user.Area = "Sardarpura";
+        user.Road = string.Empty;
+        user.Building = "18 Demo House";
+        user.Landmark = string.Empty;
+        user.Address = PostalAddress.Format(user);
     }
 }

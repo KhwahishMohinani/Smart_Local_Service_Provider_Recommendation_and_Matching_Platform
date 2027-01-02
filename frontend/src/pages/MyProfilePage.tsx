@@ -19,12 +19,16 @@ export function MyProfilePage() {
       <section className="workspace-hero">
         <div>
           <h1>My profile</h1>
-          <p>View your account details and update your name.</p>
+          <p>
+            {user.role === 'Customer'
+              ? 'View your account details, update your name, and save the address you use for service requests.'
+              : 'View your account details and update your name.'}
+          </p>
         </div>
       </section>
 
       <section className="workspace-card account-profile-card">
-        <AccountProfileForm />
+        <AccountProfileForm includeAddress={user.role === 'Customer'} />
       </section>
     </div>
   )

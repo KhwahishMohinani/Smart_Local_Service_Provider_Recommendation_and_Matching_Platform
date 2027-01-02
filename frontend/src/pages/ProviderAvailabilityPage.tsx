@@ -10,6 +10,7 @@ import { useAuth } from '../auth/useAuth'
 import { TimeOffSection } from '../components/TimeOffSection'
 import { WeeklyAvailabilitySection } from '../components/WeeklyAvailabilitySection'
 import { useAsyncData } from '../shared/useAsyncData'
+import { useToast } from '../toast/useToast'
 
 export type AvailabilitySection = 'weekly' | 'time-off'
 
@@ -23,8 +24,8 @@ export function ProviderAvailabilityPage({ section }: { section: AvailabilitySec
     isLoading,
     reload,
   } = useAsyncData(loadAvailability, 'Unable to load your availability.')
+  const { showSuccess, showError } = useToast()
   const [error, setError] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [isRetrying, setIsRetrying] = useState(false)
 
@@ -32,22 +33,30 @@ export function ProviderAvailabilityPage({ section }: { section: AvailabilitySec
     return null
   }
 
-  async function run(action: () => Promise<ProviderAvailability>, successMessage: string) {
+  async function run(
+    action: () => Promise<ProviderAvailability>,
+    successMessage: string,
+    keepErrorInDialog = false,
+  ) {
     if (!availability) {
       return null
     }
 
     setError('')
-    setStatusMessage('')
     setIsSaving(true)
 
     try {
       const saved = await action()
       setAvailability(saved)
-      setStatusMessage(successMessage)
+      showSuccess(successMessage)
       return saved
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Your availability could not be saved.')
+      const message = saveError instanceof Error ? saveError.message : 'Your availability could not be saved.'
+      if (keepErrorInDialog) {
+        setError(message)
+      } else {
+        showError(message)
+      }
       return null
     } finally {
       setIsSaving(false)
@@ -62,7 +71,6 @@ export function ProviderAvailabilityPage({ section }: { section: AvailabilitySec
 
   function clearMessages() {
     setError('')
-    setStatusMessage('')
   }
 
   if (isLoading) {
@@ -95,23 +103,18 @@ export function ProviderAvailabilityPage({ section }: { section: AvailabilitySec
           </div>
         </section>
       ) : section === 'weekly' ? (
-        <>
-          <WeeklyAvailabilitySection
-            workingHours={availability.workingHours}
-            isSaving={isSaving}
-            onSave={async (workingHours) =>
-              (await run(() => saveOwnWorkingHours(token, workingHours), 'Working hours saved.'))?.workingHours ?? null
-            }
-          />
-          {error ? <p className="form-error" role="alert">{error}</p> : null}
-          {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
-        </>
+        <WeeklyAvailabilitySection
+          workingHours={availability.workingHours}
+          isSaving={isSaving}
+          onSave={async (workingHours) =>
+            (await run(() => saveOwnWorkingHours(token, workingHours), 'Working hours saved.'))?.workingHours ?? null
+          }
+        />
       ) : (
         <TimeOffSection
           timeOff={availability.timeOff}
           isSaving={isSaving}
           error={error}
-          statusMessage={statusMessage}
           onAdd={async (form) =>
             (await run(
               () =>
@@ -121,6 +124,7 @@ export function ProviderAvailabilityPage({ section }: { section: AvailabilitySec
                   reason: form.reason,
                 }),
               'Time off added.',
+              true,
             )) !== null
           }
           onRemove={async (timeOffId) =>

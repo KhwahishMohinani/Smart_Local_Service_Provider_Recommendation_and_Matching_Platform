@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using SmartService.Application.ServiceRequests.Dtos;
+using SmartService.Tests.Addresses;
 using SmartService.Tests.Auth;
 using static SmartService.Tests.ServiceRequests.ServiceRequestApiClient;
 
@@ -28,6 +29,8 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         Assert.Equal("Matching", created.Status);
         Assert.Null(created.MatchedProvider);
         Assert.Equal("AC is running but not cooling.", created.Description);
+        Assert.Equal(TestAddresses.RatanadaDisplay, created.Address);
+        Assert.Equal("India", created.PostalAddress.Country);
         Assert.Equal(899m, created.CustomerPrice);
     }
 
@@ -51,7 +54,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         request.Content = JsonContent.Create(new SaveServiceRequestRequest(
             service.Id,
             "AC is running but not cooling.",
-            "Ratanada, Jodhpur",
+            TestAddresses.Ratanada,
             DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
             new TimeOnly(10, 30)));
         var response = await _api.Http.SendAsync(request);
@@ -81,7 +84,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         request.Content = JsonContent.Create(new SaveServiceRequestRequest(
             service.Id,
             "AC is running but not cooling.",
-            "Ratanada, Jodhpur",
+            TestAddresses.Ratanada,
             DateOnly.FromDateTime(nextWholeHour),
             TimeOnly.FromDateTime(nextWholeHour)));
         var response = await _api.Http.SendAsync(request);
@@ -149,7 +152,7 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         updateRequest.Content = JsonContent.Create(new SaveServiceRequestRequest(
             updatedService.Id,
             "Need a new split AC installed.",
-            "Sardarpura, Jodhpur",
+            TestAddresses.Sardarpura,
             DateOnly.FromDateTime(DateTime.Today.AddDays(2)),
             new TimeOnly(11, 0)));
         var updateResponse = await _api.Http.SendAsync(updateRequest);
@@ -159,7 +162,10 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         Assert.NotNull(updated);
         Assert.Equal(updatedService.Id, updated.ServiceId);
         Assert.Equal("Need a new split AC installed.", updated.Description);
-        Assert.Equal("Sardarpura, Jodhpur", updated.Address);
+        Assert.Equal(TestAddresses.SardarpuraDisplay, updated.Address);
+        Assert.Equal("Sardarpura", updated.PostalAddress.Area);
+        Assert.Equal("Jodhpur", updated.PostalAddress.City);
+        Assert.Equal("Rajasthan", updated.PostalAddress.State);
         Assert.Equal("Matching", updated.Status);
     }
 
@@ -217,11 +223,51 @@ public sealed class ServiceRequestApiTests : IClassFixture<SmartServiceApiFactor
         request.Content = JsonContent.Create(new SaveServiceRequestRequest(
             service.Id,
             "Kitchen sink is blocked.",
-            "Ratanada, Jodhpur",
+            TestAddresses.Ratanada,
             DateOnly.FromDateTime(DateTime.Today.AddDays(-1)),
             new TimeOnly(10, 0)));
         var response = await _api.Http.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateOwnRequest_ReturnsBadRequest_WhenPinCodeIsInvalid()
+    {
+        var service = await _api.GetCatalogueServiceAsync("AC Gas Refilling");
+        using var request = await _api.CreateAuthorizedRequestAsync(
+            HttpMethod.Post,
+            "/api/service-requests",
+            Customer);
+        request.Content = JsonContent.Create(new SaveServiceRequestRequest(
+            service.Id,
+            "AC is running but not cooling.",
+            TestAddresses.Create("Ratanada", "12 Test House", pinCode: "12345"),
+            DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
+            new TimeOnly(10, 0)));
+        var response = await _api.Http.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("PIN code", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task CreateOwnRequest_ReturnsBadRequest_WhenStateIsUnknown()
+    {
+        var service = await _api.GetCatalogueServiceAsync("AC Gas Refilling");
+        using var request = await _api.CreateAuthorizedRequestAsync(
+            HttpMethod.Post,
+            "/api/service-requests",
+            Customer);
+        request.Content = JsonContent.Create(new SaveServiceRequestRequest(
+            service.Id,
+            "AC is running but not cooling.",
+            TestAddresses.Ratanada with { State = "Atlantis" },
+            DateOnly.FromDateTime(DateTime.Today.AddDays(1)),
+            new TimeOnly(10, 0)));
+        var response = await _api.Http.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Indian state", await response.Content.ReadAsStringAsync());
     }
 }

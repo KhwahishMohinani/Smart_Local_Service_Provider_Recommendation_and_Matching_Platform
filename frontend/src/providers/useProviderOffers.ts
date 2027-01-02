@@ -7,6 +7,7 @@ import {
 } from '../api/bookingApi'
 import { formatPreferredSlot } from '../customers/formatServiceRequest'
 import { useAsyncData } from '../shared/useAsyncData'
+import { useToast } from '../toast/useToast'
 import { toErrorMessage } from './useActionRunner'
 
 const OFFERS_REFRESH_MS = 30_000
@@ -22,6 +23,7 @@ export interface LiveOffer extends ProviderOffer {
 export type OfferResponse = 'accept' | 'decline'
 
 export function useProviderOffers(token: string | null, onAccepted?: () => void) {
+  const { showSuccess, showError } = useToast()
   const loadOffers = useMemo(() => (token ? () => getTimedOffers(token) : null), [token])
   const {
     data: offers,
@@ -31,8 +33,6 @@ export function useProviderOffers(token: string | null, onAccepted?: () => void)
     reload,
   } = useAsyncData(loadOffers, 'Unable to load incoming requests.', OFFERS_REFRESH_MS)
   const [now, setNow] = useState(() => Date.now())
-  const [error, setError] = useState('')
-  const [statusMessage, setStatusMessage] = useState('')
   const [busyOfferId, setBusyOfferId] = useState<number | null>(null)
 
   useEffect(() => {
@@ -45,22 +45,20 @@ export function useProviderOffers(token: string | null, onAccepted?: () => void)
       return
     }
 
-    setError('')
-    setStatusMessage('')
     setBusyOfferId(offer.offerId)
 
     try {
       if (action === 'accept') {
         await acceptProviderOffer(token, offer.offerId)
-        setStatusMessage(`Booked: ${offer.serviceName} on ${formatPreferredSlot(offer.preferredDate, offer.preferredTime)}.`)
+        showSuccess(`Booked: ${offer.serviceName} on ${formatPreferredSlot(offer.preferredDate, offer.preferredTime)}.`)
         onAccepted?.()
       } else {
         await declineProviderOffer(token, offer.offerId)
-        setStatusMessage('Request declined. It has been passed to another provider.')
+        showSuccess('Request declined. It has been passed to another provider.')
       }
       setOffers((current) => current?.filter((item) => item.offerId !== offer.offerId) ?? null)
     } catch (respondError) {
-      setError(toErrorMessage(respondError, 'The request could not be updated.'))
+      showError(toErrorMessage(respondError, 'The request could not be updated.'))
     }
 
     await reload()
@@ -71,7 +69,7 @@ export function useProviderOffers(token: string | null, onAccepted?: () => void)
     .filter((offer) => offer.deadlineMs > now)
     .map(({ deadlineMs, ...offer }) => ({ ...offer, countdown: formatCountdown(deadlineMs - now) }))
 
-  return { liveOffers, loadError, error, statusMessage, isLoading, busyOfferId, respond }
+  return { liveOffers, loadError, isLoading, busyOfferId, respond }
 }
 
 export type ProviderOffers = ReturnType<typeof useProviderOffers>

@@ -1,5 +1,6 @@
 using SmartService.Application.Account;
 using SmartService.Application.Account.Dtos;
+using SmartService.Application.Addresses;
 using SmartService.Application.Catalogue;
 using SmartService.Application.Common;
 using SmartService.Application.Common.Exceptions;
@@ -7,6 +8,7 @@ using SmartService.Application.Providers;
 using SmartService.Application.Providers.Dtos;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
+using SmartService.Tests.Addresses;
 
 namespace SmartService.Tests.Providers;
 
@@ -72,7 +74,7 @@ public sealed class ProviderProfileServiceTests
         var exception = await Assert.ThrowsAsync<RequestValidationException>(() =>
             _service.UpdateOwnProfileAsync("provider-1", CreateValidProfileRequest(), CancellationToken.None));
 
-        Assert.Equal("We could not find that address. Add a locality or city and try again.", exception.Message);
+        Assert.Equal("We could not find that address. Check the area, city, and PIN code, then try again.", exception.Message);
     }
 
     [Fact]
@@ -635,7 +637,7 @@ public sealed class ProviderProfileServiceTests
         return new UpdateProviderProfileRequest(
             "New Local Services",
             "Household repairs in the nearby area.",
-            "Ratanada, Jodhpur",
+            TestAddresses.Ratanada,
             12,
             true);
     }
@@ -846,6 +848,13 @@ public sealed class ProviderProfileServiceTests
             FullName = fullName;
             return FindAsync(userId, cancellationToken);
         }
+
+        public Task<AccountProfileResponse?> UpdateCustomerAddressAsync(
+            string userId,
+            SmartService.Application.Addresses.Dtos.PostalAddressResponse address,
+            string displayAddress,
+            CancellationToken cancellationToken) =>
+            FindAsync(userId, cancellationToken);
     }
 
     private sealed class FakeGeocodingService : IGeocodingService
@@ -853,16 +862,27 @@ public sealed class ProviderProfileServiceTests
         public int CallCount { get; private set; }
         public bool ShouldFail { get; set; }
 
-        public Task<GeoCoordinate> GeocodeAsync(string address, CancellationToken cancellationToken)
+        public Task<GeocodeMatch?> SearchAsync(string query, CancellationToken cancellationToken)
+        {
+            return SearchStructuredAsync(query, "Jodhpur", "Rajasthan", "342001", "India", cancellationToken);
+        }
+
+        public Task<GeocodeMatch?> SearchStructuredAsync(
+            string? street,
+            string city,
+            string state,
+            string pinCode,
+            string country,
+            CancellationToken cancellationToken)
         {
             CallCount++;
             if (ShouldFail)
             {
                 throw new RequestValidationException(
-                    "We could not find that address. Add a locality or city and try again.");
+                    "We could not find that address. Check the area, city, and PIN code, then try again.");
             }
 
-            return Task.FromResult(new GeoCoordinate(26.2389m, 73.0243m));
+            return Task.FromResult<GeocodeMatch?>(SmartService.Tests.Providers.FakeGeocodingService.CreateMatch());
         }
     }
 }

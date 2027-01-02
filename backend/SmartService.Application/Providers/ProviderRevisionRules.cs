@@ -1,3 +1,4 @@
+using SmartService.Domain.Addresses;
 using SmartService.Domain.Entities;
 using SmartService.Domain.Enums;
 
@@ -22,14 +23,19 @@ internal static class ProviderRevisionRules
 
     public static ProviderProfileRevision GetOrCreateRevision(ProviderProfile profile)
     {
-        profile.Revision ??= new ProviderProfileRevision
+        if (profile.Revision is not null)
+        {
+            return profile.Revision;
+        }
+
+        profile.Revision = new ProviderProfileRevision
         {
             ProviderId = profile.Id,
             Provider = profile,
             BusinessName = profile.BusinessName,
-            Address = profile.Address,
             Latitude = profile.Latitude,
             Longitude = profile.Longitude,
+            GeocodePrecision = profile.GeocodePrecision,
             RateCardAcceptedAtUtc = profile.RateCardAcceptedAtUtc,
             IdentityDocumentType = profile.IdentityDocumentType,
             IdentityDocumentNumber = profile.IdentityDocumentNumber,
@@ -37,7 +43,7 @@ internal static class ProviderRevisionRules
             IdentityDocumentContentType = profile.IdentityDocumentContentType,
             IdentityDocumentStoredName = profile.IdentityDocumentStoredName
         };
-
+        PostalAddress.Copy(profile, profile.Revision);
         return profile.Revision;
     }
 
